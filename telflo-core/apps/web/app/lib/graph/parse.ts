@@ -72,7 +72,6 @@ export type ParseResult = { ok: true; graph: Graph; document: ParsedText } | { o
 // for whichever signal they are wired between).
 const CONNECTOR_SIGNALS: Readonly<Record<string, ConnectorSignalMapping>> = {
   spanmetrics: { inputSignal: "traces", outputSignal: "metrics" },
-  count: { inputSignal: "traces", outputSignal: "metrics" },
 };
 
 /**

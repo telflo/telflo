@@ -10,19 +10,23 @@ const SAME_SIGNAL = new Set(["forward", "routing", "failover"]);
 const CONFIG_TARGETED = new Set(["routing", "failover"]);
 
 /**
- * A connector's node: both ports; the subtitle is its signals
- * ("traces → metrics") or "(same signal)" for the signal-agnostic ones.
+ * A connector's node: both ports; the subtitle is its fixed signals
+ * ("traces → metrics"), "(same signal)", or else just its type.
  */
 export function ConnectorNode({ data, selected, isConnectable }: NodeProps<OTelNode>) {
   const subType = data.componentSubType;
-  const inputSignal = data.connectorSignals?.inputSignal ?? "traces";
-  const outputSignal = data.connectorSignals?.outputSignal ?? "metrics";
+  const signals = data.connectorSignals;
+  const subtitle = SAME_SIGNAL.has(subType)
+    ? `${subType} (same signal)`
+    : signals
+      ? `${signals.inputSignal} → ${signals.outputSignal}`
+      : subType;
   return (
     <NodeCard
       accent="connector"
       icon={componentIcon("connector", subType)}
       title={data.label}
-      subtitle={SAME_SIGNAL.has(subType) ? `${subType} (same signal)` : `${inputSignal} → ${outputSignal}`}
+      subtitle={subtitle}
       selected={selected}
       connectable={isConnectable}
       targetHandle

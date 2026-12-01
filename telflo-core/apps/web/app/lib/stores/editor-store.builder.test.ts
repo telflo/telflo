@@ -386,6 +386,14 @@ describe("every change writes the text through the text edits, and takes one ent
     expect(store().text).toContain("exporters: [otlp, span_metrics]");
   });
 
+  it("connects logs and metrics to the count connector, which counts any signal", () => {
+    open(STARTER.replace("service:", "connectors:\n  count: {}\nservice:"));
+    const count = store().graph.nodes.find((n) => n.data.componentSubType === "count")!;
+    expect(store().connect({ source: nodeOf("processors.batch", "logs").id, target: count.id })).toEqual({ ok: true });
+    expect(store().text).toContain("exporters: [otlp, count]");
+    expect(store().connect({ source: nodeOf("processors.batch", "metrics").id, target: count.id })).toEqual({ ok: true });
+  });
+
   it("adopts an ungrouped end into the other's group on connect, in the same entry", () => {
     open(STARTER);
     const debug = store().dropComponent(paletteId("exporter", "debug"), { x: -3000, y: -3000 })!;
