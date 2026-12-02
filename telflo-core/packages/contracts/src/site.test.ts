@@ -34,7 +34,6 @@ describe("parseSiteSettings", () => {
       playground: false,
       anonymousValidate: false,
       publicFlows: false,
-      salesInquiry: false,
       emailNotifications: false,
       userFeedback: false,
       learning: false,
@@ -47,18 +46,17 @@ describe("parseSiteSettings", () => {
 
   it("reads \"\" as unset everywhere but the docs URL, where \"\" hides the links", () => {
     const blank = Object.fromEntries(Object.keys(SAAS).map((name) => [name, ""]));
-    expect(parseSiteSettings({ ...blank, TELFLO_SALES_INQUIRY: "" })).toEqual({ ...OPEN_SOURCE_SITE, docsUrl: DEFAULT_DOCS_URL });
+    expect(parseSiteSettings(blank)).toEqual({ ...OPEN_SOURCE_SITE, docsUrl: DEFAULT_DOCS_URL });
     expect(parseSiteSettings({ TELFLO_DOCS_URL: "" }).docsUrl).toBe("");
     expect(parseSiteSettings({ TELFLO_DOCS_URL: "https://docs.example.com/v2/" }).docsUrl).toBe("https://docs.example.com/v2/");
   });
 
   it("reads the SaaS's values", () => {
-    expect(parseSiteSettings({ ...SAAS, TELFLO_SALES_INQUIRY: "true" })).toEqual({
+    expect(parseSiteSettings(SAAS)).toEqual({
       registration: "open",
       playground: true,
       anonymousValidate: true,
       publicFlows: true,
-      salesInquiry: true,
       emailNotifications: true,
       userFeedback: true,
       learning: true,
@@ -85,8 +83,8 @@ describe("parseSiteSettings", () => {
   });
 
   it("takes only \"true\" and \"false\" for each switch", () => {
-    for (const name of ["TELFLO_ANONYMOUS_VALIDATE", "TELFLO_PUBLIC_FLOWS", "TELFLO_SALES_INQUIRY", "TELFLO_EMAIL_NOTIFICATIONS",
-      "TELFLO_USER_FEEDBACK", "TELFLO_LEARNING", "TELFLO_USER_ADMIN"]) {
+    for (const name of ["TELFLO_ANONYMOUS_VALIDATE", "TELFLO_PUBLIC_FLOWS", "TELFLO_EMAIL_NOTIFICATIONS", "TELFLO_USER_FEEDBACK",
+      "TELFLO_LEARNING", "TELFLO_USER_ADMIN"]) {
       expect(refusal({ [name]: "true" })).toBeNull();
       expect(refusal({ [name]: "false" })).toBeNull();
       for (const raw of ["yes", "1", "TRUE", "true "]) {

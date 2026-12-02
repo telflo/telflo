@@ -58,7 +58,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DEFAULT_TREE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 RELEASE_REGISTRY=ghcr.io/telflo/telflo
 RELEASE_NAMES="api web otelcol-validator otelcol-testing ottl-evaluator"
-SITE_VARIABLES="TELFLO_REGISTRATION TELFLO_PLAYGROUND TELFLO_ANONYMOUS_VALIDATE TELFLO_PUBLIC_FLOWS TELFLO_TERMS_VERSION TELFLO_TERMS_URL TELFLO_PRIVACY_URL TELFLO_SALES_INQUIRY TELFLO_SALES_INQUIRY_TO TELFLO_EMAIL_NOTIFICATIONS TELFLO_USER_FEEDBACK TELFLO_LEARNING TELFLO_USER_ADMIN"
+SITE_VARIABLES="TELFLO_REGISTRATION TELFLO_PLAYGROUND TELFLO_ANONYMOUS_VALIDATE TELFLO_PUBLIC_FLOWS TELFLO_TERMS_VERSION TELFLO_TERMS_URL TELFLO_PRIVACY_URL TELFLO_EMAIL_NOTIFICATIONS TELFLO_USER_FEEDBACK TELFLO_LEARNING TELFLO_USER_ADMIN"
 
 usage() {
   sed -n 's/^#   stack\.sh /stack.sh /p' "$0" >&2
@@ -213,13 +213,11 @@ generate() {
   # remapped), a fixed container name, an external or named volume or network.
   bad=$(grep -nE '^[[:space:]]+(published|host_ip|container_name|external):|^[[:space:]]+name:' "$new" | grep -vE '^[0-9]+:[[:space:]]*#' || true)
   [ -z "$bad" ] || { echo "stack.sh: keys that reach past the project:" >&2; echo "$bad" >&2; status=1; }
-  # The site's values reach both services that read them (the sales address
-  # the API's only), so smoke-env.sh's values reach the stack.
+  # The site's values reach both services that read them, so smoke-env.sh's
+  # values reach the stack.
   for name in $SITE_VARIABLES; do
-    want=2
-    [ "$name" = TELFLO_SALES_INQUIRY_TO ] && want=1
     got=$(grep -cE "^[[:space:]]+$name: \\\$\\{$name:-" "$new")
-    [ "$got" = "$want" ] || { echo "stack.sh: $name is interpolated $got times, not $want" >&2; status=1; }
+    [ "$got" = 2 ] || { echo "stack.sh: $name is interpolated $got times, not 2" >&2; status=1; }
   done
 
   local files="$new"
@@ -342,7 +340,6 @@ do_ready() {
     eval "want=\${$name-}"
     got=$(dc exec -T api printenv "$name" 2>/dev/null | tr -d '\r')
     [ "$got" = "$want" ] || bad="$bad api:$name"
-    [ "$name" = TELFLO_SALES_INQUIRY_TO ] && continue
     got=$(dc exec -T web printenv "$name" 2>/dev/null | tr -d '\r')
     [ "$got" = "$want" ] || bad="$bad web:$name"
   done

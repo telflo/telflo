@@ -149,7 +149,7 @@ describe("createSmtpMailer", () => {
   describe("send", () => {
     const message = {
       to: "support@telflo.com",
-      subject: "Pricing inquiry from Ada Lovelace",
+      subject: "You've been invited to join Acme on Telflo",
       text: "Hello",
       html: "<p>Hello</p>",
     };
@@ -165,19 +165,6 @@ describe("createSmtpMailer", () => {
         text: "Hello",
         html: "<p>Hello</p>",
       });
-    });
-
-    it("passes replyTo through as nodemailer's replyTo option", async () => {
-      await createSmtpMailer(settings).send({ ...message, replyTo: "ada@example.com" });
-
-      expect(sendMail).toHaveBeenCalledTimes(1);
-      expect(sendMail.mock.calls[0]?.[0]).toMatchObject({ replyTo: "ada@example.com" });
-    });
-
-    it("sets no replyTo when the message has none", async () => {
-      await createSmtpMailer(settings).send(message);
-
-      expect(sendMail.mock.calls[0]?.[0]).not.toHaveProperty("replyTo");
     });
 
     it("throws a failure in fixed words (nodemailer's code, the reply code), never nodemailer's text, the reply, the command or the recipient", async () => {

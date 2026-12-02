@@ -56,7 +56,6 @@ describe("loadSettings", () => {
     });
     expect(settings.verificationTokenTtlHours).toBe(24);
     expect(settings.site).toEqual(OPEN_SOURCE_SITE);
-    expect(settings.salesInquiryTo).toBe("");
   });
 
   it("never reads the migration URL: the owner's credentials stay out of the API's settings", () => {
@@ -516,43 +515,6 @@ describe("loadSettings", () => {
     );
   });
 
-  describe("sales inquiries", () => {
-    it("have no address by default, and none is needed while they are off", () => {
-      expect(loadSettings(complete).salesInquiryTo).toBe("");
-      expect(loadSettings({ ...complete, TELFLO_SALES_INQUIRY_TO: "" }).salesInquiryTo).toBe("");
-      expect(loadSettings({ ...complete, TELFLO_SALES_INQUIRY: "false" }).site.salesInquiry).toBe(false);
-    });
-
-    it("refuses TELFLO_SALES_INQUIRY true without an address, naming both variables", () => {
-      for (const to of [undefined, ""]) {
-        expect(refusalOf({ ...complete, TELFLO_SALES_INQUIRY: "true", ...(to === undefined ? {} : { TELFLO_SALES_INQUIRY_TO: to }) })).toBe(
-          'Environment variable TELFLO_SALES_INQUIRY_TO is required while TELFLO_SALES_INQUIRY is "true" (where the inquiries go)',
-        );
-      }
-      const settings = loadSettings({ ...complete, TELFLO_SALES_INQUIRY: "true", TELFLO_SALES_INQUIRY_TO: "sales@telflo.example" });
-      expect(settings.site.salesInquiry).toBe(true);
-      expect(settings.salesInquiryTo).toBe("sales@telflo.example");
-    });
-
-    it("reads an address, trimmed and lowercased as the contracts' email is", () => {
-      expect(loadSettings({ ...complete, TELFLO_SALES_INQUIRY_TO: " Sales@Telflo.Example " }).salesInquiryTo).toBe(
-        "sales@telflo.example",
-      );
-    });
-
-    it.each([
-      ["a malformed address", "not-an-address"],
-      ["a list", "a@example.com, b@example.com"],
-      ["an address over 254 characters", `${"a".repeat(250)}@example.com`],
-    ])(
-      "refuses %s, quoting nothing of it",
-      (_label, value) => {
-        const message = refusalOf({ ...complete, TELFLO_SALES_INQUIRY_TO: value });
-        expect(message).toBe("Environment variable TELFLO_SALES_INQUIRY_TO must be an email address");
-      },
-    );
-  });
-
   describe("the site (the contracts' parseSiteSettings)", () => {
     const SAAS = {
       TELFLO_REGISTRATION: "open",
@@ -574,7 +536,6 @@ describe("loadSettings", () => {
         playground: false,
         anonymousValidate: false,
         publicFlows: false,
-        salesInquiry: false,
         emailNotifications: false,
         userFeedback: false,
         learning: false,
@@ -646,7 +607,6 @@ describe("loadSettings", () => {
         TELFLO_PLAYGROUND: "${TELFLO_PLAYGROUND:-false}",
         TELFLO_ANONYMOUS_VALIDATE: "${TELFLO_ANONYMOUS_VALIDATE:-false}",
         TELFLO_PUBLIC_FLOWS: "${TELFLO_PUBLIC_FLOWS:-false}",
-        TELFLO_SALES_INQUIRY: "${TELFLO_SALES_INQUIRY:-false}",
         TELFLO_EMAIL_NOTIFICATIONS: "${TELFLO_EMAIL_NOTIFICATIONS:-false}",
         TELFLO_USER_FEEDBACK: "${TELFLO_USER_FEEDBACK:-false}",
         TELFLO_LEARNING: "${TELFLO_LEARNING:-false}",
@@ -663,7 +623,6 @@ describe("loadSettings", () => {
         for (const [name, value] of Object.entries(expected)) expect([service, name, environment[name]]).toEqual([service, name, value]);
       }
       const api = compose.services["api"]!.environment!;
-      expect(api.TELFLO_SALES_INQUIRY_TO).toBe("${TELFLO_SALES_INQUIRY_TO:-}");
       // Mailpit takes plain SMTP (development sets none).
       expect(api.TELFLO_SMTP_TLS).toBe("none");
       // The defaults, as compose fills them in with nothing set, load.

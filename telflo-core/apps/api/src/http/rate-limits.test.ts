@@ -30,7 +30,6 @@ describe("RATE_LIMITS", () => {
       refreshPerIp: { max: 150, windowMs: 5 * MINUTE_MS },
       emailPerAddress: { max: 5, windowMs: 60 * MINUTE_MS },
       invitationEmailsPerUser: { max: 50, windowMs: 60 * MINUTE_MS },
-      salesInquiriesPerIp: { max: 3, windowMs: 10 * MINUTE_MS },
       validationsPerUser: { max: 60, windowMs: MINUTE_MS },
       flowLintsPerUser: { max: 20, windowMs: MINUTE_MS },
       testFileUploadsPerUser: { max: 30, windowMs: MINUTE_MS },

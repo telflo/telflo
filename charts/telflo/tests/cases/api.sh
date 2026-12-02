@@ -183,22 +183,22 @@ API_ENV_SMTP="TELFLO_SMTP_HOST TELFLO_SMTP_PORT TELFLO_SMTP_ALLOW_INSECURE TELFL
 API_ENV_MID="TELFLO_VERIFICATION_TOKEN_TTL_HOURS TELFLO_ACCESS_TOKEN_SECRET TELFLO_TRUST_PROXY_HOPS"
 API_ENV_OPAMP="TELFLO_OPAMP_MANAGEMENT_URL TELFLO_OPAMP_MANAGEMENT_SECRET TELFLO_OPAMP_AGENT_PUBLIC_URL TELFLO_OPAMP_ALLOW_INSECURE_CONNECTIONS"
 API_ENV_SERVICES="TELFLO_OTELCOL_VALIDATOR_URL TELFLO_OTELCOL_VALIDATOR_SECRET TELFLO_OTELCOL_TESTING_URL TELFLO_OTELCOL_TESTING_SECRET TELFLO_OTTL_EVALUATOR_URL TELFLO_OTTL_EVALUATOR_SECRET"
-# The site's fourteen variables, on the API and the web app alike, always rendered.
-SITE_ENV="TELFLO_REGISTRATION TELFLO_PLAYGROUND TELFLO_ANONYMOUS_VALIDATE TELFLO_PUBLIC_FLOWS TELFLO_SALES_INQUIRY TELFLO_EMAIL_NOTIFICATIONS TELFLO_USER_FEEDBACK TELFLO_LEARNING TELFLO_USER_ADMIN TELFLO_DOCS_URL TELFLO_TERMS_VERSION TELFLO_TERMS_URL TELFLO_PRIVACY_URL TELFLO_COOKIE_POLICY_URL"
+# The site's thirteen variables, on the API and the web app alike, always rendered.
+SITE_ENV="TELFLO_REGISTRATION TELFLO_PLAYGROUND TELFLO_ANONYMOUS_VALIDATE TELFLO_PUBLIC_FLOWS TELFLO_EMAIL_NOTIFICATIONS TELFLO_USER_FEEDBACK TELFLO_LEARNING TELFLO_USER_ADMIN TELFLO_DOCS_URL TELFLO_TERMS_VERSION TELFLO_TERMS_URL TELFLO_PRIVACY_URL TELFLO_COOKIE_POLICY_URL"
 API_ENV_KEYS="TELFLO_QUICK_DEPLOY_ENCRYPTION_KEY TELFLO_QUICK_DEPLOY_PREVIOUS_ENCRYPTION_KEYS TELFLO_LIBRARY_LINK_SIGNING_KEY TELFLO_LIBRARY_LINK_SIGNING_KEYS_PREVIOUS"
 api_env_names() { # <listing> <expected, space-separated>
   [ "$(api_words env_names "$1" "$API_C")" = "$2 " ] && no_path "$1" "$API_C.envFrom"
 }
-run_case "API env, default (smtp, the local file store): exactly the platform's variables, TELFLO_SMTP_TLS and the site's fourteen among them, in order" api_env_names "$L" \
+run_case "API env, default (smtp, the local file store): exactly the platform's variables, TELFLO_SMTP_TLS and the site's thirteen among them, in order" api_env_names "$L" \
   "$API_ENV_HEAD $API_ENV_SMTP $API_ENV_MID $SITE_ENV $API_ENV_OPAMP $API_ENV_SERVICES TELFLO_FILE_STORE TELFLO_FILE_STORE_ROOT $API_ENV_KEYS"
 run_case "API env, oss-defaults (the site written out at its defaults): the default's exactly" api_env_names "$(listing oss-defaults)" \
   "$API_ENV_HEAD $API_ENV_SMTP $API_ENV_MID $SITE_ENV $API_ENV_OPAMP $API_ENV_SERVICES TELFLO_FILE_STORE TELFLO_FILE_STORE_ROOT $API_ENV_KEYS"
 run_case "API env, s3-file-store: the S3 file store's variables in place of the root" api_env_names "$(listing s3-file-store)" \
   "$API_ENV_HEAD $API_ENV_SMTP $API_ENV_MID $SITE_ENV $API_ENV_OPAMP $API_ENV_SERVICES TELFLO_FILE_STORE TELFLO_FILE_STORE_BUCKET TELFLO_FILE_STORE_PREFIX TELFLO_FILE_STORE_S3_REGION TELFLO_FILE_STORE_S3_ENDPOINT TELFLO_FILE_STORE_S3_FORCE_PATH_STYLE $API_ENV_KEYS"
-run_case "API env, full: SendGrid's key in place of SMTP's, Google sign-in's client, the sales address, the S3 file store" api_env_names "$(listing full)" \
-  "$API_ENV_HEAD TELFLO_SENDGRID_API_KEY $API_ENV_MID TELFLO_OIDC_GOOGLE_CLIENT_ID TELFLO_OIDC_GOOGLE_CLIENT_SECRET TELFLO_SALES_INQUIRY_TO $SITE_ENV $API_ENV_OPAMP $API_ENV_SERVICES TELFLO_FILE_STORE TELFLO_FILE_STORE_BUCKET TELFLO_FILE_STORE_PREFIX TELFLO_FILE_STORE_S3_REGION TELFLO_FILE_STORE_S3_ENDPOINT TELFLO_FILE_STORE_S3_FORCE_PATH_STYLE $API_ENV_KEYS"
-run_case "API env, saas: the SMTP login and CA file after TELFLO_SMTP_TLS, the sales address before the site's" api_env_names "$(listing saas)" \
-  "$API_ENV_HEAD $API_ENV_SMTP TELFLO_SMTP_USERNAME TELFLO_SMTP_PASSWORD TELFLO_SMTP_CA_FILE $API_ENV_MID TELFLO_SALES_INQUIRY_TO $SITE_ENV $API_ENV_OPAMP $API_ENV_SERVICES TELFLO_FILE_STORE TELFLO_FILE_STORE_ROOT $API_ENV_KEYS"
+run_case "API env, full: SendGrid's key in place of SMTP's, Google sign-in's client, the S3 file store" api_env_names "$(listing full)" \
+  "$API_ENV_HEAD TELFLO_SENDGRID_API_KEY $API_ENV_MID TELFLO_OIDC_GOOGLE_CLIENT_ID TELFLO_OIDC_GOOGLE_CLIENT_SECRET $SITE_ENV $API_ENV_OPAMP $API_ENV_SERVICES TELFLO_FILE_STORE TELFLO_FILE_STORE_BUCKET TELFLO_FILE_STORE_PREFIX TELFLO_FILE_STORE_S3_REGION TELFLO_FILE_STORE_S3_ENDPOINT TELFLO_FILE_STORE_S3_FORCE_PATH_STYLE $API_ENV_KEYS"
+run_case "API env, saas: the SMTP login and CA file after TELFLO_SMTP_TLS" api_env_names "$(listing saas)" \
+  "$API_ENV_HEAD $API_ENV_SMTP TELFLO_SMTP_USERNAME TELFLO_SMTP_PASSWORD TELFLO_SMTP_CA_FILE $API_ENV_MID $SITE_ENV $API_ENV_OPAMP $API_ENV_SERVICES TELFLO_FILE_STORE TELFLO_FILE_STORE_ROOT $API_ENV_KEYS"
 api_env_s3_no_optional() { # an empty prefix and endpoint set nothing
   next_file
   render_flat "$f" -f "$PROFILES_DIR/s3-file-store.yaml" --set-string api.fileStore.prefix= --set-string api.fileStore.endpoint= || return 1
@@ -246,7 +246,7 @@ api_env_other_values() {
     eq "$S" "$API_C.env[TELFLO_FILE_STORE_S3_ENDPOINT].value" '"https://objects.example.com"' &&
     eq "$S" "$API_C.env[TELFLO_FILE_STORE_S3_FORCE_PATH_STYLE].value" '"true"' &&
     eq "$F" "$API_C.env[TELFLO_MAIL_TRANSPORT].value" '"sendgrid"' && eq "$F" "$API_C.env[TELFLO_VERIFICATION_TOKEN_TTL_HOURS].value" '"48"' &&
-    eq "$F" "$API_C.env[TELFLO_TRUST_PROXY_HOPS].value" '"2"' && eq "$F" "$API_C.env[TELFLO_SALES_INQUIRY_TO].value" '"sales@telflo.example.com"' &&
+    eq "$F" "$API_C.env[TELFLO_TRUST_PROXY_HOPS].value" '"2"' &&
     eq "$F" "$API_C.env[TELFLO_FILE_STORE_PREFIX].value" '"full"' && eq "$F" "$API_C.env[TELFLO_FILE_STORE_S3_REGION].value" '"region-b"' &&
     eq "$F" "$API_C.env[TELFLO_FILE_STORE_S3_ENDPOINT].value" '"http://objects.example.com:9000"'
 }
@@ -255,9 +255,8 @@ run_case "API env values follow api.* (local-file-store, s3-file-store, full)" a
 # variable (each $ doubled, Kubernetes reads $$ as $).
 api_env_literal() {
   next_file
-  render_flat "$f" "${D[@]}" --set-string 'api.mail.from=a$(TELFLO_API_PASSWORD)@example.com' --set-string 'api.salesInquiryTo=s$(TELFLO_ACCESS_TOKEN_SECRET)@example.com' || return 1
-  eq "$f" "$API_C.env[TELFLO_MAIL_FROM].value" '"a$$(TELFLO_API_PASSWORD)@example.com"' &&
-    eq "$f" "$API_C.env[TELFLO_SALES_INQUIRY_TO].value" '"s$$(TELFLO_ACCESS_TOKEN_SECRET)@example.com"'
+  render_flat "$f" "${D[@]}" --set-string 'api.mail.from=a$(TELFLO_API_PASSWORD)@example.com' || return 1
+  eq "$f" "$API_C.env[TELFLO_MAIL_FROM].value" '"a$$(TELFLO_API_PASSWORD)@example.com"'
 }
 run_case "API env: a \$(NAME) in a value is escaped (\$\$), so it can't read another variable" api_env_literal
 

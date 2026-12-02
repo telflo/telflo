@@ -7,7 +7,6 @@ site:
   playground: false
   anonymousValidate: false
   publicFlows: false
-  salesInquiry: false
   emailNotifications: false
   userFeedback: false
   learning: false

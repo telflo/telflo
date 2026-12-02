@@ -32,10 +32,10 @@ const opamp = useFakeOpampServer();
  * 30, 150 and 10, and these tests prove the same behavior with 3, 2 and 3.
  * The per-address email limit keeps its production 5, so "the 6th request"
  * is literally the sixth. The invitation limit keeps its production numbers
- * too; its tests are with the invitation endpoints', and so do the sales
- * inquiries', the validations', the flow lint's, the test files' and runs',
- * the fleet routes' and the public download's (public-download.test.ts),
- * with theirs, and the public logo read's (with the organization routes')
+ * too; its tests are with the invitation endpoints', and so do the
+ * validations', the flow lint's, the test files' and runs', the fleet
+ * routes' and the public download's (public-download.test.ts), with
+ * theirs, and the public logo read's (with the organization routes')
  * and the library's (with the library routes'), and the anonymous
  * validations' (with the anonymous validate's), and the product-admin
  * writes, deletes and feedback (with their routes'), and the open flow
@@ -49,7 +49,6 @@ const SMALL_LIMITS: RateLimits = {
   signInPerEmail: { max: 3, windowMs: RATE_LIMITS.signInPerEmail.windowMs },
   emailPerAddress: { max: 5, windowMs: RATE_LIMITS.emailPerAddress.windowMs },
   invitationEmailsPerUser: RATE_LIMITS.invitationEmailsPerUser,
-  salesInquiriesPerIp: RATE_LIMITS.salesInquiriesPerIp,
   validationsPerUser: RATE_LIMITS.validationsPerUser,
   flowLintsPerUser: RATE_LIMITS.flowLintsPerUser,
   testFileUploadsPerUser: RATE_LIMITS.testFileUploadsPerUser,

@@ -33,7 +33,6 @@ export function createSendgridMailer(
         body: JSON.stringify({
           personalizations: [{ to: [{ email: message.to }] }],
           from: { email: settings.from },
-          ...(message.replyTo === undefined ? {} : { reply_to: { email: message.replyTo } }),
           subject: message.subject,
           // SendGrid requires text/plain to come before text/html.
           content: [

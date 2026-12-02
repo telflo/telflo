@@ -217,7 +217,7 @@ envLiteral the quoted value.
 {{- end }}
 
 {{/*
-The site's variables, the same fourteen on the API and the web app, from
+The site's variables, the same thirteen on the API and the web app, from
 site.* (every one rendered, so both pods always agree, an empty value
 included). Each value is literal (envLiteral). The guards refuse a value of
 another type (a null one included); even so, nothing here renders Go's
@@ -235,8 +235,6 @@ the caller: nindent 12 under a container's env.
   value: {{ include "telflo.siteBool" $site.anonymousValidate }}
 - name: TELFLO_PUBLIC_FLOWS
   value: {{ include "telflo.siteBool" $site.publicFlows }}
-- name: TELFLO_SALES_INQUIRY
-  value: {{ include "telflo.siteBool" $site.salesInquiry }}
 - name: TELFLO_EMAIL_NOTIFICATIONS
   value: {{ include "telflo.siteBool" $site.emailNotifications }}
 - name: TELFLO_USER_FEEDBACK
@@ -412,7 +410,7 @@ map here, its values then refused one by one.
 {{- fail "site.terms must be a map of version, termsUrl, privacyUrl and cookiePolicyUrl" }}
 {{- end }}
 {{- $terms := default dict $site.terms }}
-{{- range $key := list "playground" "anonymousValidate" "publicFlows" "salesInquiry" "emailNotifications" "userFeedback" "learning" "userAdmin" }}
+{{- range $key := list "playground" "anonymousValidate" "publicFlows" "emailNotifications" "userFeedback" "learning" "userAdmin" }}
 {{- if not (kindIs "bool" (index $site $key)) }}
 {{- fail (printf "site.%s must be true or false, not null or another type" $key) }}
 {{- end }}
@@ -424,9 +422,6 @@ map here, its values then refused one by one.
 {{- end }}
 {{- if and $site.playground (not (and $site.anonymousValidate $site.publicFlows)) }}
 {{- fail "site.playground needs site.anonymousValidate and site.publicFlows true: the playground uses both" }}
-{{- end }}
-{{- if and $site.salesInquiry (not $api.salesInquiryTo) }}
-{{- fail "api.salesInquiryTo is required while site.salesInquiry is true: where the inquiries go" }}
 {{- end }}
 {{- $siteUrl := "^(https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?([/?#][A-Za-z0-9._~%!$&()*+,;=:@/?#-]*)?|/([A-Za-z0-9._~%!$&()*+,;=:@?#-][A-Za-z0-9._~%!$&()*+,;=:@/?#-]*)?)$" }}
 {{- range $path, $url := dict "site.docsUrl" $site.docsUrl "site.terms.termsUrl" $terms.termsUrl "site.terms.privacyUrl" $terms.privacyUrl "site.terms.cookiePolicyUrl" $terms.cookiePolicyUrl }}

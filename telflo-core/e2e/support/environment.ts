@@ -297,8 +297,6 @@ export function e2eApiEnv(): Record<string, string> {
     TELFLO_SMTP_USERNAME: "",
     TELFLO_SMTP_PASSWORD: "",
     TELFLO_SMTP_CA_FILE: "",
-    // No sales inquiries, so no address.
-    TELFLO_SALES_INQUIRY_TO: "",
     // Google, pointed at the fake provider on loopback: the browser tests see
     // the Google button, and the fake sits behind it. Never the developer's
     // Google settings, and never the internet.
@@ -361,7 +359,6 @@ const E2E_OPEN_SOURCE_SITE_ENV: Record<string, string> = {
   TELFLO_PLAYGROUND: "",
   TELFLO_ANONYMOUS_VALIDATE: "",
   TELFLO_PUBLIC_FLOWS: "",
-  TELFLO_SALES_INQUIRY: "",
   TELFLO_EMAIL_NOTIFICATIONS: "",
   TELFLO_USER_FEEDBACK: "",
   TELFLO_LEARNING: "",
@@ -378,7 +375,7 @@ const E2E_OPEN_SOURCE_SITE_ENV: Record<string, string> = {
  * anonymous validate and public flows on; Settings › Notifications,
  * Contact us and User Feedback, Learning and the library, and Product admin
  * › Users shown; the Terms asked, at E2E_SAAS_TERMS_VERSION, with three legal-page URLs
- * (nothing serves them in the browser tests); no sales inquiries.
+ * (nothing serves them in the browser tests).
  */
 const E2E_SAAS_SITE_ENV: Record<string, string> = {
   ...E2E_OPEN_SOURCE_SITE_ENV,

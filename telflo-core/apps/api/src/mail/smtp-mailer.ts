@@ -171,7 +171,6 @@ export function createSmtpMailer(settings: SmtpMailerSettings): IMailer {
         await transport.sendMail({
           from: settings.from,
           to: message.to,
-          ...(message.replyTo === undefined ? {} : { replyTo: message.replyTo }),
           subject: message.subject,
           text: message.text,
           html: message.html,

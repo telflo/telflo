@@ -5,11 +5,6 @@
  */
 export interface EmailMessage {
   to: string;
-  /**
-   * Where a reply goes, when not to the sender: a sales inquiry's submitter.
-   * SMTP and SendGrid both carry it.
-   */
-  replyTo?: string | undefined;
   subject: string;
   text: string;
   html: string;

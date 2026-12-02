@@ -8,10 +8,10 @@
 # It reads <work>/stack.conf (stack.sh's) and exports:
 #   - the site's values: `saas` the SaaS's (registration open, the
 #     playground, anonymous validate, the published flows, Terms 2026-01-01
-#     with its two pages, the sales inquiries to sales@example.com, email
-#     notifications on); `oss` the open-source defaults, as
-#     docker-compose.yml's own defaults (invite-only, every switch off, no
-#     Terms), set explicitly so stack.sh's ready check compares them;
+#     with its two pages, email notifications on); `oss` the open-source
+#     defaults, as docker-compose.yml's own defaults (invite-only, every
+#     switch off, no Terms), set explicitly so stack.sh's ready check
+#     compares them;
 #     TELFLO_SMOKE_SITE; STACK_SITE_VARIABLES, their names;
 #   - COMPOSE_PROJECT_NAME and COMPOSE_FILE (the smoke's own `docker compose`
 #     calls take the project from them; its throwaway-only steps run only
@@ -68,10 +68,9 @@ if [ -n "$_se_bad" ]; then
 fi
 
 # The site's values. docker-compose.yml interpolates each into api
-# (the x-telflo-api-environment anchor) and web, all but
-# TELFLO_SALES_INQUIRY_TO, the API's only (stack.sh checks the copy).
+# (the x-telflo-api-environment anchor) and web (stack.sh checks the copy).
 export TELFLO_SMOKE_SITE="$1"
-export STACK_SITE_VARIABLES="TELFLO_REGISTRATION TELFLO_PLAYGROUND TELFLO_ANONYMOUS_VALIDATE TELFLO_PUBLIC_FLOWS TELFLO_TERMS_VERSION TELFLO_TERMS_URL TELFLO_PRIVACY_URL TELFLO_SALES_INQUIRY TELFLO_SALES_INQUIRY_TO TELFLO_EMAIL_NOTIFICATIONS TELFLO_USER_FEEDBACK TELFLO_LEARNING TELFLO_USER_ADMIN"
+export STACK_SITE_VARIABLES="TELFLO_REGISTRATION TELFLO_PLAYGROUND TELFLO_ANONYMOUS_VALIDATE TELFLO_PUBLIC_FLOWS TELFLO_TERMS_VERSION TELFLO_TERMS_URL TELFLO_PRIVACY_URL TELFLO_EMAIL_NOTIFICATIONS TELFLO_USER_FEEDBACK TELFLO_LEARNING TELFLO_USER_ADMIN"
 if [ "$1" = "saas" ]; then
   export TELFLO_REGISTRATION=open
   export TELFLO_PLAYGROUND=true
@@ -80,8 +79,6 @@ if [ "$1" = "saas" ]; then
   export TELFLO_TERMS_VERSION=2026-01-01
   export TELFLO_TERMS_URL=/home/terms-of-service
   export TELFLO_PRIVACY_URL=/home/privacy-policy
-  export TELFLO_SALES_INQUIRY=true
-  export TELFLO_SALES_INQUIRY_TO=sales@example.com
   export TELFLO_EMAIL_NOTIFICATIONS=true
   export TELFLO_USER_FEEDBACK=true
   export TELFLO_LEARNING=true
@@ -94,8 +91,6 @@ else
   export TELFLO_TERMS_VERSION=
   export TELFLO_TERMS_URL=
   export TELFLO_PRIVACY_URL=
-  export TELFLO_SALES_INQUIRY=false
-  export TELFLO_SALES_INQUIRY_TO=
   export TELFLO_EMAIL_NOTIFICATIONS=false
   export TELFLO_USER_FEEDBACK=false
   export TELFLO_LEARNING=false

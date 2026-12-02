@@ -222,10 +222,6 @@ spec:
             {{- include "telflo.secretEnv" (dict "name" "TELFLO_OIDC_GOOGLE_CLIENT_ID" "secret" $oidc "key" "client-id") | nindent 12 }}
             {{- include "telflo.secretEnv" (dict "name" "TELFLO_OIDC_GOOGLE_CLIENT_SECRET" "secret" $oidc "key" "client-secret") | nindent 12 }}
             {{- end }}
-            {{- with $api.salesInquiryTo }}
-            - name: TELFLO_SALES_INQUIRY_TO
-              value: {{ include "telflo.envLiteral" . }}
-            {{- end }}
             {{- include "telflo.siteEnv" . | nindent 12 }}
             - name: TELFLO_OPAMP_MANAGEMENT_URL
               value: {{ include "telflo.opampManagementUrl" . | quote }}

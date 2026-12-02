@@ -3,7 +3,6 @@ import { CONFIGURATION_ERROR_CODES } from "./configurations.js";
 import { FLOW_ERROR_CODES } from "./flows.js";
 import { IDENTITY_ERROR_CODES } from "./identity.js";
 import { ORGANIZATION_ERROR_CODES } from "./organizations.js";
-import { SALES_INQUIRY_ERROR_CODES } from "./sales-inquiries.js";
 import { OIDC_QUERY_ERROR_CODES, SESSION_ERROR_CODES } from "./sessions.js";
 import { TEST_REGEX_ERROR_CODES } from "./test-regexes.js";
 import { TESTING_ERROR_CODES } from "./test-runs.js";
@@ -101,7 +100,6 @@ describe("the limits, the words and the codes", () => {
       ...TEST_REGEX_ERROR_CODES,
       ...SESSION_ERROR_CODES,
       ...OIDC_QUERY_ERROR_CODES,
-      ...SALES_INQUIRY_ERROR_CODES,
     ]);
     expect(others.has("validation_unavailable")).toBe(true);
     expect(others.has("validation_rate_limited")).toBe(true);

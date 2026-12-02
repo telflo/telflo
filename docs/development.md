@@ -302,7 +302,7 @@ behind one gateway, from the repository root:
 
 ```bash
 docker compose up --build --wait # everything at http://localhost:50080 (Mailpit UI on :58025)
-TELFLO_SMOKE_SITE=saas ./scripts/smoke-test-stack.sh   # through the gateway: accounts, organizations, invitations; the opamp-server through the platform's client; configurations, versions and a publish; a fleet with real collectors; an organization's logo and a library link; robots.txt, the playground and a sales inquiry (on the SaaS's values: below)
+TELFLO_SMOKE_SITE=saas ./scripts/smoke-test-stack.sh   # through the gateway: accounts, organizations, invitations; the opamp-server through the platform's client; configurations, versions and a publish; a fleet with real collectors; an organization's logo and a library link; robots.txt and the playground (on the SaaS's values: below)
 docker compose down              # add -v to also delete the volumes: the database's, the file store's and the object store's
 ```
 
@@ -328,18 +328,16 @@ defaults for any unset: invitation-only, so its first account comes from
 `docker compose exec api telflo-admin bootstrap --email <email> --organization <name>`,
 which prints the link to set the password as its last line (no email). In
 `saas` mode the smoke test registers (accepting the Terms at version
-`2026-01-01`), opens the playground and sends a sales inquiry, so it needs
-the stack started with the SaaS's values (the browser tests' SaaS pair's,
-plus the inquiries): `TELFLO_REGISTRATION=open`, `TELFLO_PLAYGROUND=true`,
+`2026-01-01`) and opens the playground, so it needs the stack started with
+the SaaS's values (the browser tests' SaaS pair's):
+`TELFLO_REGISTRATION=open`, `TELFLO_PLAYGROUND=true`,
 `TELFLO_ANONYMOUS_VALIDATE=true`, `TELFLO_PUBLIC_FLOWS=true`,
 `TELFLO_TERMS_VERSION=2026-01-01` with `TELFLO_TERMS_URL` and
 `TELFLO_PRIVACY_URL` set (`/home/terms-of-service` and
 `/home/privacy-policy`), `TELFLO_EMAIL_NOTIFICATIONS=true`,
-`TELFLO_USER_FEEDBACK=true`, `TELFLO_LEARNING=true`, `TELFLO_USER_ADMIN=true`,
-`TELFLO_SALES_INQUIRY=true` and `TELFLO_SALES_INQUIRY_TO` set to an
-address, exported in the shell that runs both `docker compose up` and the
-smoke, which reads `TELFLO_SALES_INQUIRY_TO` too and fails when it is
-empty.
+`TELFLO_USER_FEEDBACK=true`, `TELFLO_LEARNING=true` and
+`TELFLO_USER_ADMIN=true`, exported in the shell that runs both
+`docker compose up` and the smoke.
 
 The stack includes the opamp-server, in three containers:
 `opamp-bootstrap` creates its roles and its database, `telflo_opamp_server`,

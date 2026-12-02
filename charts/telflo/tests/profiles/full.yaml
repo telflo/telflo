@@ -41,7 +41,6 @@ api:
     annotations: {example.com/identity: telflo-api}
   trustProxyHops: 2
   verificationTokenTtlHours: 48
-  salesInquiryTo: sales@telflo.example.com
   opampAllowInsecureConnections: true
   mail:
     transport: sendgrid

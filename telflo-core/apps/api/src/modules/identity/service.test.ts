@@ -209,7 +209,6 @@ function buildDependencies() {
       oidcProviders: [],
       // The site asks for the tests' Terms version (vitest.setup.ts's SaaS pin).
       site: { ...OPEN_SOURCE_SITE, terms: { ...OPEN_SOURCE_SITE.terms, version: TEST_TERMS_VERSION } },
-      salesInquiryTo: "",
       opampServer: { url: "http://opamp-server.invalid", secret: "unused-opamp-management-secret-of-32-bytes" },
       otelcolValidator: { url: "http://otelcol-validator.invalid", secret: "unused-otelcol-validator-secret-of-32-bytes" },
       fileStore: { kind: "local", root: "/nonexistent/telflo-identity-test/file-store" },

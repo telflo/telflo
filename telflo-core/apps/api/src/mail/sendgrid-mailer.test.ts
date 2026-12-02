@@ -48,20 +48,6 @@ describe("createSendgridMailer", () => {
     ]);
   });
 
-  it("sends replyTo as SendGrid's reply_to", async () => {
-    const { calls, fetch } = recordingFetch(new Response(null, { status: 202 }));
-    await createSendgridMailer(settings, { fetch }).send({ ...message, replyTo: "grace@example.com" });
-
-    expect(sentBody(calls[0]!.init).reply_to).toEqual({ email: "grace@example.com" });
-  });
-
-  it("sends no reply_to when the message has none", async () => {
-    const { calls, fetch } = recordingFetch(new Response(null, { status: 202 }));
-    await createSendgridMailer(settings, { fetch }).send(message);
-
-    expect(sentBody(calls[0]!.init)).not.toHaveProperty("reply_to");
-  });
-
   it("disables click tracking so token links are never rewritten through a third party", async () => {
     const { calls, fetch } = recordingFetch(new Response(null, { status: 202 }));
     await createSendgridMailer(settings, { fetch }).send(message);
