@@ -2233,8 +2233,21 @@ files themselves.
   output through `scripts/gates/redact.sh` and fails the job on a line it
   redacted. `scripts/release/check-workflows.sh` holds the workflow to those
   exact calls. The only artifacts are the images' archives, the chart, the
-  Compose archive, `create-secrets.sh` and `SHA256SUMS`, kept 3 days: never
-  a smoke's work folder or a log.
+  Compose archive, `create-secrets.sh`, `install.sh` and `SHA256SUMS`, kept
+  3 days: never a smoke's work folder or a log.
+- **`install.sh` is piped into a shell.** The README's one-liner runs the
+  Release's `install.sh` from `curl … | sh`, so what it does is what the
+  Release holds: it's `deploy/install.sh` as committed with only its
+  `TELFLO_VERSION` line set (`steps.sh release-files`, checked again by
+  `steps.sh github-release`), and the install-script smoke runs those
+  bytes before the stage. It downloads only over `https` (or `file://`),
+  checks the archive against `SHA256SUMS` before unpacking, runs every
+  command inside a function called on the script's last line (a download
+  cut short runs nothing), never makes secrets over an existing install,
+  and prints no secret but the bootstrap's set-password link. `SHA256SUMS`
+  comes from the same Release, so it catches a broken download, not a
+  changed Release; docs/compose.md says so and shows how to read the
+  script before running it.
 - **A bad version is deleted.** A package's visibility covers every
   version, so a version found bad is deleted from GHCR, with the
   `sha256-<digest>` tags crane leaves beside its images (the OCI

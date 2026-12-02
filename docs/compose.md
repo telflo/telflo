@@ -49,6 +49,48 @@ registry); Postgres, nginx, Mailpit and the opamp-server by digest.
 
 ## Installing
 
+### In one command
+
+Each release has an `install.sh`, which downloads that release's archive
+and `SHA256SUMS`, checks the archive, unpacks it into a new folder
+(`telflo-compose-<version>` in the current folder, or `--dir`), runs
+`setup.sh` there, runs `docker compose up -d` and waits until every
+service is up. With `--email` and `--organization` it then makes the first
+admin and prints the set-password link.
+
+```sh
+curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh -s -- \
+  --public-url https://telflo.example.com --agent-url https://opamp.example.com \
+  --smtp-host smtp.example.com --smtp-port 587 --mail-from "Telflo <telflo@example.com>" \
+  --smtp-username telflo --smtp-password-file ./relay-password \
+  --email you@example.com --organization "My team"
+```
+
+Every `setup.sh` option below is passed on as it is. Without them it
+installs for trying Telflo: `--public-url http://localhost:8080
+--agent-url http://localhost:51234 --mailpit` (the URLs follow
+`--http-port` and `--agent-port`). Its own options are `--dir`, `--email`,
+`--organization`, `--version` (another release) and `--from` (another
+address for the archive and `SHA256SUMS`, `https://` or `file:///`).
+
+It refuses before downloading anything when the folder exists, when a
+Compose project named `telflo` (or `COMPOSE_PROJECT_NAME`) already has
+containers or volumes (upgrade it instead: [Upgrading](#upgrading); a
+`telflo_db-data` volume left by an install removed without `-v` counts),
+when a port it would publish is in use (it names the option that moves
+it), or when Docker, Compose v2 or a tool `setup.sh` needs is missing. If it fails
+before the start, it removes the folder it made; after the start, the
+folder stays, since its `.env` and `secrets/` belong to the running
+services. Exit codes: 0 done, 1 failed, 2 a usage error.
+
+`install.sh` and the archive are checked against the same `SHA256SUMS`,
+from the same Release: that catches a broken download, not a changed
+Release. To read the script before it runs, download it
+(`curl -fsSLO https://github.com/telflo/telflo/releases/download/v<version>/install.sh`)
+and run `sh install.sh` with the same options.
+
+### By hand
+
 Download, check and unpack the archive as the Quick start's steps 1 and 2
 do, then run `setup.sh` in its folder:
 

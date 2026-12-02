@@ -52,8 +52,9 @@ then stages, in the namespace `ghcr.io/telflo/telflo-staging`:
 - the chart, `oci://ghcr.io/telflo/telflo-staging/charts/telflo`, at
   `<version>`;
 - a **draft** GitHub Release `v<version>` holding
-  `telflo-compose-<version>.tar.gz`, `create-secrets.sh`, `SHA256SUMS` and
-  `digests.txt`, with notes naming each image's public reference and
+  `telflo-compose-<version>.tar.gz`, `create-secrets.sh`, `install.sh`
+  (`deploy/install.sh` with its `TELFLO_VERSION` line set to
+  `<version>`), `SHA256SUMS` and `digests.txt`, with notes naming each image's public reference and
   digest, the chart and the collector versions it was checked against.
 
 It pulls each one back by digest from the stage before it makes the draft.

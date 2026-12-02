@@ -27,9 +27,11 @@
 #       an existing builder of that name and driver is reused
 #   steps.sh release-files --out <dir>
 #       next to the Compose archive in <dir> (telflo-compose-<version>.tar.gz,
-#       build-compose-archive.sh's): create-secrets.sh (HEAD's blob, 0755)
-#       and SHA256SUMS (`<sha256>  <name>` for both, sorted); refuses either
-#       existing
+#       build-compose-archive.sh's): create-secrets.sh (HEAD's blob, 0755),
+#       install.sh (HEAD's deploy/install.sh, 0755, its one
+#       `TELFLO_VERSION=""` line given the archive's version, nothing else
+#       changed) and SHA256SUMS (`<sha256>  <name>` for the three, sorted);
+#       refuses any of them existing
 #   steps.sh collector-archive --out <dir> [--registry <r>]
 #       the catalog's default collector version's image index, as the
 #       registry holds it (`crane pull --format oci` by its digest, every
@@ -71,7 +73,11 @@
 #       the archive smoke on <release>'s telflo-compose-<v>.tar.gz
 #       and SHA256SUMS: scripts/smoke-compose-install.sh --work <work>/smoke
 #       (and the options given), its output through scripts/gates/redact.sh
-#       into <work>/archive-smoke.log (and stdout)
+#       into <work>/archive-smoke.log (and stdout); then, once it passed,
+#       the install-script smoke on <release>'s install.sh with the same
+#       archive and sums: scripts/smoke-install-script.sh --work
+#       <work>/install-smoke (and the options given), its output likewise
+#       into <work>/install-smoke.log
 #   steps.sh kind-smoke --version <v> --release <dir> --work <dir> [--profile <name>]
 #                       [--port <p>] [--mailpit-port <p>] [--api-port <p>]
 #       the kind smoke on the release's images (local, never pulled) and
@@ -108,8 +114,9 @@
 #       is an annotated tag whose object is <sha>, the version job's commit
 #       (the tag wasn't moved during the run); then `gh release create <tag>
 #       --verify-tag`, never a prerelease, with <release>'s
-#       telflo-compose-<v>.tar.gz, create-secrets.sh and SHA256SUMS, each
-#       checked against SHA256SUMS first. With --draft (the release
+#       telflo-compose-<v>.tar.gz, create-secrets.sh, install.sh and
+#       SHA256SUMS, each checked against SHA256SUMS first (install.sh's
+#       TELFLO_VERSION <v>). With --draft (the release
 #       workflow's: a stage, which the finalize workflow publishes) it is a
 #       draft, and holds <release>/digests.txt too, which must be a stage's
 #       record whose lines are <oci>'s digest files and the chart package's
@@ -308,17 +315,29 @@ release_files() {
   name="$archives"
   [[ "$name" =~ ^telflo-compose-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.tar\.gz$ ]] || fail "$name isn't telflo-compose-<x.y.z>.tar.gz"
   archive="$out/$name"
-  [ ! -e "$out/create-secrets.sh" ] && [ ! -e "$out/SHA256SUMS" ] || fail "$out holds create-secrets.sh or SHA256SUMS already: never overwritten"
+  [ ! -e "$out/create-secrets.sh" ] && [ ! -e "$out/install.sh" ] && [ ! -e "$out/SHA256SUMS" ] \
+    || fail "$out holds create-secrets.sh, install.sh or SHA256SUMS already: never overwritten"
+  local version="${name#telflo-compose-}"
+  version="${version%.tar.gz}"
   git -C "$ROOT" cat-file blob HEAD:scripts/create-secrets.sh >"$tmp/create-secrets.sh" || fail "HEAD has no scripts/create-secrets.sh"
-  chmod 0755 "$tmp/create-secrets.sh"
+  git -C "$ROOT" cat-file blob HEAD:deploy/install.sh >"$tmp/install.sh.committed" || fail "HEAD has no deploy/install.sh"
+  # The release's version into its one TELFLO_VERSION="" line; every other line as committed.
+  [ "$(grep -c '^TELFLO_VERSION=""$' "$tmp/install.sh.committed")" -eq 1 ] && [ "$(grep -c '^TELFLO_VERSION=' "$tmp/install.sh.committed")" -eq 1 ] \
+    || fail "HEAD's deploy/install.sh must have exactly one TELFLO_VERSION line, TELFLO_VERSION=\"\""
+  sed "s/^TELFLO_VERSION=\"\"\$/TELFLO_VERSION=\"$version\"/" "$tmp/install.sh.committed" >"$tmp/install.sh"
+  [ "$(diff "$tmp/install.sh.committed" "$tmp/install.sh" | grep -c '^[<>]')" -eq 2 ] && grep -qx "TELFLO_VERSION=\"$version\"" "$tmp/install.sh" \
+    || fail "install.sh's version line wasn't written as expected"
+  chmod 0755 "$tmp/create-secrets.sh" "$tmp/install.sh"
   mv "$tmp/create-secrets.sh" "$out/create-secrets.sh"
+  mv "$tmp/install.sh" "$out/install.sh"
   {
     printf '%s  %s\n' "$(sha256_of "$out/create-secrets.sh")" create-secrets.sh
+    printf '%s  %s\n' "$(sha256_of "$out/install.sh")" install.sh
     printf '%s  %s\n' "$(sha256_of "$archive")" "$name"
   } | LC_ALL=C sort -k 2 >"$tmp/SHA256SUMS"
   chmod 0644 "$tmp/SHA256SUMS"
   mv "$tmp/SHA256SUMS" "$out/SHA256SUMS"
-  printf '%s\n' "$out/create-secrets.sh" "$out/SHA256SUMS"
+  printf '%s\n' "$out/create-secrets.sh" "$out/install.sh" "$out/SHA256SUMS"
 }
 
 # ---- collector-archive ---------------------------------------------------------------------
@@ -601,11 +620,15 @@ archive_smoke() {
     esac
   done
   smoke_common_args archive-smoke "$version" "$release" "$work"
-  local archive="$release/telflo-compose-$version.tar.gz" sums="$release/SHA256SUMS"
-  [ -f "$archive" ] && [ -f "$sums" ] || refuse "--release must hold telflo-compose-$version.tar.gz and SHA256SUMS"
+  local archive="$release/telflo-compose-$version.tar.gz" sums="$release/SHA256SUMS" install="$release/install.sh"
+  [ -f "$archive" ] && [ -f "$sums" ] && [ -f "$install" ] || refuse "--release must hold telflo-compose-$version.tar.gz, SHA256SUMS and install.sh"
   (umask 077 && mkdir -p "$work")
   smoke_redacted "archive smoke" "$work/archive-smoke.log" \
-    "${BASH:-bash}" "$ROOT/scripts/smoke-compose-install.sh" --archive "$archive" --sums "$sums" --work "$work/smoke" ${opts[@]+"${opts[@]}"}
+    "${BASH:-bash}" "$ROOT/scripts/smoke-compose-install.sh" --archive "$archive" --sums "$sums" --work "$work/smoke" ${opts[@]+"${opts[@]}"} \
+    || return
+  smoke_redacted "install-script smoke" "$work/install-smoke.log" \
+    "${BASH:-bash}" "$ROOT/scripts/smoke-install-script.sh" --install "$install" --archive "$archive" --sums "$sums" --work "$work/install-smoke" \
+    ${opts[@]+"${opts[@]}"}
 }
 kind_smoke() {
   local version="" release="" work="" profile=telflo-release-kind opts=()
@@ -672,13 +695,14 @@ github_release() {
   command -v gh >/dev/null 2>&1 || fail "gh is not on PATH"
   local chart="$release/telflo-$version.tgz" archive="telflo-compose-$version.tar.gz" name want
   [ -f "$chart" ] || fail "$chart is missing"
-  for name in "$archive" create-secrets.sh SHA256SUMS; do [ -f "$release/$name" ] || fail "$release/$name is missing"; done
-  [ "$(grep -c '' "$release/SHA256SUMS")" -eq 2 ] || fail "SHA256SUMS must list exactly the archive and create-secrets.sh"
-  for name in "$archive" create-secrets.sh; do
+  for name in "$archive" create-secrets.sh install.sh SHA256SUMS; do [ -f "$release/$name" ] || fail "$release/$name is missing"; done
+  [ "$(grep -c '' "$release/SHA256SUMS")" -eq 3 ] || fail "SHA256SUMS must list exactly the archive, create-secrets.sh and install.sh"
+  grep -qx "TELFLO_VERSION=\"$version\"" "$release/install.sh" || fail "install.sh doesn't name the version $version (steps.sh release-files stamps it)"
+  for name in "$archive" create-secrets.sh install.sh; do
     want="$(awk -v n="$name" '$2 == n { print $1 }' "$release/SHA256SUMS")"
     [ -n "$want" ] && [ "$want" = "$(sha256_of "$release/$name")" ] || fail "$name doesn't match SHA256SUMS"
   done
-  local flags=() files=("$release/$archive" "$release/create-secrets.sh" "$release/SHA256SUMS") image
+  local flags=() files=("$release/$archive" "$release/create-secrets.sh" "$release/install.sh" "$release/SHA256SUMS") image
   if $draft; then
     # The stage's record: the digests the finalize workflow promotes, the ones this run tested.
     telflo_digests_ok "$release/digests.txt" || fail "$release/digests.txt is missing or isn't a stage's record (steps.sh digests writes it)"
@@ -704,9 +728,9 @@ github_release() {
     "${files[@]}" >/dev/null \
     || fail "gh release create $tag failed"
   if $draft; then
-    note "the draft GitHub Release $tag: $archive, create-secrets.sh, SHA256SUMS, digests.txt (the finalize workflow publishes it)"
+    note "the draft GitHub Release $tag: $archive, create-secrets.sh, install.sh, SHA256SUMS, digests.txt (the finalize workflow publishes it)"
   else
-    note "the GitHub Release $tag: $archive, create-secrets.sh, SHA256SUMS"
+    note "the GitHub Release $tag: $archive, create-secrets.sh, install.sh, SHA256SUMS"
   fi
 }
 

@@ -127,8 +127,12 @@ run -- release-files --out "$rel"
 head_sum="$(git -C "$root" cat-file blob HEAD:scripts/create-secrets.sh | shasum -a 256 | cut -c1-64)"
 check "release-files: create-secrets.sh is HEAD's blob, mode 0755 (exit 0)" \
   "[ $rc -eq 0 ] && [ \"\$(sha '$rel/create-secrets.sh')\" = '$head_sum' ] && [ -x '$rel/create-secrets.sh' ] && [ \"\$(ls -l '$rel/create-secrets.sh' | cut -c1-10)\" = '-rwxr-xr-x' ]"
-check "release-files: SHA256SUMS lists exactly both, sorted, and checks" \
-  "[ \"\$(awk '{ print \$2 }' '$rel/SHA256SUMS' | tr '\n' ' ')\" = 'create-secrets.sh telflo-compose-0.1.0.tar.gz ' ] && (cd '$rel' && shasum -a 256 -c SHA256SUMS >/dev/null)"
+git -C "$root" cat-file blob HEAD:deploy/install.sh >"$tmp/install.sh.head"
+check "release-files: install.sh is HEAD's deploy/install.sh with only its TELFLO_VERSION line given 0.1.0, mode 0755" \
+  "[ -x '$rel/install.sh' ] && [ \"\$(ls -l '$rel/install.sh' | cut -c1-10)\" = '-rwxr-xr-x' ] \
+   && [ \"\$(diff '$tmp/install.sh.head' '$rel/install.sh' | grep '^[<>]' | tr '\n' '|')\" = '< TELFLO_VERSION=\"\"|> TELFLO_VERSION=\"0.1.0\"|' ]"
+check "release-files: SHA256SUMS lists exactly the three, sorted, and checks" \
+  "[ \"\$(awk '{ print \$2 }' '$rel/SHA256SUMS' | tr '\n' ' ')\" = 'create-secrets.sh install.sh telflo-compose-0.1.0.tar.gz ' ] && (cd '$rel' && shasum -a 256 -c SHA256SUMS >/dev/null)"
 before="$(sha "$rel/SHA256SUMS")"
 run -- release-files --out "$rel"
 check "release-files again: refused, nothing overwritten (exit 1)" "[ $rc -eq 1 ] && has 'never overwritten' && [ \"\$(sha '$rel/SHA256SUMS')\" = '$before' ]"
@@ -237,7 +241,7 @@ for f in scripts/release/steps.sh scripts/release/version.sh scripts/release/oci
   mkdir -p "$sr/$(dirname "$f")"; cp "$root/$f" "$sr/$f"
 done
 (umask 077 && printf 'tf_%s\nPASSWORD=%s\n' "$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')" "$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')" >"$tmp/smoke-secrets")
-for s in smoke-compose-install smoke-kind; do
+for s in smoke-compose-install smoke-install-script smoke-kind; do
   cat >"$sr/scripts/$s.sh" <<STANDIN
 #!/bin/bash
 printf '%s\n' "\$*" >>"$logs/$s.argv"
@@ -255,7 +259,7 @@ srun() { # <env assignments...> -- <args...>: the copy of steps.sh; sets rc, out
 }
 secret_in() { grep -qF -f "$tmp/smoke-secrets" "$@" 2>/dev/null; }
 sm_rel="$tmp/smoke-release"; mkdir -p "$sm_rel"
-: >"$sm_rel/telflo-compose-0.1.0.tar.gz"; : >"$sm_rel/SHA256SUMS"; : >"$sm_rel/telflo-0.1.0.tgz"
+: >"$sm_rel/telflo-compose-0.1.0.tar.gz"; : >"$sm_rel/SHA256SUMS"; : >"$sm_rel/install.sh"; : >"$sm_rel/telflo-0.1.0.tgz"
 mkdir -p "$tmp/sm-full" "$tmp/sm sp"; : >"$tmp/sm-full/x"; cp "$sm_rel"/* "$tmp/sm sp/"; ln -s "$sm_rel" "$tmp/sm-link"
 for step in archive-smoke kind-smoke; do
   argv="$logs/smoke-compose-install.argv"; [ "$step" = kind-smoke ] && argv="$logs/smoke-kind.argv"
@@ -297,14 +301,25 @@ for step in archive-smoke kind-smoke; do
   done
   srun -- "$step" --version 0.2.0 --release "$sm_rel" --work "$tmp/sm-$step-missing"
   check "$step for a version whose files --release doesn't hold: refused (exit 2)" "[ $rc -eq 2 ] && has 'must hold'"
-  check "$step: no refusal started the smoke" "[ ! -e '$argv' ]"
+  check "$step: no refusal started the smoke" "[ ! -e '$argv' ] && [ ! -e '$logs/smoke-install-script.argv' ]"
 done
+mkdir -p "$tmp/sm-no-install"; cp "$sm_rel"/* "$tmp/sm-no-install/"; rm "$tmp/sm-no-install/install.sh"
+srun -- archive-smoke --version 0.1.0 --release "$tmp/sm-no-install" --work "$tmp/sm-no-install-w"
+check "archive-smoke with no install.sh in --release: refused (exit 2), no smoke started" \
+  "[ $rc -eq 2 ] && has 'install.sh' && [ ! -e '$logs/smoke-compose-install.argv' ] && [ ! -e '$tmp/sm-no-install-w' ]"
 
 # The calls, and the output through redact.sh.
 srun -- archive-smoke --version 0.1.0 --release "$sm_rel" --work "$tmp/as1" --project telflo-release-archive --http-port 41100 --agent-port 41101 --mailpit-port 41102
 check "archive-smoke: smoke-compose-install.sh on the release's archive and sums, its work <work>/smoke, the options passed (exit 0)" \
   "[ $rc -eq 0 ] && [ \"\$(cat '$logs/smoke-compose-install.argv')\" = '--archive $sm_rel/telflo-compose-0.1.0.tar.gz --sums $sm_rel/SHA256SUMS --work $tmp/as1/smoke --project telflo-release-archive --http-port 41100 --agent-port 41101 --mailpit-port 41102' ] \
    && has 'smoke-compose-install: step 1 PASS' && grep -qF 'smoke-compose-install: step 1 PASS' '$tmp/as1/archive-smoke.log' && has \"secret-shaped lines in the archive smoke's output: 0\" && has 'the archive smoke passed'"
+check "archive-smoke: then smoke-install-script.sh on the release's install.sh, archive and sums, its work <work>/install-smoke, the same options" \
+  "[ \"\$(cat '$logs/smoke-install-script.argv')\" = '--install $sm_rel/install.sh --archive $sm_rel/telflo-compose-0.1.0.tar.gz --sums $sm_rel/SHA256SUMS --work $tmp/as1/install-smoke --project telflo-release-archive --http-port 41100 --agent-port 41101 --mailpit-port 41102' ] \
+   && grep -qF 'smoke-install-script: step 1 PASS' '$tmp/as1/install-smoke.log' && has \"secret-shaped lines in the install-script smoke's output: 0\" && has 'the install-script smoke passed'"
+rm -f "$logs/smoke-install-script.argv"
+srun SMOKE_EXIT=1 -- archive-smoke --version 0.1.0 --release "$sm_rel" --work "$tmp/as-fails"
+check "archive-smoke: the archive smoke failing fails the step with its code, and the install-script smoke doesn't start" \
+  "[ $rc -eq 1 ] && has 'the archive smoke failed (exit 1)' && [ ! -e '$logs/smoke-install-script.argv' ] && [ ! -e '$tmp/as-fails/install-smoke.log' ]"
 # redact.sh failing after a passing smoke fails the step: the log may be missing lines (logged()).
 printf '#!/bin/bash\ncat\nexit 1\n' >"$sr/scripts/gates/redact.sh"
 srun -- archive-smoke --version 0.1.0 --release "$sm_rel" --work "$tmp/as-redact-fails"
@@ -400,8 +415,8 @@ rm -f "$logs/gh.log"
 run "${GR[@]}" -- github-release --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
 # shellcheck disable=SC2034 # read by check's eval
 create_line="$(grep '^release create' "$logs/gh.log" 2>/dev/null || true)"
-check "github-release: gh release create v0.1.0 --verify-tag, with the archive, create-secrets.sh and SHA256SUMS (exit 0)" \
-  "[ $rc -eq 0 ] && printf '%s' \"\$create_line\" | grep -qE '^release create v0\\.1\\.0 --repo telflo/telflo --verify-tag --title Telflo 0\\.1\\.0 --notes-file [^ ]+ $rel/telflo-compose-0\\.1\\.0\\.tar\\.gz $rel/create-secrets\\.sh $rel/SHA256SUMS\$'"
+check "github-release: gh release create v0.1.0 --verify-tag, with the archive, create-secrets.sh, install.sh and SHA256SUMS (exit 0)" \
+  "[ $rc -eq 0 ] && printf '%s' \"\$create_line\" | grep -qE '^release create v0\\.1\\.0 --repo telflo/telflo --verify-tag --title Telflo 0\\.1\\.0 --notes-file [^ ]+ $rel/telflo-compose-0\\.1\\.0\\.tar\\.gz $rel/create-secrets\\.sh $rel/install\\.sh $rel/SHA256SUMS\$'"
 check "github-release: a normal release, never --draft or --prerelease; no token on argv" \
   "! grep -qE -- '--draft|--prerelease' '$logs/gh.log' && ! grep -qF '$token' '$logs/gh.log'"
 check "github-release: GitHub's API asked for the tag's ref, then its tag object, before the Release was made" \
@@ -419,6 +434,11 @@ cp "$rel/create-secrets.sh" "$tmp/cs.keep"; printf '# changed\n' >>"$rel/create-
 run "${GR[@]}" -- github-release --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
 check "github-release with a file that doesn't match SHA256SUMS: exit 1, no Release" "[ $rc -eq 1 ] && has \"create-secrets.sh doesn't match SHA256SUMS\""
 cp "$tmp/cs.keep" "$rel/create-secrets.sh"
+cp "$rel/install.sh" "$tmp/is.keep"
+sed 's/^TELFLO_VERSION=.*/TELFLO_VERSION="0.0.9"/' "$tmp/is.keep" >"$rel/install.sh"
+run "${GR[@]}" -- github-release --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
+check "github-release with an install.sh naming another version: exit 1, no Release" "[ $rc -eq 1 ] && has \"install.sh doesn't name the version 0.1.0\""
+cp "$tmp/is.keep" "$rel/install.sh"
 
 # --- github-release --draft (stand-in gh): the stage's draft, with its record --------------------
 record_of() { # <oci dir> <chart digest> <package sha256>: a stage's digests.txt
@@ -445,8 +465,8 @@ record_of "$gh_oci" "$SEVENS" "$chart_sum" >"$rel/digests.txt"
 run "${GR[@]}" -- github-release --draft --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
 # shellcheck disable=SC2034 # read by check's eval
 create_line="$(grep '^release create' "$logs/gh.log" 2>/dev/null || true)"
-check "github-release --draft: gh release create v0.1.0 --verify-tag --draft, with the three files and digests.txt (exit 0)" \
-  "[ $rc -eq 0 ] && printf '%s' \"\$create_line\" | grep -qE '^release create v0\\.1\\.0 --repo telflo/telflo --verify-tag --draft --title Telflo 0\\.1\\.0 --notes-file [^ ]+ $rel/telflo-compose-0\\.1\\.0\\.tar\\.gz $rel/create-secrets\\.sh $rel/SHA256SUMS $rel/digests\\.txt\$' && has 'the finalize workflow publishes it'"
+check "github-release --draft: gh release create v0.1.0 --verify-tag --draft, with the four files and digests.txt (exit 0)" \
+  "[ $rc -eq 0 ] && printf '%s' \"\$create_line\" | grep -qE '^release create v0\\.1\\.0 --repo telflo/telflo --verify-tag --draft --title Telflo 0\\.1\\.0 --notes-file [^ ]+ $rel/telflo-compose-0\\.1\\.0\\.tar\\.gz $rel/create-secrets\\.sh $rel/install\\.sh $rel/SHA256SUMS $rel/digests\\.txt\$' && has 'the finalize workflow publishes it'"
 check "github-release --draft: never a prerelease, the tag asked of GitHub first, no token on argv" \
   "! grep -q -- '--prerelease' '$logs/gh.log' && [ \"\$(grep -n '' '$logs/gh.log' | grep -E 'git/ref/tags/v0\\.1\\.0\$' | cut -d: -f1)\" = 1 ] && ! grep -qF '$token' '$logs/gh.log'"
 rm -f "$rel/digests.txt"
