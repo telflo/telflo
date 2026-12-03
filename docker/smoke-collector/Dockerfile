@@ -40,6 +40,10 @@ FROM ${VALIDATOR_IMAGE} AS validator
 FROM otel/opentelemetry-collector-opampsupervisor:0.162.0@sha256:13af4526381fe8279fb78f211628fea5cae693bf413737f234ee3587d9a44fb6
 
 COPY --from=validator --chmod=0755 /opt/otelcol/v0.162.0/otelcol-contrib /usr/local/bin/otelcol-contrib
-COPY --chmod=0644 supervisor.yaml local.yaml /etc/telflo-smoke/
+# Symbolic, not 0644: newer BuildKit (Docker 29.10, buildx 0.39) gives the
+# folder this COPY makes the same mode as its files, and a 0644 folder can't
+# be entered, so the supervisor (not root) couldn't read its config. X adds
+# the execute bit to the folder only: it is 0755, the files 0644.
+COPY --chmod=u=rwX,go=rX supervisor.yaml local.yaml /etc/telflo-smoke/
 
 CMD ["--config", "/etc/telflo-smoke/supervisor.yaml"]
