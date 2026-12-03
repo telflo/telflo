@@ -157,6 +157,13 @@ describe("the nodes", () => {
     expect(handlesOf(forward.id).target).toHaveLength(1);
   });
 
+  it("doesn't claim traces → metrics for a connector without fixed signals", async () => {
+    open(corpusText("starter.yaml").replace("service:", "connectors:\n  count: {}\nservice:"));
+    await renderCanvas();
+    const count = nodeOf("connectors.count");
+    expect(within(nodeElement(count.id)).queryByText("traces → metrics")).toBeNull();
+  });
+
   it("makes a routing connector's outgoing port an anchor that can't be dragged from", async () => {
     open(corpusText("routing-connector.yaml"));
     await renderCanvas();
