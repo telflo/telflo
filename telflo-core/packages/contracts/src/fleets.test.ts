@@ -56,7 +56,6 @@ import {
 import { FLOW_ERROR_CODES } from "./flows.js";
 import { IDENTITY_ERROR_CODES } from "./identity.js";
 import { ORGANIZATION_ERROR_CODES } from "./organizations.js";
-import { SALES_INQUIRY_ERROR_CODES } from "./sales-inquiries.js";
 import { OIDC_QUERY_ERROR_CODES, SESSION_ERROR_CODES } from "./sessions.js";
 import { TEST_REGEX_ERROR_CODES } from "./test-regexes.js";
 import { TESTING_ERROR_CODES } from "./test-runs.js";
@@ -108,7 +107,6 @@ describe("the codes and the messages", () => {
       ...TEST_REGEX_ERROR_CODES,
       ...SESSION_ERROR_CODES,
       ...OIDC_QUERY_ERROR_CODES,
-      ...SALES_INQUIRY_ERROR_CODES,
     ]);
     for (const code of FLEET_ERROR_CODES) expect(others.has(code)).toBe(false);
     // Reused, not redeclared: the version's 404 and the person's 429.

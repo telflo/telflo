@@ -7,7 +7,6 @@ import { FLOW_ERROR_CODES } from "./flows.js";
 import { IDENTITY_ERROR_CODES } from "./identity.js";
 import { ORGANIZATION_ERROR_CODES } from "./organizations.js";
 import { QUICK_DEPLOY_LINK_ERROR_CODES } from "./quick-deploy.js";
-import { SALES_INQUIRY_ERROR_CODES } from "./sales-inquiries.js";
 import * as serviceAccounts from "./service-accounts.js";
 import {
   API_TOKEN_ACCESS,
@@ -482,7 +481,6 @@ describe("SERVICE_ACCOUNT_ERROR_CODES", () => {
       ...SESSION_ERROR_CODES,
       ...OIDC_QUERY_ERROR_CODES,
       ...OIDC_LINK_RESULT_CODES,
-      ...SALES_INQUIRY_ERROR_CODES,
       ...QUICK_DEPLOY_LINK_ERROR_CODES,
       ...VARIABLE_ERROR_CODES,
     ]);

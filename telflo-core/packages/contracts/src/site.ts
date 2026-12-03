@@ -41,8 +41,6 @@ export interface SiteSettings {
   anonymousValidate: boolean;
   /** TELFLO_PUBLIC_FLOWS (default false): the flow showcase and published flows read without sign-in. */
   publicFlows: boolean;
-  /** TELFLO_SALES_INQUIRY (default false): POST /api/v1/sales-inquiries. */
-  salesInquiry: boolean;
   /**
    * TELFLO_EMAIL_NOTIFICATIONS (default false): Settings › Notifications,
    * its nav item and page. The preferences it shows stay in `/me` either way.
@@ -78,7 +76,6 @@ export const OPEN_SOURCE_SITE: SiteSettings = Object.freeze({
   playground: false,
   anonymousValidate: false,
   publicFlows: false,
-  salesInquiry: false,
   emailNotifications: false,
   userFeedback: false,
   learning: false,
@@ -107,7 +104,6 @@ export const SITE_VARIABLES = {
   playground: "TELFLO_PLAYGROUND",
   anonymousValidate: "TELFLO_ANONYMOUS_VALIDATE",
   publicFlows: "TELFLO_PUBLIC_FLOWS",
-  salesInquiry: "TELFLO_SALES_INQUIRY",
   emailNotifications: "TELFLO_EMAIL_NOTIFICATIONS",
   userFeedback: "TELFLO_USER_FEEDBACK",
   learning: "TELFLO_LEARNING",
@@ -162,7 +158,6 @@ export function parseSiteSettings(env: Environment): SiteSettings {
   const playground = siteBoolean(env, SITE_VARIABLES.playground, OPEN_SOURCE_SITE.playground);
   const anonymousValidate = siteBoolean(env, SITE_VARIABLES.anonymousValidate, OPEN_SOURCE_SITE.anonymousValidate);
   const publicFlows = siteBoolean(env, SITE_VARIABLES.publicFlows, OPEN_SOURCE_SITE.publicFlows);
-  const salesInquiry = siteBoolean(env, SITE_VARIABLES.salesInquiry, OPEN_SOURCE_SITE.salesInquiry);
   const emailNotifications = siteBoolean(env, SITE_VARIABLES.emailNotifications, OPEN_SOURCE_SITE.emailNotifications);
   const userFeedback = siteBoolean(env, SITE_VARIABLES.userFeedback, OPEN_SOURCE_SITE.userFeedback);
   const learning = siteBoolean(env, SITE_VARIABLES.learning, OPEN_SOURCE_SITE.learning);
@@ -190,7 +185,6 @@ export function parseSiteSettings(env: Environment): SiteSettings {
     playground,
     anonymousValidate,
     publicFlows,
-    salesInquiry,
     emailNotifications,
     userFeedback,
     learning,

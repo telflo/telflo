@@ -112,8 +112,6 @@ for (const devOnly of [
   "TELFLO_OIDC_GOOGLE_CLIENT_ID",
   "TELFLO_OIDC_GOOGLE_CLIENT_SECRET",
   "TELFLO_OIDC_GOOGLE_ISSUER",
-  // A developer's own inbox must never receive a test's inquiries.
-  "TELFLO_SALES_INQUIRY_TO",
   // The test runs' dispatcher: a developer's own N or
   // down limit must not change what the dispatcher's tests assert.
   "TELFLO_TEST_RUNS_PER_TESTER",
@@ -140,16 +138,13 @@ for (const devOnly of [
 // routes (registration, Terms, the playground's anonymous reads, the
 // published flows, the feedback, the library, Product admin › Users) keep
 // their behavior; a test of the open source's defaults passes its own
-// settings. The sales inquiries stay off (their
-// tests switch them on with an address of their own), and the docs link is
-// the default. Mail goes to the test's own Mailpit in plain SMTP
-// (development and test environments set none).
+// settings. The docs link is the default. Mail goes to the test's own
+// Mailpit in plain SMTP (development and test environments set none).
 Object.assign(process.env, {
   TELFLO_REGISTRATION: "open",
   TELFLO_PLAYGROUND: "true",
   TELFLO_ANONYMOUS_VALIDATE: "true",
   TELFLO_PUBLIC_FLOWS: "true",
-  TELFLO_SALES_INQUIRY: "false",
   TELFLO_EMAIL_NOTIFICATIONS: "true",
   TELFLO_USER_FEEDBACK: "true",
   TELFLO_LEARNING: "true",

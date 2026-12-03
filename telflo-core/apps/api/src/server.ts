@@ -32,7 +32,6 @@ import { registerProductAdminUsersRoutes } from "./modules/product-admin/users-r
 import { registerPublicRouteGuard, registerPublicRouteVerification } from "./modules/public-api/route-guard.js";
 import { registerPublicApiRoutes } from "./modules/public-api/routes.js";
 import { registerQuickDeployRoutes } from "./modules/quick-deploy/routes.js";
-import { registerSalesInquiryRoutes } from "./modules/sales-inquiries/routes.js";
 import { createModuleServices } from "./modules/services.js";
 import { registerServiceAccountRoutes } from "./modules/service-accounts/routes.js";
 import { registerSessionRoutes } from "./modules/sessions/routes.js";
@@ -176,7 +175,6 @@ export function buildServer(deps: ServerDependencies): FastifyInstance {
   registerLibraryFilesRoutes(server, moduleDeps, rateLimiters);
   registerTestRegexesRoutes(server, moduleDeps, rateLimiters);
   registerValidationPipelinesRoutes(server, moduleDeps);
-  registerSalesInquiryRoutes(server, moduleDeps, rateLimiters);
   // Product administration across organizations: every route [authenticate,
   // requireProductAdmin], through the SystemRepository alone.
   registerProductAdminUsersRoutes(server, moduleDeps, rateLimiters);

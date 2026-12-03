@@ -68,13 +68,13 @@ both places.
   `TELFLO_SMTP_ALLOW_INSECURE`), so tests run with production defaults. A
   test that needs another value passes it to `loadSettings` explicitly. It
   also blanks the relay's login and CA file (`TELFLO_SMTP_USERNAME`,
-  `TELFLO_SMTP_PASSWORD`, `TELFLO_SMTP_CA_FILE`), `TELFLO_SALES_INQUIRY_TO`
-  and `TELFLO_COOKIE_POLICY_URL`, and **pins the site's settings to the
+  `TELFLO_SMTP_PASSWORD`, `TELFLO_SMTP_CA_FILE`) and
+  `TELFLO_COOKIE_POLICY_URL`, and **pins the site's settings to the
   SaaS's values**: registration `open`; the playground, anonymous validate
   and public flows on; Settings › Notifications on
   (`TELFLO_EMAIL_NOTIFICATIONS`); the user feedback, Learning and Product
   admin › Users on (`TELFLO_USER_FEEDBACK`, `TELFLO_LEARNING`,
-  `TELFLO_USER_ADMIN`); the sales inquiries off; the Terms at
+  `TELFLO_USER_ADMIN`); the Terms at
   `2026-01-01` with `/home/terms-of-service` and `/home/privacy-policy` (the
   API's tests import it as `TEST_TERMS_VERSION`,
   `apps/api/src/testing/site.ts`); and `TELFLO_SMTP_TLS=none` (Mailpit). So
@@ -832,7 +832,7 @@ The browser tests run two pairs of an API and a web dev server side by side
   Terms at
   `E2E_SAAS_TERMS_VERSION` (`2026-01-01`) with `/home/terms-of-service`,
   `/home/privacy-policy` and `/home/cookie-policy` (nothing serves them in
-  the tests); no sales inquiries. A whole spec runs here by importing
+  the tests). A whole spec runs here by importing
   `test` from `e2e/support/saas.ts` in place of `@playwright/test`'s
   (`terms`, `federated-sign-in`, the five `playground*` specs,
   `public-editor`); a single test of a default-pair spec by
@@ -1289,8 +1289,8 @@ above from "The gateway's logs" on, and `docs/development.md`, "The whole
 stack in containers"). It takes `TELFLO_SMOKE_SITE=oss|saas`, required,
 with no default; unset or anything else exits 2 before anything runs:
 - **`saas`**, the SaaS's site values: registration open with the Terms,
-  the playground, anonymous validate, the published flows, the sales
-  inquiries and email notifications on;
+  the playground, anonymous validate, the published flows and email
+  notifications on;
 - **`oss`**, the open-source defaults, on a throwaway stack only
   (`COMPOSE_PROJECT_NAME` set and none of the three names): registration
   answers 403 `registration_not_open`; the first account comes from
@@ -1300,7 +1300,7 @@ with no default; unset or anything else exits 2 before anything runs:
   admin, the flag cleared by SQL afterwards (the EXIT trap too); the
   others join by invitations read from Mailpit, with no Terms; a plain
   account's organization create answers 403; the playground, the
-  published flows, anonymous validate and the sales inquiry answer 404.
+  published flows and anonymous validate answer 404.
 
 Its throwaway stack is `scripts/gates/stack.sh`'s: a `git archive` copy of
 HEAD in the work folder, its compose file's host ports remapped from

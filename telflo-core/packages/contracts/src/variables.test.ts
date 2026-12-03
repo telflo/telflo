@@ -4,7 +4,6 @@ import { FLEET_ERROR_CODES } from "./fleets.js";
 import { FLOW_ERROR_CODES } from "./flows.js";
 import { IDENTITY_ERROR_CODES } from "./identity.js";
 import { ORGANIZATION_ERROR_CODES } from "./organizations.js";
-import { SALES_INQUIRY_ERROR_CODES } from "./sales-inquiries.js";
 import { OIDC_QUERY_ERROR_CODES, SESSION_ERROR_CODES } from "./sessions.js";
 import { TEST_REGEX_ERROR_CODES } from "./test-regexes.js";
 import { TESTING_ERROR_CODES } from "./test-runs.js";
@@ -341,7 +340,6 @@ describe("VARIABLE_ERROR_CODES", () => {
       ...TEST_REGEX_ERROR_CODES,
       ...SESSION_ERROR_CODES,
       ...OIDC_QUERY_ERROR_CODES,
-      ...SALES_INQUIRY_ERROR_CODES,
     ]);
     for (const code of VARIABLE_ERROR_CODES) expect(others.has(code), code).toBe(false);
   });

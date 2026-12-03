@@ -79,9 +79,6 @@ site:
   # TELFLO_PUBLIC_FLOWS: the flow showcase and the published flows, read
   # without signing in.
   publicFlows: false
-  # TELFLO_SALES_INQUIRY: the sales inquiry route; api.salesInquiryTo is
-  # required with it.
-  salesInquiry: false
   # TELFLO_EMAIL_NOTIFICATIONS: Settings › Notifications (its nav item and
   # page; off, the page is a 404).
   emailNotifications: false
@@ -141,9 +138,6 @@ api:
   # TELFLO_VERIFICATION_TOKEN_TTL_HOURS: how long an email's verification
   # link lasts.
   verificationTokenTtlHours: 24
-  # TELFLO_SALES_INQUIRY_TO: where the sales inquiries go; required while
-  # site.salesInquiry is true (there is no default address).
-  salesInquiryTo: ""
   # TELFLO_OPAMP_ALLOW_INSECURE_CONNECTIONS: whether a collector may connect
   # without TLS checks (an agent URL on plain http).
   opampAllowInsecureConnections: false

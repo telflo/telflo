@@ -42,11 +42,6 @@ export interface RateLimits {
    */
   invitationEmailsPerUser: RateLimit;
   /**
-   * The sales inquiries' contact form, per client IP. Here `max` counts every
-   * request, a honeypot or an invalid body included.
-   */
-  salesInquiriesPerIp: RateLimit;
-  /**
    * A version's validations, per person, counted after the read and before
    * the validator is asked; a retired answer counts too. Here `max` counts
    * every check that reaches the limit.
@@ -242,25 +237,24 @@ export const ANONYMOUS_VALIDATIONS_IN_FLIGHT = 4;
 /**
  * The per-IP numbers for sign-in and sign-up, token verification and token
  * refresh. The invitation limit: with no member cap anyone signed up could
- * otherwise use invitations to mail any address. The sales inquiry limit
- * has no per-instance cap. The test runs' 20 a minute, the uploads' 30 a
- * minute and the rule checks' 30 a minute. The fleet routes': 240 reads and
- * 240 writes a minute, against the fleet screens polling every 15 seconds
- * in a few tabs (16 reads a minute a tab), and 10 bearer replies, a
- * create's, a reveal's, a rotation's or a new default token's. The flow
- * lint's (`/api/v1/flows/lint`) is 20 a minute, keyed by the signed-in
- * product admin. The public download's: 30 requests a minute per IP and 60
- * downloads a minute per link. The token check's 30 failures per 5 minutes
- * per IP, sign-in's per-IP bucket's size. The public logo read's 600 a
- * minute per IP, and the library's: 60 downloads and 30 links a minute per
- * person, and the link's public route as quick-deploy's, 30 requests a
- * minute per IP and 60 downloads a minute per link. The public surface's 60
- * requests a minute per token, and its OTTL lints' 30 a minute per person
- * per organization, on top of the token's 60. The anonymous validations' 10
- * a minute per address and 120 a minute overall. A product admin's 30
- * writes and 10 deletes a minute, and a person's 10 feedback messages an
- * hour. The open flow read's 60 a minute per address. Production always
- * runs with these; buildServer's override is for tests.
+ * otherwise use invitations to mail any address. The test runs' 20 a minute,
+ * the uploads' 30 a minute and the rule checks' 30 a minute. The fleet
+ * routes': 240 reads and 240 writes a minute, against the fleet screens
+ * polling every 15 seconds in a few tabs (16 reads a minute a tab), and 10
+ * bearer replies, a create's, a reveal's, a rotation's or a new default
+ * token's. The flow lint's (`/api/v1/flows/lint`) is 20 a minute, keyed by
+ * the signed-in product admin. The public download's: 30 requests a minute
+ * per IP and 60 downloads a minute per link. The token check's 30 failures
+ * per 5 minutes per IP, sign-in's per-IP bucket's size. The public logo
+ * read's 600 a minute per IP, and the library's: 60 downloads and 30 links a
+ * minute per person, and the link's public route as quick-deploy's, 30
+ * requests a minute per IP and 60 downloads a minute per link. The public
+ * surface's 60 requests a minute per token, and its OTTL lints' 30 a minute
+ * per person per organization, on top of the token's 60. The anonymous
+ * validations' 10 a minute per address and 120 a minute overall. A product
+ * admin's 30 writes and 10 deletes a minute, and a person's 10 feedback
+ * messages an hour. The open flow read's 60 a minute per address. Production
+ * always runs with these; buildServer's override is for tests.
  */
 export const RATE_LIMITS: RateLimits = {
   identityPerIp: { max: 30, windowMs: 5 * MINUTE_MS },
@@ -268,7 +262,6 @@ export const RATE_LIMITS: RateLimits = {
   signInPerEmail: { max: 10, windowMs: 15 * MINUTE_MS },
   emailPerAddress: { max: 5, windowMs: 60 * MINUTE_MS },
   invitationEmailsPerUser: { max: 50, windowMs: 60 * MINUTE_MS },
-  salesInquiriesPerIp: { max: 3, windowMs: 10 * MINUTE_MS },
   validationsPerUser: { max: 60, windowMs: MINUTE_MS },
   flowLintsPerUser: { max: 20, windowMs: MINUTE_MS },
   testFileUploadsPerUser: { max: 30, windowMs: MINUTE_MS },
@@ -306,7 +299,6 @@ export const TEST_RATE_LIMITS: RateLimits = {
   signInPerEmail: { max: 1_000_000, windowMs: MINUTE_MS },
   emailPerAddress: { max: 1_000_000, windowMs: MINUTE_MS },
   invitationEmailsPerUser: { max: 1_000_000, windowMs: MINUTE_MS },
-  salesInquiriesPerIp: { max: 1_000_000, windowMs: MINUTE_MS },
   validationsPerUser: { max: 1_000_000, windowMs: MINUTE_MS },
   flowLintsPerUser: { max: 1_000_000, windowMs: MINUTE_MS },
   testFileUploadsPerUser: { max: 1_000_000, windowMs: MINUTE_MS },
@@ -458,11 +450,6 @@ export interface RateLimiters {
    * 404 first.
    */
   invitationEmailsPerUser(userId: string): void;
-  /**
-   * `onRequest` hook for the sales inquiry endpoint: its own store, so it
-   * shares nothing with the identity routes' bucket.
-   */
-  salesInquiriesPerIp: RateLimitHook;
   /**
    * A version's validations. Not a hook: the validation service admits a
    * check after its read, so a path naming a version the caller can't see
@@ -1101,7 +1088,6 @@ export function registerRateLimits(server: FastifyInstance, limits: RateLimits):
     signInPerEmail,
     emailPerAddress,
     invitationEmailsPerUser,
-    salesInquiriesPerIp: perIp("sales-inquiries", limits.salesInquiriesPerIp),
     validationsPerUser: createValidationLimiter(limits.validationsPerUser),
     flowLintsPerUser,
     testFileUploadsPerUser,

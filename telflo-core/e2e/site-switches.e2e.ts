@@ -71,11 +71,6 @@ function anonymousCalls(request: APIRequestContext) {
     validate: () => request.post("/api/public/v1/validate/anonymous", { data: { yaml: "receivers:\n  otlp:\n    protocols:\n      grpc: {}\n" } }),
     publishedFlows: () => request.get("/api/v1/published-flows"),
     showcase: () => request.get("/api/v1/flow-showcase"),
-    salesInquiry: () =>
-      request.post("/api/v1/sales-inquiries", {
-        headers: { [CSRF_HEADER_NAME]: CSRF_HEADER_VALUE },
-        data: { name: "E2E Visitor", email: "visitor@example.com", message: "Hello.", website: "" },
-      }),
   };
 }
 
@@ -121,7 +116,7 @@ test.describe("the open source's defaults (the default pair)", () => {
     await expect(page.getByText("You're in the playground")).toHaveCount(0);
   });
 
-  test("the anonymous reads and the sales inquiries answer as a path nothing serves", async ({ request }) => {
+  test("the anonymous reads answer as a path nothing serves", async ({ request }) => {
     const calls = anonymousCalls(request);
     for (const [name, call] of Object.entries(calls)) {
       const response = await call();
@@ -219,12 +214,11 @@ test.describe("the SaaS's values (the SaaS pair)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "404", exact: true })).toHaveCount(0);
   });
 
-  test("the anonymous reads answer; the sales inquiries stay off (no address in the browser tests)", async ({ request }) => {
+  test("the anonymous reads answer", async ({ request }) => {
     const calls = anonymousCalls(request);
     expect((await calls.validate()).status()).toBe(200);
     expect((await calls.publishedFlows()).status()).toBe(200);
     expect((await calls.showcase()).status()).toBe(200);
-    expect((await calls.salesInquiry()).status()).toBe(404);
   });
 
   test("the user feedback's, the library's and Users' routes are there: signed out, they ask for a session", async ({ request }) => {

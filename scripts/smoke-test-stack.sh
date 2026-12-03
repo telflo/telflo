@@ -29,12 +29,11 @@
 # steps' third account joins the group organization by an invitation too, and
 # is removed from it (DELETE .../members/:userId, 204) before its delete; the
 # playground's three pages are 404, the published flows' anonymous reads 404
-# not_found, the sales inquiry 404 not_found (nothing reaches Mailpit) and the
-# CLI's anonymous validate exits 3 login_required. Every other step is the
-# same. Last, in both modes, the API's, the gateway's and the web server's
-# logs are searched (grep -cF -f, counts only) for the run's secrets: both
-# passwords, the invitation's token and, in oss, the set-password link's
-# token.
+# not_found and the CLI's anonymous validate exits 3 login_required. Every
+# other step is the same. Last, in both modes, the API's, the gateway's and
+# the web server's logs are searched (grep -cF -f, counts only) for the run's
+# secrets: both passwords, the invitation's token and, in oss, the
+# set-password link's token.
 #
 # Checks the paths that only the assembled stack exercises: the gateway
 # routes pages to the web app and /api/ to the API, the public surface
@@ -60,17 +59,14 @@
 # effect, the web server's loaders reach the
 # API over TELFLO_API_INTERNAL_URL, and with no OIDC provider configured the
 # API lists none and has no Google start endpoint. robots.txt disallows every
-# path, and a sales inquiry reaches Mailpit at TELFLO_SALES_INQUIRY_TO (the
-# gates' smoke-env.sh runs the SaaS's values, the inquiries on). The
-# playground, signed out: /playground, /playground/editor and /public-editor
-# render with their titles, and the open read of the published
+# path. The playground, signed out: /playground, /playground/editor and
+# /public-editor render with their titles, and the open read of the published
 # flows (no session, no-store) lists log-volume-cost-control, answers its YAML
-# by slug and 404s an unknown slug flow_not_found. The inquiry is limited to 3
-# per IP per 10 minutes, so a fourth run within 10 minutes fails there with
-# 429. The identity routes (register, verify, sign-in, password reset, the
-# invitation's preview and registration, Google's start) share a limit of 30
-# requests per IP per 5 minutes (RATE_LIMITS' identityPerIp; refresh has its
-# own bucket of 150): a run makes 11 of them, 15 on a throwaway stack (the
+# by slug and 404s an unknown slug flow_not_found. The identity routes
+# (register, verify, sign-in, password reset, the invitation's preview and
+# registration, Google's start) share a limit of 30 requests per IP per 5
+# minutes (RATE_LIMITS' identityPerIp; refresh has its own bucket of 150): a
+# run makes 11 of them, 15 on a throwaway stack (the
 # product-administration steps' third account); an oss run 13 (each account's
 # register and verify become one request: the set-password link's, the third
 # account's invitation registration; the refused register isn't counted, its
@@ -2738,40 +2734,10 @@ if [ "$SMOKE_SITE" = "saas" ]; then
   [ "$status" = "404" ] && [ "$code" = "flow_not_found" ] ||
     fail "GET /api/v1/published-flows/no-such-flow-smoke returned HTTP $status ${code:-with no error code}, not 404 flow_not_found"
   playground_steps="opened the playground, its editor and the public editor signed out (each with its title), and read the published flows with no session (the list holding $PUBLISHED_FLOW_SLUG and its YAML by slug, both no-store; an unknown slug 404 flow_not_found)"
-
-  # The inquiry goes to TELFLO_SALES_INQUIRY_TO, which the stack's API was
-  # given (required while TELFLO_SALES_INQUIRY is on; no
-  # default address); the name, unique to this run and free of quotes, is in
-  # the subject.
-  INQUIRY_NAME="Stack smoke $(date +%s)-$$"
-  SALES_INQUIRY_TO=${TELFLO_SALES_INQUIRY_TO:-}
-  [ -n "$SALES_INQUIRY_TO" ] ||
-    fail "TELFLO_SALES_INQUIRY_TO is empty: the smoke runs the SaaS's values (the sales inquiries on, with an address; the gates' smoke-env.sh)"
-  step "a sales inquiry through the gateway: POST /api/v1/sales-inquiries from $INQUIRY_NAME"
-  response=$(curl -s -w '\n%{http_code}' -X POST "$GATEWAY_URL/api/v1/sales-inquiries" \
-    -H 'content-type: application/json' -H 'X-Telflo-CSRF: 1' \
-    -d "$(jq -n --arg name "$INQUIRY_NAME" --arg email "$EMAIL" \
-      '{name: $name, email: $email, message: "We run about 80 collectors.", website: ""}')")
-  status=$(tail -n1 <<<"$response")
-  [ "$status" = "202" ] || fail "sales-inquiries returned HTTP $status: $(sed '$d' <<<"$response")"
-
-  step "the API delivered the inquiry to Mailpit"
-  inquiry_query=$(jq -rn \
-    --arg query "to:\"$SALES_INQUIRY_TO\" subject:\"Pricing inquiry from $INQUIRY_NAME\"" '$query | @uri')
-  message_id=""
-  for _ in $(seq 1 30); do
-    message_id=$(curl -s "$MAILPIT_URL/api/v1/search?query=$inquiry_query" | jq -r '.messages[0].ID // empty')
-    [ -n "$message_id" ] && break
-    sleep 1
-  done
-  [ -n "$message_id" ] || fail "no inquiry from $INQUIRY_NAME to $SALES_INQUIRY_TO arrived in Mailpit within 30s"
-  reply_to=$(curl -s "$MAILPIT_URL/api/v1/message/$message_id" | jq -r '.ReplyTo[0].Address // empty')
-  [ "$reply_to" = "$EMAIL" ] || fail "the inquiry's Reply-To is '$reply_to', not the submitter ($EMAIL)"
-  inquiry_steps="delivered a sales inquiry"
 else
-  # The open-source defaults: the playground, the published flows' anonymous reads and the
-  # sales inquiry are off, each a 404: the pages the web app's, the routes the API's
-  # not_found, answered before anything else reads the request (the inquiry's limit included).
+  # The open-source defaults: the playground and the published flows' anonymous reads are
+  # off, each a 404: the pages the web app's, the routes the API's not_found, answered
+  # before anything else reads the request.
   for page_path in /playground /playground/editor /public-editor; do
     step "the playground is off (TELFLO_PLAYGROUND=false): GET $page_path through the gateway, signed out, is 404"
     status=$(curl -s -o /dev/null -w '%{http_code}' "$GATEWAY_URL$page_path")
@@ -2787,18 +2753,6 @@ else
       fail "GET $flows_path returned HTTP $status ${code:-with no error code}, not 404 not_found"
   done
   playground_steps="found the playground, its editor and the public editor 404 and the published flows' anonymous reads 404 not_found (the open-source defaults)"
-
-  INQUIRY_NAME="Stack smoke $(date +%s)-$$"
-  step "the sales inquiries are off (TELFLO_SALES_INQUIRY=false): POST /api/v1/sales-inquiries from $INQUIRY_NAME is 404 not_found"
-  response=$(curl -s -w '\n%{http_code}' -X POST "$GATEWAY_URL/api/v1/sales-inquiries" \
-    -H 'content-type: application/json' -H 'X-Telflo-CSRF: 1' \
-    -d "$(jq -n --arg name "$INQUIRY_NAME" --arg email "$EMAIL" \
-      '{name: $name, email: $email, message: "We run about 80 collectors.", website: ""}')")
-  status=$(tail -n1 <<<"$response")
-  code=$(json_field '.error.code // empty' "$(sed '$d' <<<"$response")")
-  [ "$status" = "404" ] && [ "$code" = "not_found" ] ||
-    fail "sales-inquiries returned HTTP $status ${code:-with no error code}, not 404 not_found"
-  inquiry_steps="found the sales inquiries off (404 not_found)"
 fi
 
 # refused_connection <role> <password> <database>: <role> logging in to
@@ -5620,4 +5574,4 @@ else
   first_account_steps="refused a registration (invite-only), bootstrapped the first account with telflo-admin (its set-password link never printed) and set its password through it, signed in"
 fi
 
-echo "OK: the full stack ($SMOKE_SITE) $first_account_steps, refreshed, created and switched organizations, invited $INVITEE_EMAIL (who joined from the emailed token), created, listed and deleted a configuration, read, saved (over 2 MiB too) and read back its YAML and graph, checked a valid and an invalid text with the collector of its pin, created (over 2 MiB), renamed, selected and read its versions, published one and found its snapshot, with its collector, in the opamp-server and none after the delete, ran a real test of it in the collector tester and read the record back from its output, ran a suite's test configuration of it there, its run carrying its breadcrumb, found the suite copied to version 2, had the OTTL evaluator check a validation pipeline's rules at Save (refusing a broken condition and regex in its words) and after two runs (one passed, one ended validation_failed), read the regex library, saved one of its entries and a Compare-shaped rule and ran them, $product_admin_steps, found the validation pipeline copied to version 2, found the OTTL evaluator healthy and refusing calls without its secret, found the Initial Configuration, signed out and reset the password of $EMAIL through $GATEWAY_URL, lists no OIDC providers, serves robots.txt disallowing every path, $playground_steps, $inquiry_steps, and reached the opamp-server through the platform's client, which found the new account's personal organization registered, with each side refused the other's database, and found the group organization registered there, renamed there after its rename and gone after its delete, the account kept in its personal organization; and enrolled a real collector in a fleet through the opamp-server's agent endpoint, which applied the version assigned to its group, left another, with nothing assigned, unassigned through a second replica (sent no configuration), refused a collector naming no group, deleted a group's collector with the group (refused when it named that group again), and refused a revoked token on both replicas; and, through the platform, listed a published configuration's published versions (ids, numbers, labels and dates only), created a fleet (and again, safely; its summary unseen, with one rotate token in no grace), assigned a published version to its Default group, read two real collectors (one applying it, one unassigned; the summary's last seen recent in the fleet's read and the list; the collector list, a collector's read and its error history no-store), pinned the unassigned one to the published version (applied in sync from its pin) and unpinned it, refused to delete the configuration in use, revealed a token (sealed anew), rotated one (the collector following it; the summary in the rotation's grace) and revoked the old one (the summary out of grace), read the token history (every event by the person, newest first, no bearer, paged by its cursor), $install_steps, refused the Kubernetes key on a server fleet's group (its create and a save), made a Kubernetes fleet's Cluster and a gateway (refusing Docker mounts, a gateway named node, a role not the name's, a create without the key, a rename and the Default group's save naming another role there), saved the Default group as the Agent, read the Agent's and the gateway's Helm facts, refused each install on the other fleet type, downloaded a Helm values link's values.yaml (the contracts' file, its token in no log) through the gateway with no session, refused it while the organization's public install links were off (and a link's create), served it again once on (to a client container, its audit row holding that container's address, not the gateway's) and refused it once revoked, and set the group organization's logo (a 2 MiB PNG; over 3 MiB the gateway's 413) and read it back publicly with its headers, $library_steps, $admin_steps, $public_api_steps, $cli_steps, deleted the gateway and the fleet, deleted the configuration once unassigned (its published version leaving the opamp-server), found the fleets and the logo gone with the group organization, and found none of the run's secrets in its logs"
+echo "OK: the full stack ($SMOKE_SITE) $first_account_steps, refreshed, created and switched organizations, invited $INVITEE_EMAIL (who joined from the emailed token), created, listed and deleted a configuration, read, saved (over 2 MiB too) and read back its YAML and graph, checked a valid and an invalid text with the collector of its pin, created (over 2 MiB), renamed, selected and read its versions, published one and found its snapshot, with its collector, in the opamp-server and none after the delete, ran a real test of it in the collector tester and read the record back from its output, ran a suite's test configuration of it there, its run carrying its breadcrumb, found the suite copied to version 2, had the OTTL evaluator check a validation pipeline's rules at Save (refusing a broken condition and regex in its words) and after two runs (one passed, one ended validation_failed), read the regex library, saved one of its entries and a Compare-shaped rule and ran them, $product_admin_steps, found the validation pipeline copied to version 2, found the OTTL evaluator healthy and refusing calls without its secret, found the Initial Configuration, signed out and reset the password of $EMAIL through $GATEWAY_URL, lists no OIDC providers, serves robots.txt disallowing every path, $playground_steps, and reached the opamp-server through the platform's client, which found the new account's personal organization registered, with each side refused the other's database, and found the group organization registered there, renamed there after its rename and gone after its delete, the account kept in its personal organization; and enrolled a real collector in a fleet through the opamp-server's agent endpoint, which applied the version assigned to its group, left another, with nothing assigned, unassigned through a second replica (sent no configuration), refused a collector naming no group, deleted a group's collector with the group (refused when it named that group again), and refused a revoked token on both replicas; and, through the platform, listed a published configuration's published versions (ids, numbers, labels and dates only), created a fleet (and again, safely; its summary unseen, with one rotate token in no grace), assigned a published version to its Default group, read two real collectors (one applying it, one unassigned; the summary's last seen recent in the fleet's read and the list; the collector list, a collector's read and its error history no-store), pinned the unassigned one to the published version (applied in sync from its pin) and unpinned it, refused to delete the configuration in use, revealed a token (sealed anew), rotated one (the collector following it; the summary in the rotation's grace) and revoked the old one (the summary out of grace), read the token history (every event by the person, newest first, no bearer, paged by its cursor), $install_steps, refused the Kubernetes key on a server fleet's group (its create and a save), made a Kubernetes fleet's Cluster and a gateway (refusing Docker mounts, a gateway named node, a role not the name's, a create without the key, a rename and the Default group's save naming another role there), saved the Default group as the Agent, read the Agent's and the gateway's Helm facts, refused each install on the other fleet type, downloaded a Helm values link's values.yaml (the contracts' file, its token in no log) through the gateway with no session, refused it while the organization's public install links were off (and a link's create), served it again once on (to a client container, its audit row holding that container's address, not the gateway's) and refused it once revoked, and set the group organization's logo (a 2 MiB PNG; over 3 MiB the gateway's 413) and read it back publicly with its headers, $library_steps, $admin_steps, $public_api_steps, $cli_steps, deleted the gateway and the fleet, deleted the configuration once unassigned (its published version leaving the opamp-server), found the fleets and the logo gone with the group organization, and found none of the run's secrets in its logs"

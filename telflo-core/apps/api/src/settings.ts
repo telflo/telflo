@@ -8,7 +8,6 @@ import {
   COLLECTOR_IMAGE_REPOSITORY_PATTERN,
   DEFAULT_HELM_CHART_REFERENCE,
   DEFAULT_HELM_CHART_VERSION,
-  emailSchema,
   HELM_CHART_REFERENCE_PATTERN,
   HELM_CHART_VERSION_PATTERN,
   parseSiteSettings,
@@ -77,16 +76,9 @@ export interface AppSettings {
   /**
    * The site's switches and links (the contracts' parseSiteSettings, which the
    * web's root loader reads the same variables with): registration, the
-   * playground, the anonymous reads, the sales inquiries, the docs link and
-   * the Terms.
+   * playground, the anonymous reads, the docs link and the Terms.
    */
   site: SiteSettings;
-  /**
-   * TELFLO_SALES_INQUIRY_TO: where the sales inquiries go, required while
-   * TELFLO_SALES_INQUIRY is true; "" when unset. There is no default
-   * address.
-   */
-  salesInquiryTo: string;
   /**
    * The opamp-server's management API, required: the platform publishes
    * through it.
@@ -929,28 +921,6 @@ function librarySettings(env: NodeJS.ProcessEnv): LibrarySettings {
   };
 }
 
-/**
- * TELFLO_SALES_INQUIRY_TO: absent or "" is none, which only an install
- * with TELFLO_SALES_INQUIRY off may have (the inquiries need somewhere to
- * go; there is no default address). Anything else must be one address the
- * contracts' email schema accepts, so a typo or a list fails at boot
- * rather than at the first inquiry. The errors name the variables, never
- * the value.
- */
-function salesInquiryTo(env: NodeJS.ProcessEnv, site: SiteSettings): string {
-  const name = "TELFLO_SALES_INQUIRY_TO";
-  const raw = env[name];
-  if (raw === undefined || raw === "") {
-    if (site.salesInquiry) {
-      throw new Error(`Environment variable ${name} is required while TELFLO_SALES_INQUIRY is "true" (where the inquiries go)`);
-    }
-    return "";
-  }
-  const parsed = emailSchema.safeParse(raw);
-  if (!parsed.success) throw new Error(`Environment variable ${name} must be an email address`);
-  return parsed.data;
-}
-
 /** TELFLO_SMTP_TLS: unset or "" is starttls. */
 function smtpTls(env: NodeJS.ProcessEnv): SmtpTlsMode {
   const name = "TELFLO_SMTP_TLS";
@@ -1049,7 +1019,6 @@ function mailTransport(env: NodeJS.ProcessEnv): MailTransportSettings {
  */
 export function loadSettings(env: NodeJS.ProcessEnv): AppSettings {
   const publicWebUrl = required(env, "TELFLO_PUBLIC_WEB_URL").replace(/\/+$/, "");
-  const site = parseSiteSettings(env);
   return {
     databaseUrl: required(env, "TELFLO_DATABASE_URL"),
     apiPort: requiredPositiveInteger(env, "TELFLO_API_PORT"),
@@ -1068,8 +1037,7 @@ export function loadSettings(env: NodeJS.ProcessEnv): AppSettings {
     isCookieSecure: isCookieSecure(env, publicWebUrl),
     trustProxyHops: optionalIntegerInRange(env, "TELFLO_TRUST_PROXY_HOPS", 0, 0),
     oidcProviders: oidcProviders(env),
-    site,
-    salesInquiryTo: salesInquiryTo(env, site),
+    site: parseSiteSettings(env),
     opampServer: opampServerSettings(env),
     otelcolValidator: otelcolValidatorSettings(env),
     fileStore: fileStoreSettings(env),

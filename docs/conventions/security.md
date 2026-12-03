@@ -576,8 +576,8 @@ functions and one repository, and each call is audited.
   `user_deletion_records.original_email` (the person's row), the audit log
   as a whole (append-only: any `audit_events` row may hold it —
   `actor_email`, and `metadata` derived from it, such as
-  `organization_invitation.created`'s and `sales_inquiry.received`'s address
-  or `organization.renamed`'s former name of a personal organization) and
+  `organization_invitation.created`'s address or `organization.renamed`'s
+  former name of a personal organization) and
   `organization_invitations.email` in organizations not deleted with the
   person; the person's own audit rows keep their IP addresses and user
   agents (append-only).
@@ -3039,7 +3039,7 @@ agent in their own columns. Ids and fixed values only: never the token, its
 prefix, its name or the account's name. No row for a successful check, and
 no emails. **A credential in `User-Agent` never reaches a stored row**:
 every site that keeps a `User-Agent` (audit rows, sessions, the public
-download's requester, a sales inquiry) reads it through `auditUserAgent`
+download's requester) reads it through `auditUserAgent`
 (`apps/api/src/http/audit-user-agent.ts`), which stores `[redacted]` when
 the header may hold a `tf_`, `tll_` or `tqd_` in any spelling the request
 log recognizes (`mayHoldCredential`), else the header as sent, so a CI
@@ -3312,7 +3312,7 @@ quick-deploy secret in a client-supplied field**: the rules for the
 `User-Agent`, `X-Forwarded-For` (the gateway) and the API log's host,
 version and address cover `tf_` only, so a `tqd_` written there is logged as
 sent. That holds for the LOGS only: a stored row's `User-Agent` (an audit
-row, a session, the download's requester, a sales inquiry) is `[redacted]`
+row, a session, the download's requester) is `[redacted]`
 when it may hold a `tf_`, `tll_` or `tqd_`. **A failed browser run's
 `trace.zip` and its `error-context.md`** (the page's snapshot) hold the
 e2e-only token when the reveal is open at the failure, as for every spec
@@ -3918,7 +3918,7 @@ account data is.
 - **After a person's delete** their original address remains only in
   `user_deletion_records.original_email` (their row), the audit log as a
   whole (append-only: `actor_email` and metadata derived from it, such as
-  invitations', sales inquiries' and a renamed personal organization's)
+  invitations' and a renamed personal organization's)
   and `organization_invitations.email` in organizations not deleted with
   them (those deleted with them have their invitations to it anonymized).
   Their deleted personal organization takes the anonymous address's

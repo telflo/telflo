@@ -177,8 +177,6 @@ use.
 | [`TELFLO_PLAYGROUND`](#telflo_playground) | API, web | `.env` | `site.playground` | `false` |
 | [`TELFLO_ANONYMOUS_VALIDATE`](#telflo_anonymous_validate) | API, web | `.env` | `site.anonymousValidate` | `false` |
 | [`TELFLO_PUBLIC_FLOWS`](#telflo_public_flows) | API, web | `.env` | `site.publicFlows` | `false` |
-| [`TELFLO_SALES_INQUIRY`](#telflo_sales_inquiry-and-telflo_sales_inquiry_to) | API, web | `.env` | `site.salesInquiry` | `false` |
-| [`TELFLO_SALES_INQUIRY_TO`](#telflo_sales_inquiry-and-telflo_sales_inquiry_to) | API | `.env` (add) | `api.salesInquiryTo` | none |
 | [`TELFLO_EMAIL_NOTIFICATIONS`](#telflo_email_notifications) | API, web | `.env` | `site.emailNotifications` | `false` |
 | [`TELFLO_USER_FEEDBACK`](#telflo_user_feedback) | API, web | `.env` | `site.userFeedback` | `false` |
 | [`TELFLO_LEARNING`](#telflo_learning) | API, web | `.env` | `site.learning` | `false` |
@@ -261,13 +259,6 @@ TELFLO_TOKEN)." and exits 3.
 The flow showcase (`GET /api/v1/flow-showcase`) and the published flows
 (`GET /api/v1/published-flows`, `/:slug`) without signing in: `false` by
 default. The signed-in flows gallery (`/app/flows`) is always there.
-
-### `TELFLO_SALES_INQUIRY` and `TELFLO_SALES_INQUIRY_TO`
-
-`POST /api/v1/sales-inquiries`, the contact form of a marketing site
-served beside the platform: `false` by default. `TELFLO_SALES_INQUIRY_TO`,
-the API's only, is the one address the inquiries go to, required while
-`TELFLO_SALES_INQUIRY` is `true`; there is no default address.
 
 ### `TELFLO_EMAIL_NOTIFICATIONS`
 

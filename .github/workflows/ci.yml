@@ -460,8 +460,6 @@ jobs:
       TELFLO_TERMS_VERSION: "2026-01-01"
       TELFLO_TERMS_URL: /home/terms-of-service
       TELFLO_PRIVACY_URL: /home/privacy-policy
-      TELFLO_SALES_INQUIRY: "true"
-      TELFLO_SALES_INQUIRY_TO: sales@example.com
       TELFLO_EMAIL_NOTIFICATIONS: "true"
       TELFLO_USER_FEEDBACK: "true"
       TELFLO_LEARNING: "true"

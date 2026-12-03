@@ -977,14 +977,6 @@ export type {
   UpdateTestRegexRequest,
 } from "./test-regexes.js";
 export {
-  SALES_INQUIRY_ERROR_CODES,
-  SALES_INQUIRY_MESSAGE_MAXIMUM_LENGTH,
-  SALES_INQUIRY_NAME_MAXIMUM_LENGTH,
-  SALES_INQUIRY_WEBSITE_MAXIMUM_LENGTH,
-  SalesInquiryRequestSchema,
-} from "./sales-inquiries.js";
-export type { SalesInquiryErrorCode, SalesInquiryRequest } from "./sales-inquiries.js";
-export {
   AcknowledgeFeedbackRequestSchema,
   ADMIN_USER_BLOCK_KINDS,
   ADMIN_USERS_PAGE_SIZE,
@@ -1049,7 +1041,7 @@ export type {
 } from "./product-admin.js";
 export { safeRedirectPath } from "./safe-redirect.js";
 // The one shared field schema the API needs outside a request body: it
-// validates TELFLO_SALES_INQUIRY_TO.
+// validates the bootstrap command's `--email`.
 export { emailSchema } from "./shared.js";
 export {
   CreateOrganizationVariableRequestSchema,

@@ -19,6 +19,14 @@ release's images, Helm chart and Compose install are on its
   options are passed on. It refuses when Telflo is installed already
   (README, Quick start; docs/compose.md, Installing).
 
+### Removed
+
+- The sales inquiry endpoint, `POST /api/v1/sales-inquiries`, with its
+  settings `TELFLO_SALES_INQUIRY` and `TELFLO_SALES_INQUIRY_TO` and the Helm
+  chart's `site.salesInquiry` and `api.salesInquiryTo`. The chart refuses
+  values it doesn't know, so take these two out of a values file before
+  upgrading.
+
 ### Fixed
 
 - New configuration: once Create (or Enter) has created the configuration,

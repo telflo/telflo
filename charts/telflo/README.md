@@ -97,8 +97,6 @@ always a Secret's name. The shape:
 - **`site`**: what the install offers beyond the signed-in product,
   rendered on the API's and the web app's pods alike (below).
 - **`api`**: `trustProxyHops`, `verificationTokenTtlHours`,
-  `salesInquiryTo` (where the sales inquiries go, required while
-  `site.salesInquiry` is true; no default address),
   `opampAllowInsecureConnections`, `mail` (`transport` smtp or sendgrid,
   `from`, and for smtp: `host`, `port`, `allowInsecure`, `tls`, `auth` and
   `caSecret`, below), `oidcGoogle.enabled`, `fileStore` (`kind` local or s3, the volume's
@@ -248,7 +246,7 @@ limits, sign-in's among them.
 ## The site
 
 `site` holds what an install offers beyond the signed-in product. The chart
-renders all fourteen of its variables on the API's and the web app's pods, so
+renders all thirteen of its variables on the API's and the web app's pods, so
 the two always agree;
 [docs/configuration.md's "The site"](../../docs/configuration.md#the-site)
 describes each. Its defaults are the open source's:
@@ -259,7 +257,6 @@ site:
   playground: false           # /playground, /playground/editor, /public-editor
   anonymousValidate: false    # POST /api/public/v1/validate/anonymous
   publicFlows: false          # the flow showcase and published flows without sign-in
-  salesInquiry: false         # POST /api/v1/sales-inquiries (needs api.salesInquiryTo)
   emailNotifications: false   # Settings › Notifications (off: no nav item, the page a 404)
   userFeedback: false         # Contact us, Product admin › User Feedback and their API
   learning: false             # Learning (/library), Product admin › Library and their API
@@ -291,8 +288,7 @@ people join through an organization's admins
 The guards refuse, with fixed words naming the value's path: `site` or
 `site.terms` that isn't a map; a switch that isn't `true` or `false` (a
 null included); `playground: true` without `anonymousValidate` and
-`publicFlows`; `salesInquiry: true` without `api.salesInquiryTo`; a Terms
-version that isn't 1 to 32 letters, digits and `._-`, or one without
+`publicFlows`; a Terms version that isn't 1 to 32 letters, digits and `._-`, or one without
 `termsUrl` and `privacyUrl`; and a URL that isn't `https` (a host, an
 optional port and path, no user name or password) or a path starting with
 a single `/`. The API's settings refuse the same.

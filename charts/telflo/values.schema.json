@@ -228,9 +228,6 @@
         "publicFlows": {
           "type": "boolean"
         },
-        "salesInquiry": {
-          "type": "boolean"
-        },
         "emailNotifications": {
           "type": "boolean"
         },
@@ -318,10 +315,6 @@
         "verificationTokenTtlHours": {
           "type": "integer",
           "minimum": 1
-        },
-        "salesInquiryTo": {
-          "type": "string",
-          "maxLength": 254
         },
         "opampAllowInsecureConnections": {
           "type": "boolean"

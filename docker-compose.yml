@@ -129,7 +129,6 @@ x-telflo-api-environment: &telflo-api-environment
   TELFLO_PLAYGROUND: ${TELFLO_PLAYGROUND:-false}
   TELFLO_ANONYMOUS_VALIDATE: ${TELFLO_ANONYMOUS_VALIDATE:-false}
   TELFLO_PUBLIC_FLOWS: ${TELFLO_PUBLIC_FLOWS:-false}
-  TELFLO_SALES_INQUIRY: ${TELFLO_SALES_INQUIRY:-false}
   TELFLO_EMAIL_NOTIFICATIONS: ${TELFLO_EMAIL_NOTIFICATIONS:-false}
   TELFLO_USER_FEEDBACK: ${TELFLO_USER_FEEDBACK:-false}
   TELFLO_LEARNING: ${TELFLO_LEARNING:-false}
@@ -139,8 +138,6 @@ x-telflo-api-environment: &telflo-api-environment
   TELFLO_TERMS_URL: ${TELFLO_TERMS_URL:-}
   TELFLO_PRIVACY_URL: ${TELFLO_PRIVACY_URL:-}
   TELFLO_COOKIE_POLICY_URL: ${TELFLO_COOKIE_POLICY_URL:-}
-  # Where the sales inquiries go, required while TELFLO_SALES_INQUIRY is true.
-  TELFLO_SALES_INQUIRY_TO: ${TELFLO_SALES_INQUIRY_TO:-}
   # The opamp-server's management API, reached over the compose network. The
   # secret is development-only, like everything here, the same as
   # .env.example's; opamp-server reads the same value through the anchor, so
@@ -727,7 +724,6 @@ services:
       TELFLO_PLAYGROUND: ${TELFLO_PLAYGROUND:-false}
       TELFLO_ANONYMOUS_VALIDATE: ${TELFLO_ANONYMOUS_VALIDATE:-false}
       TELFLO_PUBLIC_FLOWS: ${TELFLO_PUBLIC_FLOWS:-false}
-      TELFLO_SALES_INQUIRY: ${TELFLO_SALES_INQUIRY:-false}
       TELFLO_EMAIL_NOTIFICATIONS: ${TELFLO_EMAIL_NOTIFICATIONS:-false}
       TELFLO_USER_FEEDBACK: ${TELFLO_USER_FEEDBACK:-false}
       TELFLO_LEARNING: ${TELFLO_LEARNING:-false}

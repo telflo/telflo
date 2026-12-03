@@ -96,10 +96,7 @@ describe("the Users routes", () => {
       otelcolValidator: UNCALLED_OTELCOL_VALIDATOR,
       fileStore: store,
       testing: UNCALLED_TESTING,
-      // The sales inquiries switched on, with their address (off by default
-      // and no default address), as the sales-inquiry route's own tests do:
-      // the delete's allowlist test sends one from the person's address.
-      settings: loadSettings({ ...process.env, TELFLO_SALES_INQUIRY: "true", TELFLO_SALES_INQUIRY_TO: "inquiries@telflo.test" }),
+      settings: loadSettings(process.env),
       db,
       mailer,
       now: () => clock,
@@ -633,14 +630,6 @@ describe("the Users routes", () => {
         .where("organization_id", "=", accepted.groupId)
         .where("user_id", "=", accepted.userId)
         .execute();
-      // A sales inquiry from her address.
-      const inquiry = await server.inject({
-        method: "POST",
-        url: "/api/v1/sales-inquiries",
-        headers: csrfHeaders,
-        payload: { name: "A test's name", email: cara.email, message: "A test's message." },
-      });
-      expect(inquiry.statusCode).toBeLessThan(300);
       clock = new Date();
 
       const sessionsHoldingClientData = async () =>
@@ -681,7 +670,7 @@ describe("the Users routes", () => {
         record: after.inAllowed["user_deletion_records.original_email"],
         otherInvitation: after.inAllowed["organization_invitations.email"],
       }).toEqual({ record: 1, otherInvitation: 1 });
-      // In the audit log: her own rows' actor_email, and the metadata of both invitations' creation, the sales inquiry and the rename's `from`.
+      // In the audit log: her own rows' actor_email, and the metadata of both invitations' creation and the rename's `from`.
       const auditHolding = async (where: ReturnType<typeof sql<boolean>>) =>
         Number(
           (
@@ -694,9 +683,8 @@ describe("the Users routes", () => {
       expect({
         actorEmail: (after.inAllowed["audit_events.actor_email"] ?? 0) > 0,
         invitationsCreated: await auditHolding(sql<boolean>`action = 'organization_invitation.created'`),
-        salesInquiry: await auditHolding(sql<boolean>`action = 'sales_inquiry.received'`),
         renamedFrom: await auditHolding(sql<boolean>`action = 'organization.renamed' and position(${cara.email.toLowerCase()} in lower(metadata->>'from')) > 0`),
-      }).toEqual({ actorEmail: true, invitationsCreated: 2, salesInquiry: 1, renamedFrom: 1 });
+      }).toEqual({ actorEmail: true, invitationsCreated: 2, renamedFrom: 1 });
       expect(await sessionsHoldingClientData()).toBe(0);
       const user = await ownerDb.selectFrom("users").select("email").where("id", "=", cara.userId).executeTakeFirstOrThrow();
       const personal = await ownerDb.selectFrom("organizations").select("name").where("id", "=", cara.organizationId).executeTakeFirstOrThrow();
