@@ -17,9 +17,9 @@
   <a href="https://github.com/telflo/telflo/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/telflo/telflo/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 </p>
 
-[Telflo](https://telflo.com) is a self-hosted web app designed to be used with the open source
+[Telflo](https://telflo.com) OSS is a self-hosted web app designed to be used with the open source
 [telflo/opamp-server](https://github.com/telflo/opamp-server/) to enable
-the management of your OpenTelemetry Collectors. Build
+the management of your OpenTelemetry Collectors and cut observability costs. Build
 configs on a canvas or in YAML, test every change on sample data, and roll
 it out to your whole fleet from one place.
 
