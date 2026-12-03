@@ -16,6 +16,8 @@ relay, the settings you can change, upgrades and backups.
 - [Upgrading](#upgrading)
 - [Backups](#backups)
 - [Connecting collectors](#connecting-collectors)
+- [Connecting to the database](#connecting-to-the-database)
+- [Troubleshooting](#troubleshooting)
 
 ## What the install is
 
@@ -91,8 +93,24 @@ and run `sh install.sh` with the same options.
 
 ### By hand
 
-Download, check and unpack the archive as the Quick start's steps 1 and 2
-do, then run `setup.sh` in its folder:
+Download the archive and the release's checksums, check the archive and
+unpack it. `<version>` is the release you install:
+
+```sh
+# The release's download address.
+release=https://github.com/telflo/telflo/releases/download/v<version>
+
+# Download the Compose install's archive and the release's checksums.
+curl -fsSL -O "$release/telflo-compose-<version>.tar.gz" -O "$release/SHA256SUMS"
+
+# Check the archive against the checksums: it prints the archive's name and OK.
+grep 'telflo-compose-<version>.tar.gz$' SHA256SUMS | if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi
+
+# Unpack it, and go into the folder it makes.
+tar -xzf telflo-compose-<version>.tar.gz && cd telflo-compose-<version>
+```
+
+Then run `setup.sh` in its folder:
 
 ```text
 ./setup.sh --public-url <url> --agent-url <url> [--http-port <port>]
@@ -381,3 +399,80 @@ this machine's own address on your network with `--bind` set to match.
 `localhost` reaches only collectors running directly on this machine,
 never one in a container. Then create a fleet under **Fleet** in the web
 app and use its install command.
+
+## Connecting to the database
+
+Postgres isn't published to your machine by default. To reach it, for
+example with `psql` or a database tool, publish its port on the loopback
+only, from the install's folder:
+
+```sh
+# Publish Postgres on this machine's loopback, port 5432, in an override Compose reads with compose.yaml.
+cat > compose.override.yaml <<'EOF'
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
+EOF
+
+# Recreate the database's container with the port published.
+docker compose up -d
+
+# Connect as the superuser, with the password setup.sh wrote into .env.
+PGPASSWORD="$(sed -n 's/^TELFLO_POSTGRES_PASSWORD=//p' .env)" psql -h 127.0.0.1 -p 5432 -U postgres -d telflo_platform
+```
+
+If another Postgres already uses port 5432 on your machine, change the
+first `5432` in the override, and in `psql -p`, to a free port. The
+databases are `telflo_platform` and `telflo_opamp_server`. Delete
+`compose.override.yaml` and run `docker compose up -d` again to stop
+publishing it.
+
+## Troubleshooting
+
+**`docker compose up` stops at once with `run ./setup.sh first`.** A
+setting is missing from `.env`, or there is no `.env`: run `./setup.sh`
+in the folder that holds `compose.yaml`, and run `docker compose` from
+that folder.
+
+**`setup.sh` says `.env exists already: refused`.** It never makes new
+secrets over an existing install, since they couldn't read its data. To
+start over, `docker compose down -v` deletes the data; then delete `.env`
+and `secrets/` and run it again.
+
+**`port is already allocated`.** Another program has one of the
+install's ports. On a first install whose `docker compose up` failed so,
+run `docker compose down -v` (before anything is deleted: it reads
+`.env`), delete `.env` and `secrets/`, and run `setup.sh` again with
+`--http-port`, `--agent-port` or `--mailpit-port` set to a free port and
+the URLs to match. **`-v` deletes the install's data**, its database and
+its files: that's fine on a first install, and needed, since the
+database keeps the first secrets' passwords and the new ones can't sign
+in to it. On an install whose data you keep, don't: free the port
+instead.
+
+**A service stays `unhealthy` or restarts.** `docker compose logs
+<service>` says why. `docker compose ps -a` shows the one-shot services:
+if `migrate` or `opamp-migrate` exited with a code other
+than 0, its log names the problem, and the API waits for it.
+
+**The bootstrap says `A product admin already exists: nothing was
+changed.`** It works once per install. For a new link to set a
+password, run `docker compose exec -T api telflo-admin reset-link
+--email <address>` ([docs/configuration.md](configuration.md#telflo-admin-reset-link)).
+
+**Signing in does nothing, or comes back to the sign-in page.** The
+session cookies are Secure unless the public URL is `http://localhost`
+(or `127.0.0.1`): over plain http on any other address the browser drops
+them. Put TLS in front and give `setup.sh` the `https` address.
+
+**No email arrives in Mailpit.** `docker compose ps` should list
+`mailpit`; `.env` holds `COMPOSE_PROFILES=mailpit` when
+`setup.sh --mailpit` was used. With a real relay, `docker compose logs
+api` names a failed send by its code.
+
+**A collector never appears, or shows online once and then drops.**
+Collectors poll the `--agent-url` you gave `setup.sh` (the opamp-server's
+`OPAMP_SERVER_URL`): it must be an address the collectors reach, which
+`localhost` isn't for a collector in a container or on another machine
+([docs/configuration.md](configuration.md#the-opamp-server)).

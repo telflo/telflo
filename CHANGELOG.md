@@ -19,6 +19,19 @@ release's images, Helm chart and Compose install are on its
   options are passed on. It refuses when Telflo is installed already
   (README, Quick start; docs/compose.md, Installing).
 
+### Changed
+
+- The README is short: what Telflo does, the one-command install as its
+  Quick start (the steps by hand folded under it, their download in one
+  command) and links. It no longer names the AI assistant or the MCP
+  server. Its other sections moved into the docs: how it works,
+  compatibility and what it doesn't do to
+  [`docs/overview.md`](docs/overview.md); the settings to set and the
+  defaults to [`docs/configuration.md`](docs/configuration.md); checking
+  the download, connecting to the database and troubleshooting to
+  [`docs/compose.md`](docs/compose.md); the docs index to
+  [`docs/README.md`](docs/README.md).
+
 ### Removed
 
 - The sales inquiry endpoint, `POST /api/v1/sales-inquiries`, with its
