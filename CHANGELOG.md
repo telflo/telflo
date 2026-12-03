@@ -7,7 +7,7 @@ release's images, Helm chart and Compose install are on its
 
 ## Unreleased
 
-## 0.2.6 - 2026-11-27
+## 0.2.6 - 2026-12-02
 
 ### Added
 
@@ -34,6 +34,11 @@ release's images, Helm chart and Compose install are on its
   editor opens. Before, it closed and offered Create again while it faded
   out, so a click or an Enter in that time created a second configuration,
   and the editor then moved to it.
+- The builder's canvas connects a logs or a metrics pipeline into a
+  `count` connector. Before, it refused with "Count requires traces input",
+  though the collector's count connector counts spans, span events,
+  metrics, data points and log records into metrics. A connector without
+  fixed signals now shows its type under its name, not "traces → metrics".
 
 ## 0.2.5 - 2026-11-27
 
