@@ -214,6 +214,20 @@ docker compose version && curl --version && openssl version && tar --version && 
 Each command prints a version. If one answers `command not found`,
 install it before you start.
 
+> **Note:** You can run the steps below by hand, or run the quick install
+> script to do steps 1 to 6 in a single step. Put your own email address
+> and your team's name at the end:
+>
+> ```sh
+> curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh -s -- --email you@example.com --organization "My team"
+> ```
+>
+> It downloads the latest release, checks it, sets it up, starts it, waits
+> until every service is up and makes you the first admin. Then it prints
+> the link to set your password: carry on at step 7. To read the script
+> before you run it, or to see its options, see
+> [docs/compose.md](docs/compose.md#in-one-command).
+
 ### Steps
 
 Run every command below in one terminal, in order. The `#` lines are

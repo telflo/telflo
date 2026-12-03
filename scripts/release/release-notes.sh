@@ -83,6 +83,7 @@ printf '\n## Collectors\n\n'
 printf 'Checked against the collector images `ghcr.io/telflo/telflo/collector` at %s and the chart `oci://ghcr.io/telflo/telflo/charts/supervisor-collector` %s.\n' \
   "$(printf '%s\n' "$offered" | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')" "$supervisor_version"
 printf '\n## Install\n\n'
+printf -- '- One command, with `install.sh` below: `curl -fsSL %s/releases/download/%s/install.sh | sh` (the Quick start'"'"'s steps 1 to 5)\n' "$REPOSITORY_URL" "$tag"
 printf -- '- [Quick start](%s/blob/%s/README.md#quick-start): Docker Compose on one machine, from `telflo-compose-%s.tar.gz` below\n' "$REPOSITORY_URL" "$tag" "$version"
 printf -- '- [Kubernetes](%s/blob/%s/docs/kubernetes.md): the Helm chart, with `create-secrets.sh` below\n' "$REPOSITORY_URL" "$tag"
 printf -- '- [Docker Compose](%s/blob/%s/docs/compose.md): a real mail relay, upgrades and backups\n' "$REPOSITORY_URL" "$tag"

@@ -76,6 +76,7 @@ collector_line="Checked against the collector images \`ghcr.io/telflo/telflo/col
 check "the collector versions and the supervisor-collector chart it was checked against" 'has "$collector_line"'
 check "links to the Quick start, docs/kubernetes.md and docs/compose.md at the tag" \
   "has 'https://github.com/telflo/telflo/blob/v$V/README.md#quick-start' && has 'https://github.com/telflo/telflo/blob/v$V/docs/kubernetes.md' && has 'https://github.com/telflo/telflo/blob/v$V/docs/compose.md' && has 'telflo-compose-$V.tar.gz'"
+check "the one-command install, install.sh at the tag" "has '\`curl -fsSL https://github.com/telflo/telflo/releases/download/v$V/install.sh | sh\`'"
 check "no date or time in the notes" "! printf '%s\n' \"\$out\" | grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}|[0-9]{2}:[0-9]{2}:[0-9]{2}'"
 run --oci "$oci" --chart "$package" --version "$V"
 check "deterministic: a second run writes the same bytes" "[ \"\$out\" = \"\$first\" ]"

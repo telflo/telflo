@@ -67,10 +67,10 @@
 //   env-values           DOCKER_CONFIG is always ${{ runner.temp }}/docker, HELM_REGISTRY_CONFIG
 //                        ${{ runner.temp }}/helm/registry/config.json, GHCR_USER ${{ github.actor }}
 //   load-platform        every load-images.sh call names --platform linux/amd64 (the runner's)
-//   smoke-direct         no run: names a smoke script (smoke-compose-install.sh, smoke-kind.sh,
-//                        smoke-test-stack.sh): the smokes run only through steps.sh, their output
-//                        through redact.sh, so an extra step beside the required one can't
-//                        reach an unfiltered log
+//   smoke-direct         no run: names a smoke script (smoke-compose-install.sh,
+//                        smoke-install-script.sh, smoke-kind.sh, smoke-test-stack.sh): the
+//                        smokes run only through steps.sh, their output through redact.sh, so
+//                        an extra step beside the required one can't reach an unfiltered log
 //   trigger              release.yml: only `push: tags: ["v*"]`; collector.yml and
 //                        finalize.yml: only workflow_dispatch
 //   pull-request-target  no pull_request_target anywhere
@@ -1005,7 +1005,7 @@ for (const [file, spec] of Object.entries(SPECS)) {
             problem(file, "finalize-only", `${where}: ${line}: finalize copies by digest only (its required steps, tools.sh fetch crane, its mkdir and helm-login), never builds, packages or pushes`);
           }
         }
-        if (typeof step.run === "string" && /smoke-(compose-install|kind|test-stack)\.sh/.test(step.run)) {
+        if (typeof step.run === "string" && /smoke-(compose-install|install-script|kind|test-stack)\.sh/.test(step.run)) {
           problem(file, "smoke-direct", `${where}: a smoke runs only through scripts/release/steps.sh (its output through redact.sh), never called directly`);
         }
         if (typeof step.run === "string" && /scripts\/release\/load-images\.sh/.test(step.run)) {

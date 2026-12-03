@@ -1354,6 +1354,27 @@ engine: it never pulls one. `scripts/release/check-readme-quick-start.sh`
 (a static gate) holds the README's side, so an edit of the Quick start
 that the smoke couldn't run fails there first.
 
+### The install-script smoke
+
+`scripts/smoke-install-script.sh --install <install.sh> --archive
+<telflo-compose-<version>.tar.gz> --sums <SHA256SUMS> --work <dir>
+[--project <name>] [--http-port <p>] [--agent-port <p>] [--mailpit-port
+<p>]` runs the release's `install.sh` (stamped with the archive's
+version) as the README's one-liner runs it, piped into `sh -s --`, with
+`--from file://` a copy of the archive and `SHA256SUMS`, the ports, and
+`--email` and `--organization` of the run's own. Then: its exit 0, its
+fixed lines and one set-password link for the public URL (kept in
+`secrets/`, never shown); every service up; the modes of `.env` and
+`secrets/`; the link's token sets the password and the account signs in
+as the product admin of its organization; `install.sh` run again refused,
+into a new folder (the project is installed) and into the install's (it
+exists); then `docker compose down -v` and nothing of the project left.
+It needs the five release images in the engine, as the archive smoke
+does, and runs right after it, in the same `steps.sh archive-smoke` step.
+`bash scripts/release/install-script.test.sh` holds `install.sh`'s
+options, refusals and cleanup offline, with a `docker` stand-in, under
+`sh` and `dash`.
+
 ### The kind smoke
 
 `scripts/smoke-kind.sh` installs the platform chart on a throwaway kind
@@ -1710,10 +1731,11 @@ call of a committed script: the tag's checks
 (`scripts/gates/static.sh`: everything above under "CI gates" that is
 static, the discovered self-tests and checks included); the five images'
 builds for both processor types into OCI archives with their attestations;
-the chart's package, the Compose archive, `create-secrets.sh` and
-`SHA256SUMS`; then, on the amd64 images taken from those archives
-(`scripts/release/load-images.sh`), the stack smoke in `oss` mode only,
-the archive smoke and the kind smoke with `--images` and `--chart`, each
+the chart's package, the Compose archive, `create-secrets.sh`,
+`install.sh` and `SHA256SUMS`; then, on the amd64 images taken from those
+archives (`scripts/release/load-images.sh`), the stack smoke in `oss` mode
+only, the archive smoke followed by the install-script smoke, and the kind
+smoke with `--images` and `--chart`, each
 through `scripts/release/steps.sh`, its output through
 `scripts/gates/redact.sh`; and only after all of them, the stage
 (`--push-oci` and `--push-package` with `--namespace telflo-staging`,
