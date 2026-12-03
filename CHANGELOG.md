@@ -7,6 +7,18 @@ release's images, Helm chart and Compose install are on its
 
 ## Unreleased
 
+## 0.2.6 - 2026-12-02
+
+### Added
+
+- The Compose install in one command: each release has an `install.sh`,
+  so `curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh`
+  downloads the release's archive, checks it against `SHA256SUMS`, unpacks
+  it, runs `setup.sh`, starts it and waits until every service is up;
+  `--email` and `--organization` also make the first admin. `setup.sh`'s
+  options are passed on. It refuses when Telflo is installed already
+  (README, Quick start; docs/compose.md, Installing).
+
 ### Changed
 
 - The README is short: what Telflo does, the one-command install as its
@@ -19,18 +31,6 @@ release's images, Helm chart and Compose install are on its
   the download, connecting to the database and troubleshooting to
   [`docs/compose.md`](docs/compose.md); the docs index to
   [`docs/README.md`](docs/README.md).
-
-## 0.2.6 - 2026-12-02
-
-### Added
-
-- The Compose install in one command: each release has an `install.sh`,
-  so `curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh`
-  downloads the release's archive, checks it against `SHA256SUMS`, unpacks
-  it, runs `setup.sh`, starts it and waits until every service is up;
-  `--email` and `--organization` also make the first admin. `setup.sh`'s
-  options are passed on. It refuses when Telflo is installed already
-  (README, Quick start; docs/compose.md, Installing).
 
 ### Removed
 
