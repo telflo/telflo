@@ -389,9 +389,15 @@ describe("every change writes the text through the text edits, and takes one ent
   it("connects logs and metrics to the count connector, which counts any signal", () => {
     open(STARTER.replace("service:", "connectors:\n  count: {}\nservice:"));
     const count = store().graph.nodes.find((n) => n.data.componentSubType === "count")!;
+    const exportersOf = (pipeline: string) =>
+      (parseYaml(store().text) as { service: { pipelines: Record<string, { exporters?: string[] }> } }).service.pipelines[pipeline]
+        ?.exporters;
     expect(store().connect({ source: nodeOf("processors.batch", "logs").id, target: count.id })).toEqual({ ok: true });
-    expect(store().text).toContain("exporters: [otlp, count]");
+    expect(exportersOf("logs")).toEqual(["otlp", "count"]);
+    expect(exportersOf("metrics")).toEqual(["otlp"]);
     expect(store().connect({ source: nodeOf("processors.batch", "metrics").id, target: count.id })).toEqual({ ok: true });
+    expect(exportersOf("logs")).toEqual(["otlp", "count"]);
+    expect(exportersOf("metrics")).toEqual(["otlp", "count"]);
   });
 
   it("adopts an ungrouped end into the other's group on connect, in the same entry", () => {
