@@ -1,32 +1,16 @@
-import { Readable } from "node:stream";
 import {
-  CONFIGURATION_INVALID_MESSAGE,
   ErrorResponseSchema,
-  PUBLIC_TEST_RUN_DISTRIBUTION_MISMATCH_MESSAGE,
-  PUBLIC_TEST_RUN_PIPELINE_NOT_IN_CONFIGURATION_MESSAGE,
-  PUBLIC_TEST_RUN_SAMPLE_FILE_NAME,
-  PUBLIC_TEST_RUN_SAMPLE_MAXIMUM_BYTES,
-  PUBLIC_TEST_RUN_SAMPLE_TOO_LARGE_MESSAGE,
-  PUBLIC_TEST_RUN_TEXT_NOT_RUNNABLE_MESSAGE,
   PublicQueuedTestRunSchema,
   PublicQueueTestRunRequestSchema,
   PublicTestRunSchema,
-  TestRunYamlSchema,
-  type ConfigurationErrorCode,
   type PublicTestRun,
-  type ValidationRuleSnapshot,
 } from "@telflo/contracts";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { AppError } from "../../../errors.js";
-import { testRunRateLimited } from "../../test-runs/errors.js";
 import type { AnyTestRun } from "../../test-runs/repositories/test-run-repository.js";
-import { createValidationRuleCheck } from "../../validation-pipelines/service.js";
 import { apiActorOf } from "../actor.js";
 import { requireApiTokenAuthentication } from "../authenticate-api-token.js";
 import type { PublicApiArea } from "../area.js";
-import { hasPipelineKey } from "../yaml-pipelines.js";
-import { checkedInlineRules } from "./inline-rules.js";
 
 /*
  * The public surface's test runs, registered into the `/api/public/v1`
@@ -36,37 +20,11 @@ import { checkedInlineRules } from "./inline-rules.js";
  * the uploads' are counted once) as the token's user in its organization
  * (`apiActorOf`). Its OpenAPI fragment is `openapi/test-runs.yaml`.
  *
- * `POST /test-runs`, in this order:
- *   1. the body (strict: exactly one source, the pipeline's signal,
- *      exactly one of rules and useSavedRules), 400; the sample's size once
- *      decoded, UTF-8, at most 1 MiB, 413 `payload_too_large` (the route's
- *      body limit is 8 MiB: JSON's escapes can grow a 1 MiB sample six
- *      times);
- *   2. a version's run: its id by number (`versionIdOf`, the configurations'
- *      404s), its text and pin (`getVersion`), a `distribution` that isn't
- *      its configuration's 400, a text a run can't take 422;
- *   3. the pipeline a key of the text's `service.pipelines`
- *      (`yaml-pipelines.ts`), 422 `configuration_invalid` in fixed words;
- *   4. the cheap refusals (`precheckQueue`), before anything is stored or
- *      spent: `useSavedRules` with no saved rules 422, the pin's 400s, the
- *      person's waiting runs full 429 `test_run_queue_full`, the tester or
- *      the evaluator known down 503;
- *   5. the run's minute (`testRunsPerUser`, 429 `test_run_rate_limited`),
- *      admitted here, before a rule check or an upload is spent, and handed
- *      to the queue, which doesn't admit again. Any refusal before the
- *      run's input is copied gives it back: steps 6 and 7's here, the
- *      queue's own until its copy begins;
- *   6. inline rules checked (inline-rules.ts: `checkNewRules`), before
- *      anything is stored;
- *   7. the sample stored as the caller's test file `api-sample.json`,
- *      counted in `testFileUploadsPerUser` first;
- *   8. the run queued from it (a version's run through `queue`, its rules
- *      the request's, or the database's with `useSavedRules`; a YAML run
- *      through `queueFromYaml`), which checks steps 4's again. Any refusal
- *      there removes the sample it stored, which nothing else references;
- *      once queued, a service account's sample is removed too (nobody can
- *      reach it; the run holds its own copy), a person's stays in their My
- *      Files.
+ * `POST /test-runs` checks the body (strict: exactly one source, the
+ * pipeline's signal, exactly one of rules and useSavedRules, 400), then
+ * hands it to the run request service (test-runs/run-request-service.ts),
+ * which checks and queues it; a person's sample stays in their My Files, a
+ * service account's is removed once the run holds its copy.
  *
  * The text, the sample and the rules are configuration text: they reach a
  * reply's body alone, never a log line, an error's message, an audit row or
@@ -97,26 +55,8 @@ const queueErrorResponses = {
   503: ErrorResponseSchema,
 };
 
-function sampleTooLarge(): AppError {
-  return new AppError("payload_too_large", PUBLIC_TEST_RUN_SAMPLE_TOO_LARGE_MESSAGE, 413);
-}
 
-function distributionMismatch(): AppError {
-  return new AppError("invalid_request", "The request was not valid.", 400, [
-    { path: ["distribution"], message: PUBLIC_TEST_RUN_DISTRIBUTION_MISMATCH_MESSAGE },
-  ]);
-}
 
-/** 422 `configuration_invalid` with one error, in fixed words: never the text, a name or the names it has. */
-function runnableTextInvalid(message: string, componentPath: string | null): AppError {
-  return new AppError(
-    "configuration_invalid" satisfies ConfigurationErrorCode,
-    CONFIGURATION_INVALID_MESSAGE,
-    422,
-    { errors: [{ message, componentPath }] },
-    { "cache-control": NO_STORE },
-  );
-}
 
 /** Ended: succeeded, failed or validation_failed. */
 const isEnded = (status: AnyTestRun["status"]) => status !== "queued" && status !== "running";
@@ -142,15 +82,8 @@ function toPublicRun(run: AnyTestRun): PublicTestRun {
   };
 }
 
-export const registerTestRunPublicRoutes: PublicApiArea = (api, { deps, rateLimiters }) => {
-  const { files, runs } = deps.services.testRuns;
-  const { service: configurations } = deps.services.configurations;
-  // The Validation tab's check, on the one limiter every surface counts.
-  const ruleCheck = createValidationRuleCheck({
-    evaluator: deps.testing.ottlEvaluator,
-    limiter: rateLimiters.validationRuleChecksPerUser,
-    log: api.log,
-  });
+export const registerTestRunPublicRoutes: PublicApiArea = (api, { deps }) => {
+  const { runs, requests } = deps.services.testRuns;
   const typed = api.withTypeProvider<ZodTypeProvider>();
 
   typed.post(
@@ -165,150 +98,9 @@ export const registerTestRunPublicRoutes: PublicApiArea = (api, { deps, rateLimi
     },
     async (request, reply) => {
       const actor = apiActorOf(request);
-      const { organizationId, userId } = actor.context;
-      const body = request.body;
-      if (Buffer.byteLength(body.sample, "utf8") > PUBLIC_TEST_RUN_SAMPLE_MAXIMUM_BYTES) throw sampleTooLarge();
-
-      // 2. The text: the request's, or the version's.
-      let source:
-        | { kind: "yaml"; yaml: string }
-        | { kind: "version"; configurationId: string; versionId: string; yaml: string; distribution: string; collectorVersion: string };
-      if (body.yaml !== undefined) {
-        source = { kind: "yaml", yaml: body.yaml };
-      } else {
-        // The body's schema requires both with no `yaml`.
-        const configurationId = body.configurationId!;
-        const versionId = await configurations.versionIdOf(actor, organizationId, configurationId, body.versionNumber!);
-        const { configuration, version } = await configurations.getVersion(actor, organizationId, configurationId, versionId);
-        if (body.distribution !== undefined && body.distribution !== configuration.collectorDistribution) {
-          throw distributionMismatch();
-        }
-        if (!TestRunYamlSchema.safeParse(version.yamlContent).success) {
-          throw runnableTextInvalid(PUBLIC_TEST_RUN_TEXT_NOT_RUNNABLE_MESSAGE, null);
-        }
-        source = {
-          kind: "version",
-          configurationId: configuration.id,
-          versionId,
-          yaml: version.yamlContent,
-          distribution: configuration.collectorDistribution,
-          collectorVersion: body.collectorVersion ?? version.collectorVersion,
-        };
-      }
-
-      // 3. The pipeline is the text's.
-      if (!hasPipelineKey(source.yaml, body.pipeline)) {
-        throw runnableTextInvalid(PUBLIC_TEST_RUN_PIPELINE_NOT_IN_CONFIGURATION_MESSAGE, "service.pipelines");
-      }
-
-      // 4. The cheap refusals, before a sample is stored or a check spent,
-      // each checked again when the run is queued: saved rules to run, the
-      // pin, the tester's and (a run with rules always has some) the
-      // evaluator's down states.
-      await runs.precheckQueue(actor, organizationId, {
-        pin:
-          source.kind === "version"
-            ? { distribution: source.distribution, collectorVersion: source.collectorVersion }
-            : { distribution: body.distribution, collectorVersion: body.collectorVersion },
-        ...(body.useSavedRules && source.kind === "version"
-          ? {
-              savedRulesOf: {
-                configurationId: source.configurationId,
-                versionId: source.versionId,
-                pipeline: body.pipeline,
-                signal: body.signal,
-              },
-            }
-          : {}),
-        hasRules: true,
-      });
-
-      // 5. The run's minute, before a check or an upload is spent; the queue
-      // takes it and admits no other.
-      const admission = rateLimiters.testRunsPerUser.admit(userId, organizationId);
-      if (!admission.isAdmitted) throw testRunRateLimited(admission.retryAfterSeconds);
-
-      let inlineRules: ValidationRuleSnapshot[] | undefined;
-      let sample: Awaited<ReturnType<typeof files.save>>;
-      try {
-        // 6. Inline rules, checked before anything is stored; useSavedRules the database's.
-        const ids = source.kind === "version" ? { organizationId, configurationId: source.configurationId, versionId: source.versionId } : { organizationId };
-        // The body's schema requires `rules` without `useSavedRules`.
-        inlineRules = body.rules === undefined ? undefined : await checkedInlineRules(ruleCheck, actor, body.signal, body.rules, ids);
-
-        // 7. The sample, as the caller's test file.
-        rateLimiters.testFileUploadsPerUser(userId, organizationId);
-        const { fileId } = await files.prepareSave(actor, organizationId);
-        sample = await files.save(actor, organizationId, {
-          fileId,
-          displayName: PUBLIC_TEST_RUN_SAMPLE_FILE_NAME,
-          description: "",
-          fileName: PUBLIC_TEST_RUN_SAMPLE_FILE_NAME,
-          content: Readable.from([Buffer.from(body.sample, "utf8")]),
-          maxBytes: PUBLIC_TEST_RUN_SAMPLE_MAXIMUM_BYTES,
-          finish: () => Promise.resolve(),
-        });
-      } catch (error) {
-        // Nothing copied yet: the minute goes back.
-        admission.refund();
-        throw error;
-      }
-
-      // 8. The run, its input copied from the sample as any input is; the
-      // queue owns the minute from here (refunded until its copy begins).
-      let runId: string;
-      try {
-        if (source.kind === "version") {
-          const queued = await runs.queue(
-            actor,
-            organizationId,
-            source.configurationId,
-            source.versionId,
-            {
-              inputFileId: sample.id,
-              pipeline: body.pipeline,
-              signal: body.signal,
-              durationSeconds: body.durationSeconds,
-              yaml: source.yaml,
-              collectorVersion: source.collectorVersion,
-            },
-            inlineRules === undefined ? { requireSavedRules: true, admission } : { inlineRules, admission },
-          );
-          runId = queued.run.id;
-        } else {
-          const queued = await runs.queueFromYaml(actor, organizationId, {
-            yaml: source.yaml,
-            distribution: body.distribution,
-            collectorVersion: body.collectorVersion,
-            inputFileId: sample.id,
-            pipeline: body.pipeline,
-            signal: body.signal,
-            durationSeconds: body.durationSeconds,
-            // A YAML run can't use saved rules (the body's schema), so it has inline ones.
-            inlineRules: inlineRules ?? [],
-            admission,
-          });
-          runId = queued.id;
-        }
-      } catch (error) {
-        // Nothing queued: the sample this request stored goes.
-        try {
-          await files.remove(actor, organizationId, sample.id);
-        } catch {
-          request.log.warn({ organizationId }, "a refused test run's sample could not be removed");
-        }
-        throw error;
-      }
-      // A service account's sample is reachable by no one once the run holds
-      // its own copy (no My Files of its own): it goes. A person's stays in
-      // their My Files, theirs to delete.
-      if (requireApiTokenAuthentication(request).kind === "service_account") {
-        try {
-          await files.remove(actor, organizationId, sample.id);
-        } catch {
-          request.log.warn({ organizationId }, "a queued test run's sample could not be removed");
-        }
-      }
+      // A person's sample stays in their My Files; a service account has none.
+      const keepSample = requireApiTokenAuthentication(request).kind !== "service_account";
+      const { id: runId } = await requests.queue(actor, actor.context.organizationId, request.body, { keepSample });
       return reply.status(202).header("cache-control", NO_STORE).send({ id: runId, status: "queued" });
     },
   );

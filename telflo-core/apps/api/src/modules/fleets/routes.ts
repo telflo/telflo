@@ -53,6 +53,7 @@ import { actorOf } from "../organizations/routes.js";
 import { createAuthenticate, requireCurrentTerms } from "../sessions/authenticate.js";
 import { createQuickDeployLinkRepository } from "../quick-deploy/repositories/quick-deploy-link-repository.js";
 import { createDatabaseSessionService } from "../sessions/routes.js";
+import { createGroupRequestService, type GroupRequestServiceDependencies, type IGroupRequestService } from "./group-request-service.js";
 import { createFleetsService, type WithFleetsTransaction } from "./service.js";
 
 /** What the fleets service is built from, once, in buildServer. */
@@ -65,6 +66,13 @@ export interface FleetServicesDependencies extends ServerDependencies {
 /** The fleets service, one instance shared by the browser routes here and the public routes. */
 export interface FleetServices {
   service: ReturnType<typeof createFleetsService>;
+  /** A group created or changed by configuration and version number (the public `/groups` routes). */
+  groupRequests: IGroupRequestService;
+}
+
+/** The other areas' shared services a group request reads through. */
+export interface FleetSharedServices {
+  configurations: GroupRequestServiceDependencies["configurations"];
 }
 
 export interface FleetRoutesDependencies extends FleetServicesDependencies {
@@ -131,6 +139,7 @@ const ConfigurationParamsSchema = z.object({ organizationId: z.string(), configu
  */
 export function createFleetServices(
   deps: FleetServicesDependencies,
+  shared: FleetSharedServices,
   rateLimiters: Pick<RateLimiters, "fleetsPerUser">,
   log: FastifyBaseLogger,
 ): FleetServices {
@@ -157,7 +166,8 @@ export function createFleetServices(
     installTemplates: deps.installTemplates ?? createInstallTemplateLoader(settings.install.templatesDirectory),
     quickDeploy: settings.quickDeploy,
   });
-  return { service };
+  const groupRequests = createGroupRequestService({ fleets: service, configurations: shared.configurations });
+  return { service, groupRequests };
 }
 
 /**

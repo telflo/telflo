@@ -29,7 +29,7 @@ import {
   type ValidationPipeline,
 } from "./repositories/validation-pipeline-repository.js";
 import { createValidationRuleRepository, type ValidationRule } from "./repositories/validation-rule-repository.js";
-import { createValidationPipelineService } from "./service.js";
+import { createValidationPipelineService, createValidationRuleCheck, type IValidationRuleCheck } from "./service.js";
 import type { WithValidationPipelinesTransaction } from "./transaction.js";
 
 /** What the validation pipelines service is built from, once, in buildServer. */
@@ -37,9 +37,11 @@ export interface ValidationPipelineServicesDependencies extends ServerDependenci
   now: () => Date;
 }
 
-/** The validation pipelines service, one instance shared by the browser routes here and the public routes. */
+/** The validation pipelines service and the rules' check, one instance each, shared by the browser routes here and the public routes. */
 export interface ValidationPipelineServices {
   service: ReturnType<typeof createValidationPipelineService>;
+  /** The Validation tab's check, which the public test runs' inline rules use too. */
+  ruleCheck: IValidationRuleCheck;
 }
 
 export interface ValidationPipelinesRoutesDependencies extends ValidationPipelineServicesDependencies {
@@ -141,14 +143,13 @@ export function createValidationPipelineServices(
         audit: createAuditRepository(transaction),
       });
     });
-  const service = createValidationPipelineService({
-    withTransaction,
+  const ruleCheck = createValidationRuleCheck({
     evaluator: testing.ottlEvaluator,
     limiter: rateLimiters.validationRuleChecksPerUser,
-    now,
     log,
   });
-  return { service };
+  const service = createValidationPipelineService({ withTransaction, ruleCheck, now });
+  return { service, ruleCheck };
 }
 
 /**

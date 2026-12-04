@@ -52,9 +52,11 @@ export function configurationVersionPublished(): AppError {
 }
 
 /**
- * Publishing a version that is published already, found by the publish's
- * checks or by its record touching no row. Names the version's number only:
- * never its label.
+ * Publishing a version that is published already, but not as the caller saw
+ * it: its tab's `expectedUpdatedAt` is an earlier save, or a concurrent
+ * publish recorded other text first. A publish of the version as published
+ * is answered as it is instead (publishing.ts). Names the version's number
+ * only: never its label.
  */
 export function configurationVersionAlreadyPublished(versionNumber: number): AppError {
   return new AppError(

@@ -2,11 +2,11 @@ import { parseDocument } from "yaml";
 
 /*
  * The pipeline names a collector configuration's text declares: the keys of
- * its `service.pipelines` mapping. The public API's only reading of a
- * configuration's structure for a pipeline: the validation pipelines' PUT
- * checks the name in its path against the version's text, and a test run
- * its `pipeline` against its text. Whether the components are valid stays
- * the validator's.
+ * its `service.pipelines` mapping. The services' only reading of a
+ * configuration's structure for a pipeline: the API's replacement of a
+ * pipeline's rules checks the name against the version's text, and a test
+ * run from a request its `pipeline` against its text. Whether the
+ * components are valid stays the validator's.
  *
  * Read as the flows' lint and the OTTL lint read a configuration (the core
  * schema, merge keys, unique keys, at most 100 aliases). A text that

@@ -11,19 +11,12 @@ import {
   PublicInstallRequestSchema,
   PublicListFleetsQuerySchema,
   PublicUpdateCollectorGroupRequestSchema,
-  type UpdateCollectorGroupRequest,
 } from "@telflo/contracts";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { apiActorOf } from "../actor.js";
 import type { PublicApiArea } from "../area.js";
-import {
-  fieldRefused,
-  kubernetesAnnotationsForCreate,
-  kubernetesAnnotationsMerged,
-  refuseKubernetesFields,
-  toPublicGroup,
-} from "./groups.js";
+import { toPublicGroup } from "./groups.js";
 
 /*
  * The public surface's fleets, their collector groups and install,
@@ -70,8 +63,7 @@ const readErrorResponses = {
 const writeErrorResponses = { ...readErrorResponses, 409: ErrorResponseSchema, 413: ErrorResponseSchema, 422: ErrorResponseSchema };
 
 export const registerFleetPublicRoutes: PublicApiArea = (api, { deps }) => {
-  const { service } = deps.services.fleets;
-  const configurations = deps.services.configurations.service;
+  const { service, groupRequests } = deps.services.fleets;
   const typed = api.withTypeProvider<ZodTypeProvider>();
 
   // A page of the organization's fleets, newest first.
@@ -156,10 +148,7 @@ export const registerFleetPublicRoutes: PublicApiArea = (api, { deps }) => {
   );
 
   // A group assigned a published version of a configuration the token's user
-  // can see: its id by number (versionIdOf), then the service's create, which
-  // refuses a draft (422 `configuration_version_not_published`) and a taken
-  // name (409 `collector_group_name_taken`), and checks a Kubernetes group's
-  // name.
+  // can see, by number (fleets/group-request-service.ts).
   typed.post(
     "/fleets/:fleetId/groups",
     {
@@ -172,19 +161,8 @@ export const registerFleetPublicRoutes: PublicApiArea = (api, { deps }) => {
     },
     async (request, reply) => {
       const actor = apiActorOf(request);
-      const { organizationId } = actor.context;
-      const { name, configurationId, versionNumber, role, namespace, replicas } = request.body;
-      const fleet = await service.get(actor, organizationId, request.params.fleetId);
-      let annotations: Record<string, unknown> | null | undefined;
-      if (fleet.type === "kubernetes-supervisor") annotations = kubernetesAnnotationsForCreate(name, { role, namespace, replicas });
-      else refuseKubernetesFields({ role, namespace, replicas });
-      const assignedVersionId = await configurations.versionIdOf(actor, organizationId, configurationId, versionNumber);
-      const group = await service.createGroup(actor, organizationId, fleet.id, {
-        name,
-        assignedVersionId,
-        ...(annotations === undefined ? {} : { annotations }),
-      });
-      return reply.status(201).send(toPublicGroup(group, fleet.type));
+      const { group, fleetType } = await groupRequests.create(actor, actor.context.organizationId, request.params.fleetId, request.body);
+      return reply.status(201).send(toPublicGroup(group, fleetType));
     },
   );
 
@@ -204,11 +182,8 @@ export const registerFleetPublicRoutes: PublicApiArea = (api, { deps }) => {
     },
   );
 
-  // A merge: a configuration and a number reassign; a number alone moves to
-  // another version of the configuration assigned; `configurationId: null`
-  // clears; a Kubernetes group's namespace and a gateway's replicas merged
-  // into its settings. The contract refuses a configuration without a number
-  // (400).
+  // A merge of the name, the assignment by number and a Kubernetes group's
+  // settings (fleets/group-request-service.ts).
   typed.patch(
     "/fleets/:fleetId/groups/:groupId",
     {
@@ -221,29 +196,9 @@ export const registerFleetPublicRoutes: PublicApiArea = (api, { deps }) => {
     },
     async (request, reply) => {
       const actor = apiActorOf(request);
-      const { organizationId } = actor.context;
-      const { name, configurationId, versionNumber, namespace, replicas } = request.body;
-      const fleet = await service.get(actor, organizationId, request.params.fleetId);
-      const settingsChange = namespace !== undefined || replicas !== undefined;
-      if (settingsChange && fleet.type !== "kubernetes-supervisor") refuseKubernetesFields({ namespace, replicas });
-      // The group as it is: a number alone keeps its configuration, and settings merge into its own.
-      const current =
-        settingsChange || (configurationId === undefined && versionNumber !== undefined)
-          ? await service.getGroup(actor, organizationId, fleet.id, request.params.groupId)
-          : undefined;
-      const changes: UpdateCollectorGroupRequest = {};
-      if (name !== undefined) changes.name = name;
-      if (configurationId === null) changes.assignedVersionId = null;
-      else if (configurationId !== undefined) {
-        changes.assignedVersionId = await configurations.versionIdOf(actor, organizationId, configurationId, versionNumber as number);
-      } else if (versionNumber !== undefined) {
-        const assigned = current?.assignedVersion?.configurationId;
-        if (assigned === undefined) throw fieldRefused("configurationId", "The group has no configuration assigned: give configurationId with versionNumber.");
-        changes.assignedVersionId = await configurations.versionIdOf(actor, organizationId, assigned, versionNumber);
-      }
-      if (settingsChange && current !== undefined) changes.annotations = kubernetesAnnotationsMerged(current, { namespace, replicas });
-      const group = await service.updateGroup(actor, organizationId, fleet.id, current?.id ?? request.params.groupId, changes);
-      return reply.send(toPublicGroup(group, fleet.type));
+      const { fleetId, groupId } = request.params;
+      const { group, fleetType } = await groupRequests.update(actor, actor.context.organizationId, fleetId, groupId, request.body);
+      return reply.send(toPublicGroup(group, fleetType));
     },
   );
 };

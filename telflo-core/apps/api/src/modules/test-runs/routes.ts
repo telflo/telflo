@@ -41,12 +41,14 @@ import { createAuthenticate, requireCurrentTerms } from "../sessions/authenticat
 import { createDatabaseSessionService } from "../sessions/routes.js";
 import { createTestDefinitionRepository } from "../test-suites/repositories/test-definition-repository.js";
 import { createTestTemplateRepository } from "../test-templates/repositories/test-template-repository.js";
+import type { IValidationRuleCheck } from "../validation-pipelines/service.js";
 import { createCopyPlaces } from "./copy-places.js";
 import { invalidUpload, testRunFileNotFound } from "./errors.js";
 import { createTestInputFileRepository, type TestInputFile } from "./repositories/test-input-file-repository.js";
 import { createTestRunRepository, type TestRun, type TestRunSummary } from "./repositories/test-run-repository.js";
 import { createTestFileService } from "./test-file-service.js";
 import { createTestRunService, type TestRunWithPlace } from "./test-run-service.js";
+import { createRunRequestService, type IRunRequestService, type RunRequestServiceDependencies } from "./run-request-service.js";
 import type { WithTestRunsTransaction } from "./transaction.js";
 import { discardUnreadUpload, readUploadParts, uploadPartLimits } from "./upload-parts.js";
 
@@ -59,6 +61,14 @@ export interface TestRunsServicesDependencies extends ServerDependencies {
 export interface TestRunsServices {
   files: ReturnType<typeof createTestFileService>;
   runs: ReturnType<typeof createTestRunService>;
+  /** A run queued from one request (the public `POST /test-runs`). */
+  requests: IRunRequestService;
+}
+
+/** The other areas' shared services a run request reads through. */
+export interface TestRunsSharedServices {
+  configurations: RunRequestServiceDependencies["configurations"];
+  ruleCheck: IValidationRuleCheck;
 }
 
 export interface TestRunsRoutesDependencies extends TestRunsServicesDependencies {
@@ -193,7 +203,8 @@ function toDetailResponseBody(placed: TestRunWithPlace<TestRun>): TestRunDetail 
  */
 export function createTestRunsServices(
   deps: TestRunsServicesDependencies,
-  rateLimiters: Pick<RateLimiters, "testRunsPerUser">,
+  shared: TestRunsSharedServices,
+  rateLimiters: Pick<RateLimiters, "testRunsPerUser" | "testFileUploadsPerUser">,
   log: FastifyBaseLogger,
 ): TestRunsServices {
   const { db, fileStore, testing } = deps;
@@ -228,7 +239,8 @@ export function createTestRunsServices(
     queued: testing.queued,
     log,
   });
-  return { files, runs };
+  const requests = createRunRequestService({ ...shared, runs, files, rateLimiters, log });
+  return { files, runs, requests };
 }
 
 /**

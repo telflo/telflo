@@ -1,6 +1,5 @@
 import { ErrorResponseSchema, PublicOttlLintRequestSchema, PublicOttlLintResponseSchema } from "@telflo/contracts";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
-import { createOttlLintService } from "../../ottl-lint/service.js";
 import { apiActorOf } from "../actor.js";
 import type { PublicApiArea } from "../area.js";
 
@@ -10,9 +9,8 @@ import type { PublicApiArea } from "../area.js";
  * its access check (read) before anything else. A YAML's every OTTL
  * expression, or expressions against one context, parse-checked by the OTTL
  * evaluator (modules/ottl-lint/), as the token's user in its organization:
- * the person's `ottlLintsPerUser`. The service is built once, here, as the
- * plugin registers once per server; it has no browser route to share it
- * with, and its limiter is the server's one. Its OpenAPI fragment is
+ * the person's `ottlLintsPerUser`. The service is the shared one
+ * (`deps.services.ottlLint`, modules/services.ts). Its OpenAPI fragment is
  * `openapi/ottl.yaml`.
  *
  * The YAML and the expressions (each item's `input` echoes the caller's
@@ -30,9 +28,9 @@ import type { PublicApiArea } from "../area.js";
  */
 export const OTTL_LINT_BODY_LIMIT = 2 * 1024 * 1024;
 
-export const registerOttlPublicRoutes: PublicApiArea = (api, { deps, rateLimiters }) => {
+export const registerOttlPublicRoutes: PublicApiArea = (api, { deps }) => {
   const typed = api.withTypeProvider<ZodTypeProvider>();
-  const lint = createOttlLintService({ evaluator: deps.testing.ottlEvaluator, limiter: rateLimiters.ottlLintsPerUser, log: api.log });
+  const lint = deps.services.ottlLint.service;
 
   typed.post(
     "/ottl/lint",

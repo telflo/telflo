@@ -7,6 +7,17 @@ release's images, Helm chart and Compose install are on its
 
 ## Unreleased
 
+## 0.2.7 - 2026-12-04
+
+### Changed
+
+- Publishing a version that is already published succeeds, in the editor
+  as on the public API: it answers the version as it was published, with
+  nothing sent or written again. Before, the editor's Publish refused it
+  with "Version N is already published." It still does when the version
+  was published from a save the editor didn't show, and two publishes of
+  one version at once now both succeed.
+
 ## 0.2.6 - 2026-12-02
 
 ### Added

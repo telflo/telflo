@@ -766,23 +766,25 @@ describe("publishing a version", () => {
       for (const value of [marker, name, "Audited label", account.user.email]) expect(metadata).not.toContain(value);
     });
 
-    it("publishes a version only once: again is 409 configuration_version_published, with no second call", async () => {
+    it("publishes a version only once: again is 200 with the version as published, with no second call", async () => {
       const { organization, access, configuration, version } = await withSavedVersion();
-      expect((await publish(access, organization.id, configuration.id, version.id)).statusCode).toBe(200);
+      const firstResponse = await publish(access, organization.id, configuration.id, version.id);
+      expect(firstResponse.statusCode).toBe(200);
       const first = await versionRow(version.id);
       calls = [];
       tick();
 
       const again = await publish(access, organization.id, configuration.id, version.id);
 
-      expectRefusal(again, 409, "configuration_version_published", MESSAGES.alreadyPublished(1));
+      expect(again.statusCode).toBe(200);
+      expect(again.json()).toEqual(firstResponse.json());
       expect(calls).toEqual([]);
       expect(await versionRow(version.id)).toEqual(first);
       expect(await snapshotsIn(organization.id, configuration.id)).toHaveLength(1);
       expect(await publishAudits()).toHaveLength(1);
     });
 
-    it("gives two concurrent publishes of one version one 200 and one 409, one record, and, once the loser's snapshot is removed after the response, one snapshot", async () => {
+    it("gives two concurrent publishes of one version two 200s, one record, and, once the loser's snapshot is removed after the response, one snapshot", async () => {
       const { account, organization, access, configuration, version } = await withSavedVersion();
       // The first publish's put is held once the fake has taken it, until
       // the second has passed its checks, put and recorded.
@@ -804,7 +806,9 @@ describe("publishing a version", () => {
       const firstResponse = await first;
 
       expect(second.statusCode).toBe(200);
-      expectRefusal(firstResponse, 409, "configuration_version_published", MESSAGES.alreadyPublished(1));
+      // The loser answers the version as the winner recorded it.
+      expect(firstResponse.statusCode).toBe(200);
+      expect(firstResponse.json()).toEqual(second.json());
       const [firstPut, secondPut] = puts();
       expect(puts()).toHaveLength(2);
       expect(firstPut!.publicationId).not.toBe(secondPut!.publicationId);
@@ -1196,7 +1200,23 @@ describe("publishing a version", () => {
         expect(puts().map((put) => put.publication.version.id)).toEqual([draft.id, second.id]);
       });
 
-      it("answers a version published meanwhile as already published, whatever the tab saw", async () => {
+      it("answers a version a teammate published as the tab saw it 200, as published, with no call", async () => {
+        const { creator, teammate, configuration, draft } = await sharedDraft();
+        const seen = await updatedAtSeen(creator.access, creator.group.id, configuration.id, draft.id);
+        const published = await publish(teammate.access, creator.group.id, configuration.id, draft.id);
+        expect(published.statusCode).toBe(200);
+        calls = [];
+
+        const again = await publishWith(creator.access, creator.group.id, configuration.id, draft.id, {
+          payload: { expectedUpdatedAt: seen },
+        });
+
+        expect(again.statusCode).toBe(200);
+        expect(again.json()).toEqual(published.json());
+        expect(calls).toEqual([]);
+      });
+
+      it("answers a version published meanwhile from a save the tab didn't see as already published", async () => {
         const { creator, teammate, configuration, draft } = await sharedDraft();
         const seen = await updatedAtSeen(creator.access, creator.group.id, configuration.id, draft.id);
         expect((await publish(teammate.access, creator.group.id, configuration.id, draft.id)).statusCode).toBe(200);

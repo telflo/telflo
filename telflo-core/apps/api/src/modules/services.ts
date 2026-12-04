@@ -7,6 +7,7 @@ import { createFleetServices, type FleetServices } from "./fleets/routes.js";
 import { createFlowServices, type FlowServices } from "./flows/routes.js";
 import type { OpampRegistration } from "./organizations/opamp-registration.js";
 import { createOrganizationServices, type OrganizationServices } from "./organizations/routes.js";
+import { createOttlLintService, type IOttlLintService } from "./ottl-lint/service.js";
 import { createTestRunsServices, type TestRunsServices } from "./test-runs/routes.js";
 import { createValidationPipelineServices, type ValidationPipelineServices } from "./validation-pipelines/routes.js";
 import { createVariableServices, type VariableServices } from "./variables/routes.js";
@@ -32,6 +33,8 @@ export interface ModuleServices {
   fleets: FleetServices;
   flows: FlowServices;
   organizations: OrganizationServices;
+  /** The OTTL lint, on the server's one `ottlLintsPerUser`. */
+  ottlLint: { service: IOttlLintService };
   testRuns: TestRunsServices;
   validationPipelines: ValidationPipelineServices;
   variables: VariableServices;
@@ -43,13 +46,24 @@ export function createModuleServices(
   rateLimiters: RateLimiters,
   log: FastifyBaseLogger,
 ): ModuleServices {
+  // First the areas the fleets' and test runs' requests read through.
+  const configurations = createConfigurationServices(deps, rateLimiters, log);
+  const validationPipelines = createValidationPipelineServices(deps, rateLimiters, log);
   return {
-    configurations: createConfigurationServices(deps, rateLimiters, log),
-    fleets: createFleetServices(deps, rateLimiters, log),
+    configurations,
+    fleets: createFleetServices(deps, { configurations: configurations.service }, rateLimiters, log),
     flows: createFlowServices(deps),
     organizations: createOrganizationServices(deps, rateLimiters, log),
-    testRuns: createTestRunsServices(deps, rateLimiters, log),
-    validationPipelines: createValidationPipelineServices(deps, rateLimiters, log),
+    ottlLint: {
+      service: createOttlLintService({ evaluator: deps.testing.ottlEvaluator, limiter: rateLimiters.ottlLintsPerUser, log }),
+    },
+    testRuns: createTestRunsServices(
+      deps,
+      { configurations: configurations.service, ruleCheck: validationPipelines.ruleCheck },
+      rateLimiters,
+      log,
+    ),
+    validationPipelines,
     variables: createVariableServices(deps, rateLimiters, log),
   };
 }

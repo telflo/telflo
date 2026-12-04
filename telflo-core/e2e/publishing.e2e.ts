@@ -58,7 +58,6 @@ const CREATE_FROM_PUBLISHED = "Create a new version from it";
 const IMMUTABLE_LABEL = "Published versions are immutable";
 const publishDialogMessage = (number: number) =>
   `This will publish version ${number}, making it available to your organization members and fleet management.`;
-const alreadyPublishedMessage = (number: number) => `Version ${number} is already published.`;
 const PUBLISH_CHANGED_MESSAGE = "This version changed while it was being published. Try again.";
 const publishedVersionMessage = (number: number) => `Version ${number} is published and can't be changed.`;
 
@@ -494,7 +493,7 @@ test("a teammate doesn't see the author's draft, sees and opens the published on
   expect((await findConfigurations(group.organizationId)).find((candidate) => candidate.id === draft.id)?.deleted_at).toBeNull();
 });
 
-test("a tab that didn't see the publish: its Publish says the version is already published, its Save that it can't be changed, and both lock it, the unsaved text kept for a new version", async ({
+test("a tab that didn't see the publish: its Publish of the same save succeeds, its Save says it can't be changed, and both lock it, the unsaved text kept for a new version", async ({
   page,
   context,
 }) => {
@@ -521,9 +520,10 @@ test("a tab that didn't see the publish: its Publish says the version is already
   await expect(toastWith(publishingTab, PUBLISHED_MESSAGE)).toBeVisible();
   await expectLocked(publishingTab, 1);
 
-  // Publish from the tab that still shows a draft.
+  // Publish from the tab that still shows a draft: the save it shows is the
+  // one published, so the publish succeeds as it is, putting nothing.
   await publishThroughDialog(publishTab, 1, { dirty: false });
-  await expect(toastWith(publishTab, alreadyPublishedMessage(1))).toBeVisible();
+  await expect(toastWith(publishTab, PUBLISHED_MESSAGE)).toBeVisible();
   await expectLocked(publishTab, 1);
 
   // Save from the tab with unsaved text: refused, locked, the text kept.
@@ -532,7 +532,7 @@ test("a tab that didn't see the publish: its Publish says the version is already
   await expectLocked(saveTab, 1);
   await expectShownFromTop(saveTab, [typed, "receivers:"]);
 
-  // One publish, of the saved text: the refused ones put nothing.
+  // One publish, of the saved text: the second and the refused save put nothing.
   const [version] = await findConfigurationVersions(configurationId);
   expect(version!.yaml_content).toBe(V1_YAML);
   expect(await fakeSnapshots(user.organizationId, configurationId)).toEqual([

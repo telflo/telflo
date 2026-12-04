@@ -11,7 +11,6 @@ import {
   PublicUpdateConfigurationVersionQuerySchema,
   PublicUpdateConfigurationVersionRequestSchema,
   PublicVersionNumberSchema,
-  type ConfigurationErrorCode,
   type PublicConfiguration,
   type PublicConfigurationDetail,
   type PublicConfigurationVersion,
@@ -361,11 +360,10 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
   );
 
   // The publishing service's publish, with no `expectedUpdatedAt` (the caller
-  // has no tab: what is saved is published). It reads first: a published
+  // has no tab: what is saved is published). It is idempotent: a published
   // version answers 200 with the configuration unchanged, its published time
-  // never restamped; a concurrent publish's 409 is caught and the
-  // configuration re-read. An empty text keeps 409
-  // `configuration_version_empty`. The answer is the configuration.
+  // never restamped. An empty text keeps 409 `configuration_version_empty`.
+  // The answer is the configuration.
   typed.post(
     "/configurations/:configurationId/versions/:versionNumber/publish",
     {
@@ -380,17 +378,7 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
       const { organizationId } = actor.context;
       const { configurationId, versionNumber } = request.params;
       const versionId = await service.versionIdOf(actor, organizationId, configurationId, versionNumber);
-      const { version } = await service.getVersion(actor, organizationId, configurationId, versionId);
-      if (version.publishedAt === null) {
-        try {
-          await publishing.publishVersion(actor, organizationId, configurationId, versionId);
-        } catch (error) {
-          // Another publish of it recorded first: published all the same.
-          if (!(error instanceof AppError && error.code === ("configuration_version_published" satisfies ConfigurationErrorCode))) {
-            throw error;
-          }
-        }
-      }
+      await publishing.publishVersion(actor, organizationId, configurationId, versionId);
       const detail = await service.getDetail(actor, organizationId, configurationId);
       return reply.header("cache-control", NO_STORE).send(toPublicConfigurationDetail(detail, organizationId));
     },

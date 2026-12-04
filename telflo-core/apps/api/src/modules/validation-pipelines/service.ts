@@ -14,10 +14,13 @@ import type { PerUserLimiter } from "../../http/rate-limits.js";
 import type { OttlEvaluatorClient, OttlEvaluatorUnavailableReason } from "../../ottl-evaluator/client.js";
 import { configurationNotFound, configurationVersionNotFound } from "../configurations/errors.js";
 import { lockAsMember, lockedConfiguration } from "../configurations/service.js";
+import { hasPipelineKey } from "../configurations/yaml-pipelines.js";
 import { assertActiveOrganization, canonicalIdOf, type Actor } from "../organizations/service.js";
 import { findTautology } from "../ottl-lint/tautology.js";
 import {
   ottlContextNotOfSignal,
+  pipelineNotInConfiguration,
+  pipelineSignalMismatch,
   rulesUnavailable,
   validationPipelineExists,
   validationPipelineNotFound,
@@ -83,16 +86,10 @@ import type { ValidationPipelinesTransaction, WithValidationPipelinesTransaction
 
 export interface ValidationPipelineServiceDependencies {
   withTransaction: WithValidationPipelinesTransaction;
-  evaluator: Pick<OttlEvaluatorClient, "validate">;
-  /** The person's checked saves in the organization. */
-  limiter: PerUserLimiter;
+  /** The rules' check (createValidationRuleCheck): the one instance every surface shares. */
+  ruleCheck: IValidationRuleCheck;
   /** Every pipeline and rule timestamp comes from here, never SQL `now()`. */
   now: () => Date;
-  log: {
-    info(details: Record<string, unknown>, message: string): void;
-    warn(details: Record<string, unknown>, message: string): void;
-    error(details: Record<string, unknown>, message: string): void;
-  };
 }
 
 /** The path's ids, as the routes take them: any strings. */
@@ -170,7 +167,13 @@ export interface IValidationPipelineService {
    * API's earlier ones are deleted; the new ones follow every kept rule,
    * marked `is_api_owned`.
    *
-   * Every rule is checked first, outside any transaction, as Save checks
+   * First the request itself: `signal` the pipeline name's first part
+   * (400 `invalid_request` at `signal`); then the version as the caller
+   * sees it (the configurations' 404s), and the pipeline a key of its
+   * text's `service.pipelines` (422 `configuration_invalid`, its one error
+   * at `service.pipelines`, in fixed words).
+   *
+   * Every rule is checked next, outside any transaction, as Save checks
    * one (IValidationRuleCheck.checkNewRules: its OTTL context against the
    * pipeline's signal: 400 `invalid_request`; a regex or OTTL rule through
    * the evaluator, the admissions of every call reserved at once: 429 with
@@ -187,6 +190,7 @@ export interface IValidationPipelineService {
     actor: Actor,
     path: VersionPath,
     pipeline: string,
+    signal: TestRunSignal,
     rules: readonly CreateRuleInput[],
   ): Promise<ReplacedApiOwnedRules>;
 }
@@ -345,8 +349,17 @@ const MISCONFIGURATION_REASONS: ReadonlySet<OttlEvaluatorUnavailableReason> = ne
   "malformed_reply",
 ]);
 
-/** What the rule check is built from: the service's evaluator, limiter and log. */
-export type ValidationRuleCheckDependencies = Pick<ValidationPipelineServiceDependencies, "evaluator" | "limiter" | "log">;
+/** What the rule check is built from. */
+export interface ValidationRuleCheckDependencies {
+  evaluator: Pick<OttlEvaluatorClient, "validate">;
+  /** The person's checked saves in the organization. */
+  limiter: PerUserLimiter;
+  log: {
+    info(details: Record<string, unknown>, message: string): void;
+    warn(details: Record<string, unknown>, message: string): void;
+    error(details: Record<string, unknown>, message: string): void;
+  };
+}
 
 /**
  * Save's check of a rule (steps 2 to 5 above), shared by the service's saves,
@@ -513,7 +526,7 @@ export function createValidationRuleCheck(deps: ValidationRuleCheckDependencies)
 }
 
 export function createValidationPipelineService(deps: ValidationPipelineServiceDependencies): IValidationPipelineService {
-  const { withTransaction, evaluator, limiter, now, log } = deps;
+  const { withTransaction, ruleCheck, now } = deps;
 
   /** An audit row about a pipeline or a rule, in the active organization: ids only. */
   function audit(
@@ -535,7 +548,7 @@ export function createValidationPipelineService(deps: ValidationPipelineServiceD
     };
   }
 
-  const { check, checkNewRules } = createValidationRuleCheck({ evaluator, limiter, log });
+  const { check, checkNewRules } = ruleCheck;
 
   return {
     async listPipelines(actor, path) {
@@ -768,18 +781,19 @@ export function createValidationPipelineService(deps: ValidationPipelineServiceD
       });
     },
 
-    async replaceApiOwnedRules(actor, path, pipelineName, rules) {
+    async replaceApiOwnedRules(actor, path, pipelineName, signal, rules) {
       assertActiveOrganization(actor, path.organizationId);
+      if (signalOfPipeline(pipelineName) !== signal) throw pipelineSignalMismatch();
       const { configurationId, versionId } = canonicalVersionPath(path);
-      const signal = signalOfPipeline(pipelineName);
-      // The route refuses a name whose first part isn't the body's signal.
-      if (signal === undefined) throw new Error("a validation pipeline's name must start with its signal");
 
       // 1. Read in one transaction, committed before the evaluator is asked:
-      // the version as the caller sees it, and the cap's pre-check, so a PUT
-      // that can't fit spends no check.
+      // the version as the caller sees it, the pipeline its text's, and the
+      // cap's pre-check, so a PUT that can't fit spends no check.
       await withTransaction(actor.context, async (transaction) => {
         await visibleVersion(transaction, actor, configurationId, versionId);
+        const version = await transaction.versions.find(configurationId, versionId);
+        if (!version) throw configurationVersionNotFound();
+        if (!hasPipelineKey(version.yamlContent, pipelineName)) throw pipelineNotInConfiguration();
         const found = await transaction.pipelines.findByName(configurationId, versionId, pipelineName);
         const kept = found === undefined ? 0 : await transaction.rules.countInPipeline(found.id, false);
         if (kept + rules.length > VALIDATION_RULES_PER_PIPELINE_MAXIMUM) throw validationRuleLimitReached();

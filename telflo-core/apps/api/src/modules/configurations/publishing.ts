@@ -87,11 +87,15 @@ export interface PublishOptions {
 
 export interface IPublishingService {
   /**
-   * Publishes the version and answers its summary, now published. 404
+   * Publishes the version and answers its summary, now published.
+   * Idempotent: a version published already (before any call, or by a
+   * concurrent publish found by the record) is answered as it is, nothing
+   * written, so a retry or a second surface's publish succeeds; only when
+   * the caller's `expectedUpdatedAt`, or the text the record checked, isn't
+   * what was published is it 409 `configuration_version_published`. 404
    * `configuration_not_found` for a configuration the caller can't see (a
    * malformed id included), then 404 `configuration_version_not_found` for a
-   * version that isn't one of its own; 409 `configuration_version_published`
-   * for one published already (before any call, or found by the record), 409
+   * version that isn't one of its own; 409
    * `configuration_version_changed` for one saved since the caller's tab saw
    * it (`expectedUpdatedAt`, before any call), 409
    * `configuration_version_empty` for empty saved YAML (before any call), 409
@@ -159,13 +163,17 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
     throw publishingUnavailable();
   }
 
-  /** Step 1: what to publish, read in a transaction that commits before any call. */
+  /**
+   * Step 1: what to publish, read in a transaction that commits before any
+   * call; or the version itself when it is published already, which the
+   * publish answers as it is.
+   */
   async function check(
     actor: Actor,
     configurationId: string,
     versionId: string | undefined,
     expectedUpdatedAt: Date | undefined,
-  ): Promise<PublishTarget> {
+  ): Promise<{ kind: "publish"; target: PublishTarget } | { kind: "published"; version: ConfigurationVersionSummary }> {
     return withTransaction(actor.context, async (transaction) => {
       // The organization and the membership, live, as every write reads
       // them first; the organization's name is the one to register.
@@ -177,32 +185,41 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
       const version =
         versionId === undefined ? undefined : await transaction.versions.find(configuration.id, versionId);
       if (!version) throw configurationVersionNotFound();
-      if (version.publishedAt !== null) throw configurationVersionAlreadyPublished(version.versionNumber);
+      const sawThisSave = expectedUpdatedAt === undefined || version.updatedAt.getTime() === expectedUpdatedAt.getTime();
+      if (version.publishedAt !== null) {
+        // Published already, as the caller asked: answered as it is,
+        // nothing called or written. A tab that saw an earlier save is
+        // told instead, so it never shows text that isn't what was published
+        // (a published version's `updatedAt` is its last save).
+        if (!sawThisSave) throw configurationVersionAlreadyPublished(version.versionNumber);
+        return { kind: "published", version };
+      }
       // A save the caller's tab didn't see (a teammate's, or its own from
       // another tab) is refused, so a clean tab never publishes text it
       // isn't showing; the editor reloads the version. Before the empty
       // check, since the newer save is what the caller needs to see. To
       // the millisecond, as the summary the tab read reports it.
-      if (expectedUpdatedAt !== undefined && version.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
-        throw configurationVersionChanged();
-      }
+      if (!sawThisSave) throw configurationVersionChanged();
       // Exactly empty, as every new configuration's version 1 is: the
       // opamp-server refuses it. Only whitespace or comments is left to the
       // validation.
       if (version.yamlContent === "") throw configurationVersionEmpty();
       return {
-        organization: { id: organization.id, name: organization.name },
-        configuration: {
-          id: configuration.id,
-          name: configuration.name,
-          collectorDistribution: configuration.collectorDistribution,
-        },
-        version: {
-          id: version.id,
-          number: version.versionNumber,
-          label: version.label,
-          yaml: version.yamlContent,
-          collectorVersion: version.collectorVersion,
+        kind: "publish",
+        target: {
+          organization: { id: organization.id, name: organization.name },
+          configuration: {
+            id: configuration.id,
+            name: configuration.name,
+            collectorDistribution: configuration.collectorDistribution,
+          },
+          version: {
+            id: version.id,
+            number: version.versionNumber,
+            label: version.label,
+            yaml: version.yamlContent,
+            collectorVersion: version.collectorVersion,
+          },
         },
       };
     });
@@ -279,7 +296,9 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
       assertActiveOrganization(actor, organizationId);
       const id = canonicalIdOf(configurationId);
       if (id === undefined) throw configurationNotFound();
-      const target = await check(actor, id, canonicalIdOf(versionId), options.expectedUpdatedAt);
+      const checked = await check(actor, id, canonicalIdOf(versionId), options.expectedUpdatedAt);
+      if (checked.kind === "published") return checked.version;
+      const { target } = checked;
       // A reference no variable can satisfy is refused before anything is written, on either side.
       if (references(target.version.yaml).some((name) => name.length > VARIABLE_NAME_MAXIMUM_LENGTH)) throw variableReferenceTooLong();
       const ids: PublishIds = {
@@ -341,8 +360,9 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
       // Step 4, in the lock order: the organization `for share`, the
       // membership re-read, then the configuration `for update`, so the
       // record and a save of this version have exactly one order.
+      let outcome: { kind: "recorded" | "published"; version: ConfigurationVersionSummary };
       try {
-        return await withTransaction(actor.context, async (transaction) => {
+        outcome = await withTransaction(actor.context, async (transaction) => {
           await lockAsMember(transaction, actor);
           const current = await lockedConfiguration(transaction, target.configuration.id);
           const recorded = await transaction.versions.recordPublish(current.id, target.version.id, {
@@ -358,16 +378,20 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
             // has changed since the statement.
             const found = await transaction.versions.find(current.id, target.version.id);
             if (!found) throw configurationVersionNotFound();
-            if (found.publishedAt !== null) throw configurationVersionAlreadyPublished(found.versionNumber);
             // Saved or renamed since the checks: the snapshot holds text, a
             // label or a collector version the version no longer has.
-            if (
+            const changed =
               found.yamlContent !== target.version.yaml ||
               found.label !== target.version.label ||
-              found.collectorVersion !== target.version.collectorVersion
-            ) {
-              throw configurationVersionChanged();
+              found.collectorVersion !== target.version.collectorVersion;
+            // A concurrent publish recorded first. Of what this publish
+            // checked: published, as asked, and answered as it is; of
+            // something else, refused.
+            if (found.publishedAt !== null) {
+              if (changed) throw configurationVersionAlreadyPublished(found.versionNumber);
+              return { kind: "published", version: found };
             }
+            if (changed) throw configurationVersionChanged();
             // A draft of a live, visible configuration holding the YAML, the
             // label and the collector version put: the statement can't have
             // missed it.
@@ -390,7 +414,7 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
               publicationId,
             }),
           );
-          return recorded;
+          return { kind: "recorded", version: recorded };
         });
       } catch (error) {
         // The opamp-server holds the snapshot, and the platform doesn't
@@ -402,6 +426,13 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
         removeUnrecordedSnapshot(actor, ids, publicationId);
         throw error;
       }
+      if (outcome.kind === "published") {
+        // Another publish's record holds the version: this one's snapshot
+        // goes, as any unrecorded one does.
+        log.warn({ ...ids, publicationId }, "the publish found the version published meanwhile: its snapshot will be removed");
+        removeUnrecordedSnapshot(actor, ids, publicationId);
+      }
+      return outcome.version;
     },
   };
 

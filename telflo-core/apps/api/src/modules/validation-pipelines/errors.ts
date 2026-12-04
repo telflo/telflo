@@ -1,5 +1,9 @@
 import {
+  CONFIGURATION_INVALID_MESSAGE,
+  PUBLIC_PIPELINE_NOT_IN_CONFIGURATION_MESSAGE,
+  PUBLIC_PIPELINE_SIGNAL_MISMATCH_MESSAGE,
   RULES_UNAVAILABLE_AT_SAVE_MESSAGE,
+  type ConfigurationErrorCode,
   VALIDATION_RULE_LIMIT_MESSAGE,
   validationPipelineExistsMessage,
   type ValidationRulesErrorCode,
@@ -41,6 +45,25 @@ export function validationPipelineExists(pipeline: string): AppError {
     validationPipelineExistsMessage(pipeline),
     409,
   );
+}
+
+/**
+ * The request's signal isn't the pipeline name's first part: 400
+ * `invalid_request`, its issue at `signal`. The request contradicts itself,
+ * which needs no stored state, as the Validation tab's OTTL context check
+ * is 400.
+ */
+export function pipelineSignalMismatch(): AppError {
+  return new AppError("invalid_request", "The request was not valid.", 400, [
+    { path: ["signal"], message: PUBLIC_PIPELINE_SIGNAL_MISMATCH_MESSAGE },
+  ]);
+}
+
+/** The pipeline isn't a key of the version's `service.pipelines`: 422, in fixed words, never a name. */
+export function pipelineNotInConfiguration(): AppError {
+  return new AppError("configuration_invalid" satisfies ConfigurationErrorCode, CONFIGURATION_INVALID_MESSAGE, 422, {
+    errors: [{ message: PUBLIC_PIPELINE_NOT_IN_CONFIGURATION_MESSAGE, componentPath: "service.pipelines" }],
+  });
 }
 
 /** A pipeline's 201st rule, in fixed words. */

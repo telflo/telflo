@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { TestRunSignal, ValidationRuleSnapshot } from "@telflo/contracts";
-import type { Actor } from "../../organizations/service.js";
-import type { CreateRuleInput, IValidationRuleCheck } from "../../validation-pipelines/service.js";
+import type { Actor } from "../organizations/service.js";
+import type { CreateRuleInput, IValidationRuleCheck } from "../validation-pipelines/service.js";
 
 /*
- * A public test run's inline rules: checked as the public surface checks a
- * batch of new rules (`checkNewRules`: every OTTL context, then every OTTL
+ * A test run's inline rules (a request's, run-request-service.ts): checked
+ * as the public surface checks a batch of new rules (`checkNewRules`: every
+ * OTTL context, then every OTTL
  * condition that can't fail or pass, both before anything is spent; then
  * one `validationRuleChecksPerUser` admission per regex or OTTL rule,
  * reserved all at once; then the OTTL evaluator for each in order), then

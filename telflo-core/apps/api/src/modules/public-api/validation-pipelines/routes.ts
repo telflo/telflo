@@ -1,26 +1,21 @@
 import {
-  CONFIGURATION_INVALID_MESSAGE,
   ErrorResponseSchema,
-  PUBLIC_PIPELINE_NOT_IN_CONFIGURATION_MESSAGE,
-  PUBLIC_PIPELINE_SIGNAL_MISMATCH_MESSAGE,
   PublicReplacedValidationRulesSchema,
   PublicReplaceValidationRulesRequestSchema,
   PublicValidationPipelineNameSchema,
   PublicValidationPipelinesSchema,
   PublicVersionNumberSchema,
   signalOfPipeline,
-  type ConfigurationErrorCode,
   type PublicValidationPipeline,
   type PublicValidationRule,
 } from "@telflo/contracts";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { AppError } from "../../../errors.js";
+import { pipelineSignalMismatch } from "../../validation-pipelines/errors.js";
 import type { ValidationPipeline } from "../../validation-pipelines/repositories/validation-pipeline-repository.js";
 import type { ValidationRule } from "../../validation-pipelines/repositories/validation-rule-repository.js";
 import { apiActorOf } from "../actor.js";
 import type { PublicApiArea } from "../area.js";
-import { hasPipelineKey } from "../yaml-pipelines.js";
 
 /*
  * The public surface's validation pipelines of a configuration's version,
@@ -36,13 +31,12 @@ import { hasPipelineKey } from "../yaml-pipelines.js";
  * The PUT's pipeline is a collector pipeline's name, which holds `/`
  * (`traces/otlp`): the route is a wildcard after `/validation-pipelines/`,
  * its value Fastify's one decoding of the path (`%2F` is `/`; `%252F` stays
- * `%2F`), never decoded again here. Its checks, in order: 1 to 200
- * characters (400, the params' schema); the body's signal its first part
- * (400 `invalid_request`: the request contradicts itself, which needs no
- * stored state, as the Validation tab's OTTL context check is 400); the
- * version visible (404); a key of the version's `service.pipelines` (422
- * `configuration_invalid`, its one error at `service.pipelines`, in fixed
- * words). Then the service checks and writes the rules.
+ * `%2F`), never decoded again here. It checks 1 to 200 characters (400,
+ * the params' schema), the body's signal the name's first part (400, before
+ * anything is read: the request contradicts itself) and the version's
+ * number (404); the service checks the rest, in order: the version visible
+ * (404), a key of the version's `service.pipelines` (422), then the rules,
+ * and writes them (replaceApiOwnedRules).
  *
  * A pipeline's name, a rule's text and the evaluator's words go only into a
  * reply's body (`no-store`), never a log line, an error's message or an
@@ -74,20 +68,6 @@ const putErrorResponses = {
   422: ErrorResponseSchema,
   503: ErrorResponseSchema,
 };
-
-/** The body's signal isn't the pipeline name's first part: 400 `invalid_request`, its issue at `signal`. */
-function signalMismatch(): AppError {
-  return new AppError("invalid_request", "The request was not valid.", 400, [
-    { path: ["signal"], message: PUBLIC_PIPELINE_SIGNAL_MISMATCH_MESSAGE },
-  ]);
-}
-
-/** The pipeline isn't a key of the version's `service.pipelines`: 422, in fixed words, never a name. */
-function pipelineNotInConfiguration(): AppError {
-  return new AppError("configuration_invalid" satisfies ConfigurationErrorCode, CONFIGURATION_INVALID_MESSAGE, 422, {
-    errors: [{ message: PUBLIC_PIPELINE_NOT_IN_CONFIGURATION_MESSAGE, componentPath: "service.pipelines" }],
-  });
-}
 
 function toPublicRule(rule: ValidationRule): PublicValidationRule {
   return {
@@ -176,11 +156,11 @@ export const registerValidationPipelinePublicRoutes: PublicApiArea = (api, { dep
       const { organizationId } = actor.context;
       const { configurationId, versionNumber, "*": pipeline } = request.params;
       const { signal, rules } = request.body;
-      if (signalOfPipeline(pipeline) !== signal) throw signalMismatch();
+      // The request contradicting itself is 400 before anything is read,
+      // even for a version the token can't see; the service checks it too.
+      if (signalOfPipeline(pipeline) !== signal) throw pipelineSignalMismatch();
       const versionId = await configurations.versionIdOf(actor, organizationId, configurationId, versionNumber);
-      const { version } = await configurations.getVersion(actor, organizationId, configurationId, versionId);
-      if (!hasPipelineKey(version.yamlContent, pipeline)) throw pipelineNotInConfiguration();
-      const replaced = await service.replaceApiOwnedRules(actor, { organizationId, configurationId, versionId }, pipeline, rules);
+      const replaced = await service.replaceApiOwnedRules(actor, { organizationId, configurationId, versionId }, pipeline, signal, rules);
       return reply.header("cache-control", NO_STORE).send({
         ...toPublicPipeline(replaced, versionNumber),
         created: replaced.created,

@@ -571,7 +571,8 @@ export function registerConfigurationRoutes(server: FastifyInstance, deps: Confi
   // isn't the contract's is 400 as every other route's: invalid JSON, an
   // unknown field, a timestamp that isn't a summary's, or a JSON content
   // type with an empty body (Fastify's own refusal). The answer is the
-  // version's summary, now published, as a rename's is. The YAML goes only
+  // version's summary, now published, as a rename's is; a version published
+  // already as the tab saw it is answered the same (publishing.ts). The YAML goes only
   // to the opamp-server, so nothing here needs `no-store`.
   typed.post(
     "/api/v1/organizations/:organizationId/configurations/:configurationId/versions/:versionId/publish",
