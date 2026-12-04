@@ -9,6 +9,14 @@ release's images, Helm chart and Compose install are on its
 
 ## 0.2.7 - 2026-12-04
 
+### Added
+
+- `@telflo/client` (`telflo-core/packages/client`), not yet published: a
+  typed client of the public API, with one method per operation of its
+  OpenAPI document and types generated from it, the test spec format, and
+  the workflows a CLI and the MCP server will share. The new CLI and MCP
+  server are built on it.
+
 ### Changed
 
 - Publishing a version that is already published succeeds, in the editor

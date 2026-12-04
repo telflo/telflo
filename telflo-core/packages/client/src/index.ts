@@ -1,0 +1,51 @@
+/*
+ * @telflo/client: a typed client of the Telflo public API (`/api/public/v1`),
+ * and the workflows the Telflo CLI and MCP server share.
+ *
+ * - generated/: the API's request and reply types, from its OpenAPI document.
+ * - api/: TelfloApi, one method per operation, and createTelfloApi over fetch.
+ * - workflows/: Workflows, the multi-step operations, over TelfloApi.
+ * - spec/: the test spec format, and OTTL expressions given one a line.
+ */
+
+export type { components, operations, paths } from "./generated/openapi.js";
+export {
+  printableMessage,
+  TelfloApiError,
+  TelfloArgumentError,
+  TelfloTransportError,
+  type TelfloTransportErrorKind,
+} from "./api/errors.js";
+export { listAll, MAXIMUM_PAGES, PAGE_LIMIT, type Page } from "./api/paging.js";
+export {
+  createTelfloApi,
+  PUBLIC_API_PREFIX,
+  TELFLO_API_OPERATIONS,
+  type BodyOf,
+  type ConfigurationsApi,
+  type FleetsApi,
+  type FlowsApi,
+  type HealthApi,
+  type OrganizationsApi,
+  type OttlApi,
+  type ReplyOf,
+  type SessionApi,
+  type TelfloApi,
+  type TelfloApiOptions,
+  type TestRunsApi,
+  type ValidationApi,
+  type ValidationPipelinesApi,
+} from "./api/telflo-api.js";
+export { DEFAULT_TIMEOUT_MS, LONG_TIMEOUT_MS, type Sleep } from "./api/transport.js";
+export { createWorkflows, type Workflows, type WorkflowDependencies } from "./workflows/workflows.js";
+export {
+  convertRule,
+  normalizeTestSpec,
+  parseTestSpec,
+  rulePlace,
+  TestSpecError,
+  type ParseTestSpecOptions,
+  type TestSpec,
+  type TestSpecRule,
+} from "./spec/test-spec.js";
+export { splitExpressions } from "./spec/expressions.js";

@@ -1632,7 +1632,10 @@ tests, the two publish scripts' tests, the opamp-server's pin check and
 its test, `npm run typecheck`, the web's typecheck, `npm run lint`, the
 web's build, `cli-build` (`npm run build -w @telflo/cli`), `cli-package`
 (`bash scripts/check-cli-package.sh --keep <folder>`, the install the
-smoke's `TELFLO_SMOKE_CLI` then names), `scripts/check-gateway-logs.sh`,
+smoke's `TELFLO_SMOKE_CLI` then names), `client-generated` (`npm run
+check:generated -w @telflo/client`: the client's types generated from the
+OpenAPI fragments are current), `client-build` (`npm run build -w
+@telflo/client`), `scripts/check-gateway-logs.sh`,
 then the platform chart's:
 - `platform-chart-render` (`bash
   charts/telflo/tests/render-tests.sh`);
