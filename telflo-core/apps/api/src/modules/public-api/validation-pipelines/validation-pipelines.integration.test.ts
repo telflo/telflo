@@ -38,7 +38,7 @@ import { apiTokenHash } from "../../service-accounts/tokens.js";
  * person's draft version 404 (a version's pipelines follow its
  * configuration's visibility), and every reply checked against the OpenAPI
  * document. Then the PUT's own: a person's rules kept and only the API's
- * replaced (twice in a row), a missing pipeline created, the 200 cap, a `/`
+ * replaced (twice in a row, 200), a missing pipeline created (201), the 200-rule cap, a `/`
  * in the name raw and percent-encoded, a name the text lacks 422, a signal
  * mismatch 400, the checks counted in validationRuleChecksPerUser, a
  * published version allowed, and a version's copy keeping the API's mark.
@@ -459,7 +459,9 @@ describe("the public validation pipelines routes", () => {
       expect(validateRequests()).toEqual([]);
 
       const response = await put(org.write, target, "logs", rules);
-      expect(response.statusCode).toBe(200);
+      // [7.6, 7.7] A created pipeline is 201, with no Location: the path names it.
+      expect(response.statusCode).toBe(201);
+      expect(response.headers.location).toBeUndefined();
       expect(response.headers["cache-control"]).toBe("no-store");
       const replaced = response.json<ReplacedBody>();
       expect(replaced).toMatchObject({
@@ -597,7 +599,7 @@ describe("the public validation pipelines routes", () => {
       const org = await organization();
       const target = await configurationOf(org.id, org.accountUserId);
       const raw = await put(org.write, target, "traces/otlp", [SPAN_RULE]);
-      expect(raw.statusCode).toBe(200);
+      expect(raw.statusCode).toBe(201);
       expect(raw.json<ReplacedBody>()).toMatchObject({ pipeline: "traces/otlp", signal: "traces", created: true });
       const encoded = await put(org.write, target, "traces%2Fotlp", [SPAN_RULE, SPAN_RULE]);
       expect(encoded.statusCode).toBe(200);
@@ -694,7 +696,7 @@ describe("the public validation pipelines routes", () => {
       const org = await organization();
       const published = await configurationOf(org.id, org.accountUserId, { published: true });
       const response = await put(org.write, published, "logs", [LOG_RULE]);
-      expect(response.statusCode).toBe(200);
+      expect(response.statusCode).toBe(201);
       expect(response.json<ReplacedBody>()).toMatchObject({ created: true, rulesKept: 0 });
     });
 
@@ -759,7 +761,7 @@ describe("the public validation pipelines routes", () => {
       expect(await storedRules(target)).toEqual([]);
       // `true` with `count` is the total-count control: allowed.
       const control = { ...LOG_RULE, ottl: { context: "log", quantifier: "count", condition: "true", count: { operator: "gte", value: 1 } } };
-      expect((await put(org.write, target, "logs", [control])).statusCode).toBe(200);
+      expect((await put(org.write, target, "logs", [control])).statusCode).toBe(201);
     });
 
     it("refuses a rule the evaluator finds broken 400 in fixed words, its place and the problems in details; nothing is written", async () => {
@@ -791,7 +793,7 @@ describe("the public validation pipelines routes", () => {
         const org = await organization();
         const target = await configurationOf(org.id, org.accountUserId);
         // A text rule spends nothing; the regex and the OTTL rule one each: 2 of 3.
-        expect((await put(org.write, target, "logs", [TEXT_RULE, REGEX_RULE, LOG_RULE])).statusCode).toBe(200);
+        expect((await put(org.write, target, "logs", [TEXT_RULE, REGEX_RULE, LOG_RULE])).statusCode).toBe(201);
         expect(validateRequests()).toHaveLength(2);
         // Two checks with one left: all reserved at once or none, so the evaluator isn't asked and nothing is spent.
         const refused = await put(org.write, target, "logs", [REGEX_RULE, LOG_RULE]);
@@ -822,7 +824,7 @@ describe("the public validation pipelines routes", () => {
         // Three reserved; the first is refused, so the two after it are given back: one spent.
         expectRefusal(await put(org.write, target, "logs", [broken, REGEX_RULE, LOG_RULE]), 400, "validation_rule_invalid");
         expect(validateRequests()).toHaveLength(1);
-        expect((await put(org.write, target, "logs", [REGEX_RULE, LOG_RULE])).statusCode).toBe(200);
+        expect((await put(org.write, target, "logs", [REGEX_RULE, LOG_RULE])).statusCode).toBe(201);
         expectRefusal(await put(org.write, target, "logs", [REGEX_RULE]), 429, "validation_rule_rate_limited");
       } finally {
         server = previous;

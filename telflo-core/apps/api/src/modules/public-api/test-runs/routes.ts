@@ -10,6 +10,7 @@ import { toRunView } from "../../test-runs/run-view.js";
 import { apiActorOf } from "../actor.js";
 import { requireApiTokenAuthentication } from "../authenticate-api-token.js";
 import type { PublicApiArea } from "../area.js";
+import { PUBLIC_API_PREFIX } from "../route-guard.js";
 
 /*
  * The public surface's test runs, registered into the `/api/public/v1`
@@ -23,7 +24,8 @@ import type { PublicApiArea } from "../area.js";
  * pipeline's signal, exactly one of rules and useSavedRules, 400), then
  * hands it to the run request service (test-runs/run-request-service.ts),
  * which checks and queues it; a person's sample stays in their My Files, a
- * service account's is removed once the run holds its copy.
+ * service account's is removed once the run holds its copy. Its 202 carries
+ * the run's `Location`, the path that is polled.
  *
  * The text, the sample and the rules are configuration text: they reach a
  * reply's body alone, never a log line, an error's message, an audit row or
@@ -36,6 +38,8 @@ const NO_STORE = "no-store";
 const QUEUE_BODY_LIMIT = 8 * 1024 * 1024;
 
 const RunParamsSchema = z.object({ runId: z.string() });
+
+const runLocation = (runId: string) => `${PUBLIC_API_PREFIX}/test-runs/${runId}`;
 
 /** The reads' refusals: a personal token's organization (400, 403), the token's 401, the 404s and the per-token limit. */
 const readErrorResponses = {
@@ -53,7 +57,6 @@ const queueErrorResponses = {
   422: ErrorResponseSchema,
   503: ErrorResponseSchema,
 };
-
 
 export const registerTestRunPublicRoutes: PublicApiArea = (api, { deps }) => {
   const { runs, requests } = deps.services.testRuns;
@@ -74,7 +77,7 @@ export const registerTestRunPublicRoutes: PublicApiArea = (api, { deps }) => {
       // A person's sample stays in their My Files; a service account has none.
       const keepSample = requireApiTokenAuthentication(request).kind !== "service_account";
       const { id: runId } = await requests.queue(actor, actor.context.organizationId, request.body, { keepSample });
-      return reply.status(202).header("cache-control", NO_STORE).send({ id: runId, status: "queued" });
+      return reply.status(202).header("cache-control", NO_STORE).header("location", runLocation(runId)).send({ id: runId, status: "queued" });
     },
   );
 

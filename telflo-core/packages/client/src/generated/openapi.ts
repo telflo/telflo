@@ -182,6 +182,8 @@ export interface paths {
          * @description Creates the version's validation pipeline for `pipeline` if it has none, then replaces the rules this API saved on it before with the body's, after every rule kept: rules added in the web app's Validation tab are kept, wherever they are. A test run with `useSavedRules` then evaluates them all. Allowed on a published version.
          *
          *     `signal` must be the pipeline name's first part (400 `invalid_request`). `pipeline` must be a key of the version's `service.pipelines` (422 `configuration_invalid`). Each regex and OTTL rule is checked as the Validation tab checks one, counting against your rule checks a minute (429 `validation_rule_rate_limited`): an OTTL context the signal doesn't have is 400 `invalid_request`; an OTTL condition that can't fail or can't pass (`true` with `all`) is 400 `validation_rule_invalid` before any check; a rule that doesn't parse is 400 `validation_rule_invalid`, with `details.ruleIndex` (from 0) and `details.problems`; the checker unavailable is 503 `rules_unavailable`. A pipeline holds at most 200 rules, kept and new together (409 `validation_rule_limit_reached`). Nothing is saved on a refusal.
+         *
+         *     Answers 201 when it created the pipeline and 200 when the pipeline was there, with the same body (`created` says which).
          */
         put: operations["replaceValidationPipelineRules"];
         post?: never;
@@ -206,9 +208,32 @@ export interface paths {
         put?: never;
         /**
          * Create a fleet
-         * @description Creates a fleet, its Default group and its two enrollment tokens. The reply names the rotate token and its expiry, and holds NO bearer: reveal a fleet's tokens in Telflo, or ask `POST /fleets/{fleetId}/install-commands` for a ready command. A label another of the organization's fleets has answers 409 `fleet_label_taken`. Counts toward the caller's limit of replies that carry a bearer (10 a minute), as a create in Telflo does.
+         * @description Creates a fleet, its Default group and its two enrollment tokens. The reply names the rotate token and its expiry, and holds NO bearer: reveal a fleet's tokens in Telflo, or ask `POST /fleets/{fleetId}/install-commands` for a ready command. A label another of the organization's fleets has answers 409 `fleet_label_taken`. Counts toward the caller's limit of replies that carry a bearer (10 a minute), as a create in Telflo does. Answers with the fleet's `Location`.
          */
         post: operations["createFleet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/fleets/{fleetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The fleet's id. One that isn't a UUID answers 404 `fleet_not_found`, as an unknown one does. */
+                fleetId: components["parameters"]["FleetId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a fleet
+         * @description One fleet, as the list answers it. A fleet the organization doesn't have answers 404 `fleet_not_found`.
+         */
+        get: operations["getFleet"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -233,7 +258,7 @@ export interface paths {
         put?: never;
         /**
          * Create a collector group
-         * @description A group assigned a PUBLISHED version of a configuration the token's user can see (a draft answers 422 `configuration_version_not_published`; a configuration or version the user can't see 404). On a kubernetes-supervisor fleet the group is the Cluster (named `cluster`) or a gateway pool (any other name: lowercase letters, digits and hyphens, starting with a letter); `role`, when sent, must be that, `namespace` defaults to `telflo-collectors`, and only a gateway takes `replicas`. A server fleet's group takes none of the three. A name the fleet's other groups have answers 409 `collector_group_name_taken`.
+         * @description A group assigned a PUBLISHED version of a configuration the token's user can see (a draft answers 422 `configuration_version_not_published`; a configuration or version the user can't see 404). On a kubernetes-supervisor fleet the group is the Cluster (named `cluster`) or a gateway pool (any other name: lowercase letters, digits and hyphens, starting with a letter); `role`, when sent, must be that, `namespace` defaults to `telflo-collectors`, and only a gateway takes `replicas`. A server fleet's group takes none of the three. A name the fleet's other groups have answers 409 `collector_group_name_taken`. Answers the group, with its `Location`.
          */
         post: operations["createCollectorGroup"];
         delete?: never;
@@ -302,7 +327,7 @@ export interface paths {
         };
         /**
          * List flows
-         * @description Every published flow, in the gallery's order, without its description and YAML. Not paginated.
+         * @description Every published flow, in the gallery's order, without its description and YAML. Not paginated. Needs no X-Telflo-Org; one that is sent is checked as on any route.
          */
         get: operations["listFlows"];
         put?: never;
@@ -325,7 +350,7 @@ export interface paths {
         };
         /**
          * Get a flow
-         * @description One published flow with its description (Markdown) and its YAML. A slug no published flow has answers 404 `flow_not_found`.
+         * @description One published flow with its description (Markdown) and its YAML. A slug no published flow has answers 404 `flow_not_found`. Needs no X-Telflo-Org; one that is sent is checked as on any route.
          */
         get: operations["getFlow"];
         put?: never;
@@ -407,7 +432,7 @@ export interface paths {
         put?: never;
         /**
          * Queue a test run
-         * @description Runs a collector configuration against an input sample in the testing sandbox, then checks its rules against the output. The configuration is exactly one of a configuration's version (`configurationId` and `versionNumber`: its YAML, its collector version unless `collectorVersion` names another, its configuration's distribution) or a YAML (`yaml`: the catalogue's default distribution and version unless named). Answers 202 at once; poll `GET /test-runs/{runId}` until `status` is `succeeded`, `failed` or `validation_failed`, then read `GET /test-runs/{runId}/output`.
+         * @description Runs a collector configuration against an input sample in the testing sandbox, then checks its rules against the output. The configuration is exactly one of a configuration's version (`configurationId` and `versionNumber`: its YAML, its collector version unless `collectorVersion` names another, its configuration's distribution) or a YAML (`yaml`: the catalogue's default distribution and version unless named). Answers 202 at once, with the run's `Location`; poll `GET /test-runs/{runId}` until `status` is `succeeded`, `failed` or `validation_failed`, then read `GET /test-runs/{runId}/output`.
          *
          *     `pipeline` must be a key of the YAML's `service.pipelines` (422 `configuration_invalid`), its first part `signal`. `sample` (at most 1 MiB as UTF-8; 413 `payload_too_large` past it) is saved as one of your test files, `api-sample.json`, counting against your uploads a minute; it stays there for you to delete. The rules are `rules` (1 to 20, each checked as the web app's Validation tab checks one, counting against your rule checks a minute, and used for this run only), or the version's saved validation pipeline for `pipeline` (`useSavedRules: true`, a version's run only): one or the other. `useSavedRules` on a version with no saved rules for `pipeline` answers 422 `configuration_invalid`. Organization variables (`${org:NAME}`) are filled in, as for every run. A YAML run is visible to you alone. Counts against your test runs a minute (20) and your waiting runs (50).
          */
@@ -1957,8 +1982,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The validation pipeline as it now is, with what the call did. */
+            /** @description The validation pipeline was there; its rules as they now are, with what the call did. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacedValidationRules"];
+                };
+            };
+            /** @description The validation pipeline was created; its rules, with what the call did. */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2057,6 +2091,8 @@ export interface operations {
             201: {
                 headers: {
                     "Cache-Control"?: "no-store";
+                    /** @description The fleet's path, `/api/public/v1/fleets/{fleetId}`. */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2070,6 +2106,35 @@ export interface operations {
             409: components["responses"]["FleetConflict"];
             413: components["responses"]["FleetBodyTooLarge"];
             422: components["responses"]["FleetUnprocessable"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["FleetsUnavailable"];
+        };
+    };
+    getFleet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The fleet's id. One that isn't a UUID answers 404 `fleet_not_found`, as an unknown one does. */
+                fleetId: components["parameters"]["FleetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The fleet. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["FleetsUnavailable"];
         };
@@ -2122,6 +2187,8 @@ export interface operations {
             /** @description The group. */
             201: {
                 headers: {
+                    /** @description The group's path, `/api/public/v1/fleets/{fleetId}/groups/{groupId}`. */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2263,9 +2330,9 @@ export interface operations {
                     "application/json": components["schemas"]["FlowList"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["OrganizationHeaderMalformed"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            403: components["responses"]["OrganizationAccessDenied"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -2290,9 +2357,9 @@ export interface operations {
                     "application/json": components["schemas"]["FlowDetail"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            400: components["responses"]["OrganizationHeaderMalformed"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            403: components["responses"]["OrganizationAccessDenied"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
         };
@@ -2406,6 +2473,8 @@ export interface operations {
             /** @description The run is queued. */
             202: {
                 headers: {
+                    /** @description The run's path, `/api/public/v1/test-runs/{runId}`, to poll until it ends. */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {

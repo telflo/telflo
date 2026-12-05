@@ -18,8 +18,8 @@ paths:
         `versionNumber`: its YAML, its collector version unless
         `collectorVersion` names another, its configuration's distribution) or
         a YAML (`yaml`: the catalogue's default distribution and version
-        unless named). Answers 202 at once; poll `GET /test-runs/{runId}`
-        until `status` is `succeeded`, `failed` or `validation_failed`, then
+        unless named). Answers 202 at once, with the run's `Location`; poll
+        `GET /test-runs/{runId}` until `status` is `succeeded`, `failed` or `validation_failed`, then
         read `GET /test-runs/{runId}/output`.
 
 
@@ -48,6 +48,11 @@ paths:
       responses:
         "202":
           description: The run is queued.
+          headers:
+            Location:
+              description: The run's path, `/api/public/v1/test-runs/{runId}`, to poll until it ends.
+              schema:
+                type: string
           content:
             application/json:
               schema:

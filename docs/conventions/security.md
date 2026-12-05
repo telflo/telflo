@@ -3185,7 +3185,7 @@ role and their drafts, in any organization they belong to.
   sign-out everywhere, and an email on a create, were left for later.
 - **`X-Telflo-Org`** names the organization on each request (an id only:
   it is never logged). Missing where a route needs it (every route but
-  `/whoami` and `/orgs`), or not a uuid wherever it is sent: `400
+  `/whoami`, `/orgs` and the flows), or not a uuid wherever it is sent: `400
   organization_required`. Then the person's live membership in that live organization is
   read on every request, with no cache (`findLiveMembershipRole`), so a
   removal or a role change takes effect on the next request. **One 403**:

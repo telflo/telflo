@@ -328,6 +328,8 @@ describe("the public test runs routes", () => {
     expect(response.headers["cache-control"]).toBe("no-store");
     const body = response.json<{ id: string; status: string }>();
     expect(body.status).toBe("queued");
+    // [7.4] Its Location is the run's own GET, the one polled.
+    expect(response.headers.location).toBe(`${P}/test-runs/${body.id}`);
     return body.id;
   };
 

@@ -92,7 +92,9 @@ describe("TelfloApi's requests", () => {
     ["/orgs", (api) => api.organizations.list(), json(200, { items: [], nextCursor: null })],
     ["/validate/anonymous", (api) => api.validation.validateAnonymous({ yaml: "receivers: {}\n" }), json(200, { valid: true })],
     ["/health", (api) => api.health.get(), json(200, { status: "ok" })],
-  ])("sends no X-Telflo-Org on %s, which acts in no organization [2.3, 2.4]", async (_path, call, answer) => {
+    ["/flows", (api) => api.flows.list(), json(200, { items: [], nextCursor: null })],
+    ["/flows/{slug}", (api) => api.flows.get("otlp-to-debug"), json(200, { slug: "otlp-to-debug" })],
+  ])("sends no X-Telflo-Org on %s, which acts in no organization [2.3, 2.4, 7.2]", async (_path, call, answer) => {
     const { api, calls } = apiWith(answer);
 
     await call(api);
@@ -178,6 +180,14 @@ describe("TelfloApi's requests", () => {
     await api.flows.get("a/b?c");
 
     expect(calls[0]?.url).toBe(`${PREFIX}/flows/a%2Fb%3Fc`);
+  });
+
+  it("reads one fleet at its own path, in the organization [7.5]", async () => {
+    const { api, calls } = apiWith(json(200, { id: CONFIGURATION }));
+
+    await api.fleets.get(CONFIGURATION);
+
+    expect(calls[0]).toMatchObject({ method: "GET", url: `${PREFIX}/fleets/${CONFIGURATION}`, headers: { "x-telflo-org": ORGANIZATION } });
   });
 
   it("follows every page of a paged list, 100 at a time, and stops on a cursor answered twice [2.22]", async () => {

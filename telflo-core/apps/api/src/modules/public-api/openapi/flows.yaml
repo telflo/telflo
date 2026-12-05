@@ -1,6 +1,7 @@
 # Flows: the public catalog of prebuilt collector configurations. Global,
-# not an organization's: a token sees the published flows only. Assembled by
-# document.ts. Every reply is no-store.
+# not an organization's: a token sees the published flows only, and a
+# personal token needs no X-Telflo-Org. Assembled by document.ts. Every reply
+# is no-store.
 paths:
   /flows:
     get:
@@ -8,7 +9,8 @@ paths:
       summary: List flows
       description: >-
         Every published flow, in the gallery's order, without its description
-        and YAML. Not paginated.
+        and YAML. Not paginated. Needs no X-Telflo-Org; one that is sent is
+        checked as on any route.
       tags: [flows]
       x-telflo-access: read
       responses:
@@ -19,11 +21,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/FlowList"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/OrganizationHeaderMalformed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/OrganizationAccessDenied"
         "429":
           $ref: "#/components/responses/RateLimited"
   /flows/{slug}:
@@ -39,7 +41,8 @@ paths:
       summary: Get a flow
       description: >-
         One published flow with its description (Markdown) and its YAML. A
-        slug no published flow has answers 404 `flow_not_found`.
+        slug no published flow has answers 404 `flow_not_found`. Needs no
+        X-Telflo-Org; one that is sent is checked as on any route.
       tags: [flows]
       x-telflo-access: read
       responses:
@@ -50,11 +53,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/FlowDetail"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/OrganizationHeaderMalformed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/OrganizationAccessDenied"
         "404":
           $ref: "#/components/responses/NotFound"
         "429":

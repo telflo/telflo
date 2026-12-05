@@ -57,7 +57,8 @@ paths:
         /fleets/{fleetId}/install-commands` for a ready command. A label another of the
         organization's fleets has answers 409 `fleet_label_taken`. Counts
         toward the caller's limit of replies that carry a bearer (10 a
-        minute), as a create in Telflo does.
+        minute), as a create in Telflo does. Answers with the fleet's
+        `Location`.
       tags: [fleets]
       x-telflo-access: write
       requestBody:
@@ -74,6 +75,10 @@ paths:
               schema:
                 type: string
                 enum: [no-store]
+            Location:
+              description: The fleet's path, `/api/public/v1/fleets/{fleetId}`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -92,6 +97,36 @@ paths:
           $ref: "#/components/responses/FleetBodyTooLarge"
         "422":
           $ref: "#/components/responses/FleetUnprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/FleetsUnavailable"
+  /fleets/{fleetId}:
+    parameters:
+      - $ref: "#/components/parameters/FleetId"
+    get:
+      operationId: getFleet
+      summary: Get a fleet
+      description: >-
+        One fleet, as the list answers it. A fleet the organization doesn't
+        have answers 404 `fleet_not_found`.
+      tags: [fleets]
+      x-telflo-access: read
+      responses:
+        "200":
+          description: The fleet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fleet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -208,6 +243,7 @@ paths:
         `namespace` defaults to `telflo-collectors`, and only a gateway takes
         `replicas`. A server fleet's group takes none of the three. A name the
         fleet's other groups have answers 409 `collector_group_name_taken`.
+        Answers the group, with its `Location`.
       tags: [fleets]
       x-telflo-access: write
       requestBody:
@@ -219,6 +255,11 @@ paths:
       responses:
         "201":
           description: The group.
+          headers:
+            Location:
+              description: The group's path, `/api/public/v1/fleets/{fleetId}/groups/{groupId}`.
+              schema:
+                type: string
           content:
             application/json:
               schema:

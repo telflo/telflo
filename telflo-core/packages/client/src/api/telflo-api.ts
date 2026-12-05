@@ -107,6 +107,7 @@ export interface FleetsApi {
   list(query?: { cursor?: string; limit?: number }): Promise<ReplyOf<"listFleets">>;
   /** Every page of `list`. */
   listAll(): Promise<ItemOf<"listFleets">[]>;
+  get(fleetId: string): Promise<ReplyOf<"getFleet">>;
   create(body: BodyOf<"createFleet">): Promise<ReplyOf<"createFleet">>;
   /** A ready install command, made each time: its reply holds the fleet's credentials. */
   createInstallCommand(fleetId: string, body: BodyOf<"createInstallCommand">): Promise<ReplyOf<"createInstallCommand">>;
@@ -165,6 +166,7 @@ export const TELFLO_API_OPERATIONS = {
   validateAnonymous: ["validation", "validateAnonymous"],
   lintOttl: ["ottl", "lint"],
   listFleets: ["fleets", "list"],
+  getFleet: ["fleets", "get"],
   createFleet: ["fleets", "create"],
   createInstallCommand: ["fleets", "createInstallCommand"],
   listCollectorGroups: ["fleets", "listGroups"],
@@ -202,8 +204,8 @@ export const BAD_GATEWAY_MESSAGE = "The server couldn't be reached (502).";
 export const GATEWAY_TIMEOUT_MESSAGE = "The server took too long (504).";
 export const RATE_LIMITED_MESSAGE = (seconds: number): string => `Rate limited: try again in ${seconds} s.`;
 
-/** The operations that act in no organization: no `X-Telflo-Org`. */
-const WITHOUT_ORGANIZATION = new Set<keyof operations>(["getHealth", "getWhoAmI", "listOrganizations", "validateAnonymous"]);
+/** The operations that act in no organization: no `X-Telflo-Org`, so an organization the person has left can't refuse them. */
+const WITHOUT_ORGANIZATION = new Set<keyof operations>(["getHealth", "getWhoAmI", "listOrganizations", "validateAnonymous", "listFlows", "getFlow"]);
 
 function isEnvelope(value: unknown): value is { error: { code: string; message: string; details?: unknown } } {
   if (typeof value !== "object" || value === null) return false;
@@ -380,6 +382,9 @@ export function createTelfloApi(options: TelfloApiOptions): TelfloApi {
     },
     async listAll() {
       return listAll((cursor) => fleets.list({ limit: PAGE_LIMIT, ...(cursor === undefined ? {} : { cursor }) }));
+    },
+    async get(fleetId) {
+      return json(client.GET("/fleets/{fleetId}", { params: { path: { fleetId } }, headers: await headersFor("getFleet") }));
     },
     async create(body) {
       return json(client.POST("/fleets", { body, headers: await headersFor("createFleet") }));

@@ -36,7 +36,9 @@ import type { PublicApiArea } from "../area.js";
  * anything is read: the request contradicts itself) and the version's
  * number (404); the service checks the rest, in order: the version visible
  * (404), a key of the version's `service.pipelines` (422), then the rules,
- * and writes them (replaceApiOwnedRules).
+ * and writes them (replaceApiOwnedRules). It answers 201 when it created the
+ * pipeline and 200 when it replaced its rules, the same body either way;
+ * the 201 has no `Location`, since the PUT's own path names the pipeline.
  *
  * A pipeline's name, a rule's text and the evaluator's words go only into a
  * reply's body (`no-store`), never a log line, an error's message or an
@@ -148,7 +150,7 @@ export const registerValidationPipelinePublicRoutes: PublicApiArea = (api, { dep
       schema: {
         params: PipelineParamsSchema,
         body: PublicReplaceValidationRulesRequestSchema,
-        response: { 200: PublicReplacedValidationRulesSchema, ...putErrorResponses },
+        response: { 200: PublicReplacedValidationRulesSchema, 201: PublicReplacedValidationRulesSchema, ...putErrorResponses },
       },
     },
     async (request, reply) => {
@@ -161,7 +163,7 @@ export const registerValidationPipelinePublicRoutes: PublicApiArea = (api, { dep
       if (signalOfPipeline(pipeline) !== signal) throw pipelineSignalMismatch();
       const versionId = await configurations.versionIdOf(actor, organizationId, configurationId, versionNumber);
       const replaced = await service.replaceApiOwnedRules(actor, { organizationId, configurationId, versionId }, pipeline, signal, rules);
-      return reply.header("cache-control", NO_STORE).send({
+      return reply.status(replaced.created ? 201 : 200).header("cache-control", NO_STORE).send({
         ...toPublicPipeline(replaced, versionNumber),
         created: replaced.created,
         rulesReplaced: replaced.rulesReplaced,

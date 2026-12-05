@@ -87,7 +87,7 @@ export const PublicFleetCreatedSchema = z
 
 export type PublicFleetCreated = z.infer<typeof PublicFleetCreatedSchema>;
 
-/** A fleet as the list answers it (a summary). */
+/** A fleet as the list and `GET /fleets/{fleetId}` answer it (a summary). */
 export const PublicFleetSchema = z
   .object({
     id: uuid,

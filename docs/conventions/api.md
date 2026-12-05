@@ -9,7 +9,9 @@
 | JSON is camelCase; the database is snake_case | Mapping happens in the repository layer, exactly once |
 | Error envelope | `{ error: { code, message, details? } }` |
 | Pagination | `?limit=&cursor=` → `{ items, nextCursor }` |
-| No verbs in paths | `POST /configurations` |
+| No verbs in paths, but one: a one-way state change with effects beyond the resource is a `POST` to a sub-path named for it | `POST /configurations`; `POST …/versions/{versionNumber}/publish` |
+| `PUT` answers `201` when it creates and `200` when it replaces | `PUT …/validation-pipelines/{pipeline}` |
+| `Location` on every `201` and `202` that creates something readable | `201`, `Location: /api/public/v1/fleets/{fleetId}` |
 
 ## Error envelope
 
@@ -63,7 +65,7 @@ with its headers.
 | Access | Routes |
 |---|---|
 | none (the open routes) | `GET /health`, `GET /openapi.json`, `GET /docs/` (the reference page; `/docs` answers `301` to it); `POST /validate/anonymous` |
-| read | `GET /whoami`, `GET /orgs`; `GET /configurations`, `/configurations/{configurationId}`, its `/versions` and `/versions/{versionNumber}`; `GET …/versions/{versionNumber}/validation-pipelines`; `POST /validate`; `POST /ottl/lint`; `GET /fleets`, `/fleets/{fleetId}/groups`, `/fleets/{fleetId}/groups/{groupId}`; `GET /flows`, `/flows/{slug}`; `GET /test-runs/{runId}` and its `/output` |
+| read | `GET /whoami`, `GET /orgs`; `GET /configurations`, `/configurations/{configurationId}`, its `/versions` and `/versions/{versionNumber}`; `GET …/versions/{versionNumber}/validation-pipelines`; `POST /validate`; `POST /ottl/lint`; `GET /fleets`, `/fleets/{fleetId}`, `/fleets/{fleetId}/groups`, `/fleets/{fleetId}/groups/{groupId}`; `GET /flows`, `/flows/{slug}`; `GET /test-runs/{runId}` and its `/output` |
 | write | `POST /configurations`, `PATCH /configurations/{configurationId}`; `POST …/versions` (validates first unless `?validate=false`), `PATCH …/versions/{versionNumber}` (`?validate=true` validates first), `POST …/versions/{versionNumber}/publish`; `PUT …/validation-pipelines/{pipeline}` (the name may hold `/`); `POST /fleets`, `POST /fleets/{fleetId}/groups`, `PATCH /fleets/{fleetId}/groups/{groupId}`, `POST /fleets/{fleetId}/install-commands` (Linux's `arch`, `rootPath` and `systemd` default to the install dialog's); `POST /test-runs` |
 
 **The anonymous validate:** `POST /api/public/v1/validate/anonymous`
@@ -96,8 +98,9 @@ route answers `403 insufficient_access`.
   route checks the terms, for either kind. A `tf_` token sent to `/api/v1/`
   is no session there: `401 unauthenticated`.
 - **`X-Telflo-Org: <organizationId>`** with a personal token, on every
-  token route but `/whoami` and `/orgs`, where a header that is sent is
-  still checked (the open routes read no header). Missing or not a uuid: `400 organization_required`.
+  token route but `/whoami`, `/orgs` and the flows (`/flows`,
+  `/flows/{slug}`: global, no organization's), where a header that is sent
+  is still checked (the open routes read no header). Missing or not a uuid: `400 organization_required`.
   An organization the person isn't a live member of (unknown, deleted, or
   theirs no longer) answers one `403 organization_access_denied`, which
   never says which. `/orgs` lists the organizations to choose from. A
@@ -111,8 +114,12 @@ route answers `403 insufficient_access`.
   `*` matches anything, a list matches if one tag does, a weak tag never
   does. Without `If-Match` the write is unchecked: the last write wins. The
   services check it where they check the web's `expectedUpdatedAt`, which
-  the cookie routes keep, with their `409`. A create's `201` carries
-  `Location`, a path under `/api/public/v1`.
+  the cookie routes keep, with their `409`.
+- **`Location`** on a create's `201`, and on the test run's `202` (the path
+  to poll), a path under `/api/public/v1`: a configuration, a version, a
+  fleet, a collector group, a test run. An install command has none (a
+  secret, never read back), nor a validation pipeline's `PUT` (its own path
+  names it).
 - **CORS** allows no `authorization` header, so a cross-origin browser page
   can't call the surface. The reference page is served on the same origin.
 
@@ -215,6 +222,15 @@ route, an access that differs, or a reply that doesn't validate against it.
 token's format, storage and check, personal tokens, and the surface's
 guards; "The telflo CLI" has the CLI's side. The CLI is moving to a
 project of its own, on `@telflo/client` (`telflo-core/packages/client`).
+
+**Where the rules and the workflows live:** a rule (what is allowed, a
+default, a limit, who may see what) is in one API service, which the
+browser's routes and the public ones both call; a handler only maps the
+request to it and its answer to the reply. A workflow (several calls in
+order, a choice between versions, waiting for a run) is in
+`@telflo/client`, made of public operations, and the CLI and the MCP
+server share it. Neither has an API of its own: a need either of them has
+is a public operation, or a rule in a service.
 
 ## Pagination
 

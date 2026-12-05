@@ -35,6 +35,12 @@ release's images, Helm chart and Compose install are on its
 - Public API: each of a test run's `validationResults` names its rule:
   `name`, the rule's name when the run was queued (`""` for an unnamed
   rule), and `position`, its place in the run from 1.
+- Public API: `GET /fleets/{id}` reads one fleet, as the list answers it.
+  Creating a fleet or a collector group answers its `Location`, and
+  queuing a test run answers the run's (the path to poll).
+- Public API: the flows (`GET /flows`, `GET /flows/{slug}`) need no
+  `X-Telflo-Org` with a personal token, as `/whoami` and `/orgs` don't; a
+  header that is sent is still checked.
 
 ### Changed
 
@@ -50,6 +56,10 @@ release's images, Helm chart and Compose install are on its
   errors, saving nothing. `?validate=false` stores it as given, as before.
 - Public API: publishing a version answers the version, not the
   configuration.
+- Public API: `PUT …/validation-pipelines/{pipeline}` answers `201` when it
+  creates the pipeline and `200` when the pipeline was there, with the same
+  body. A client that accepts only `200` now sees `201` on a pipeline's
+  first save.
 - Public API: `POST /fleets/{id}/install` is now
   `POST /fleets/{id}/install-commands`, answering `201`. A Linux install's
   `arch`, `rootPath` and `systemd` are optional, defaulting to the install

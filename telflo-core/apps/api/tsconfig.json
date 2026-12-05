@@ -1,5 +1,6 @@
 {
   "extends": "@telflo/tsconfig/base.json",
-  "compilerOptions": { "outDir": "dist", "rootDir": "src" },
+  // `@telflo/source`: the workspace's @telflo/client from its source, unbuilt (the client's integration tests import it).
+  "compilerOptions": { "outDir": "dist", "rootDir": "src", "customConditions": ["@telflo/source"] },
   "include": ["src/**/*"]
 }

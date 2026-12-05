@@ -54,6 +54,7 @@ const opamp = useFakeOpampServer();
 const P = "/api/public/v1";
 const ROUTE = {
   fleets: `${P}/fleets`,
+  fleet: `${P}/fleets/:fleetId`,
   install: `${P}/fleets/:fleetId/install-commands`,
   groups: `${P}/fleets/:fleetId/groups`,
   group: `${P}/fleets/:fleetId/groups/:groupId`,
@@ -357,6 +358,8 @@ describe("the public fleets, groups and install routes", () => {
       expect(response.headers["cache-control"]).toBe("no-store");
       const created = response.json<FleetBody>();
       expect({ label: created.label, type: created.type }).toEqual({ label: "edge prod", type: "server" });
+      // [7.5] Its Location is the fleet's own GET.
+      expect(response.headers.location).toBe(`${P}/fleets/${created.id}`);
       const expiresAt = Date.parse(created.tokenExpiresAt!);
       expect(expiresAt >= before + 180 * 86_400_000 && expiresAt <= Date.now() + 180 * 86_400_000).toBe(true);
       const listed = await opamp.client.listEnrollmentTokens(org.id, created.id);
@@ -402,6 +405,22 @@ describe("the public fleets, groups and install routes", () => {
       } finally {
         await limited.close();
       }
+    });
+  });
+
+  describe("GET /fleets/{fleetId}", () => {
+    it("[7.5] reads one fleet as the list answers it, a read token included; another organization's fleet and a malformed id are 404", async () => {
+      const org = await organization();
+      const other = await organization();
+      const fleet = await fleetOf(org);
+      const one = await call("GET", ROUTE.fleet, org.read, { fleetId: fleet.id });
+      expect(one.statusCode).toBe(200);
+      const listed = (await call("GET", ROUTE.fleets, org.read)).json<{ items: FleetBody[] }>().items;
+      expect(one.json()).toEqual(listed.find((item) => item.id === fleet.id));
+      expect(Object.keys(one.json<FleetBody>()).sort()).toEqual(["createdAt", "id", "label", "status", "type"]);
+      expectRefusal(await call("GET", ROUTE.fleet, other.read, { fleetId: fleet.id }), 404, "fleet_not_found");
+      expectRefusal(await call("GET", ROUTE.fleet, org.read, { fleetId: "not-a-uuid" }), 404, "fleet_not_found");
+      expectRefusal(await call("GET", ROUTE.fleet, org.read, { fleetId: randomUUID() }), 404, "fleet_not_found");
     });
   });
 
@@ -476,6 +495,10 @@ describe("the public fleets, groups and install routes", () => {
       });
       expect(created.statusCode).toBe(201);
       expect(created.json<GroupBody>()).toMatchObject({ name: "edge-east", isDefault: false, role: null, configurationId: configuration.id, versionNumber: 1 });
+      // [7.3] Its Location is the group's own GET, which answers the same group.
+      const groupId = created.json<GroupBody>().id;
+      expect(created.headers.location).toBe(`${P}/fleets/${fleet.id}/groups/${groupId}`);
+      expect((await call("GET", ROUTE.group, org.read, { fleetId: fleet.id, groupId })).json()).toEqual(created.json());
 
       const draft = await configurationOf(org, [{ published: true }, { published: false }]);
       expectRefusal(
