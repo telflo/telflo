@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
-import { TelfloApiError, TelfloArgumentError, TelfloTransportError } from "./errors.js";
+import { TelfloApiError, TelfloArgumentError, TelfloTransportError, UNEXPECTED_REPLY_MESSAGE } from "./errors.js";
 import { envelope, fakeFetch, json } from "./fake-fetch.test-helper.js";
-import { REPEATED_CURSOR_MESSAGE } from "./paging.js";
+import { MAXIMUM_PAGES, REPEATED_CURSOR_MESSAGE, TOO_MANY_PAGES_MESSAGE } from "./paging.js";
 import { createTelfloApi, TELFLO_API_OPERATIONS, type TelfloApi } from "./telflo-api.js";
 
 /*
@@ -57,7 +57,7 @@ function documentedOperationIds(): string[] {
 describe("TelfloApi's operations", () => {
   const operationIds = documentedOperationIds();
 
-  it("has a method for every operationId in the OpenAPI document, and none for an operation it doesn't have", () => {
+  it("has a method for every operationId in the OpenAPI document, and none for an operation it doesn't have [2.29]", () => {
     expect(Object.keys(TELFLO_API_OPERATIONS).sort()).toEqual([...operationIds].sort());
     const api = createTelfloApi({ baseUrl: SERVER, fetch: fakeFetch().fetch });
     for (const [operationId, [resource, method]] of Object.entries(TELFLO_API_OPERATIONS)) {
@@ -68,7 +68,7 @@ describe("TelfloApi's operations", () => {
 });
 
 describe("TelfloApi's requests", () => {
-  it("sends the token, the organization, Accept and User-Agent, and follows no redirect", async () => {
+  it("sends the token, the organization, Accept and User-Agent, and follows no redirect [2.2, 2.3, 2.6, 2.7, 2.8]", async () => {
     const { api, calls } = apiWith(json(200, { id: CONFIGURATION }));
 
     await api.configurations.get(CONFIGURATION);
@@ -92,7 +92,7 @@ describe("TelfloApi's requests", () => {
     ["/orgs", (api) => api.organizations.list(), json(200, { items: [], nextCursor: null })],
     ["/validate/anonymous", (api) => api.validation.validateAnonymous({ yaml: "receivers: {}\n" }), json(200, { valid: true })],
     ["/health", (api) => api.health.get(), json(200, { status: "ok" })],
-  ])("sends no X-Telflo-Org on %s, which acts in no organization", async (_path, call, answer) => {
+  ])("sends no X-Telflo-Org on %s, which acts in no organization [2.3, 2.4]", async (_path, call, answer) => {
     const { api, calls } = apiWith(answer);
 
     await call(api);
@@ -100,7 +100,7 @@ describe("TelfloApi's requests", () => {
     expect(calls[0]?.headers["x-telflo-org"]).toBeUndefined();
   });
 
-  it("asks a function for the organization on each request, and sends none when it answers none", async () => {
+  it("asks a function for the organization on each request, and sends none when it answers none [2.5]", async () => {
     const organizationId = vi.fn(async () => undefined as string | undefined);
     const fake = fakeFetch(json(200, { id: CONFIGURATION }));
     const api = createTelfloApi({ baseUrl: SERVER, token: TOKEN, organizationId, fetch: fake.fetch });
@@ -111,7 +111,7 @@ describe("TelfloApi's requests", () => {
     expect(fake.calls[0]?.headers["x-telflo-org"]).toBeUndefined();
   });
 
-  it("sends no Authorization without a token", async () => {
+  it("sends no Authorization without a token [2.2]", async () => {
     const fake = fakeFetch(json(200, { valid: true }));
     const api = createTelfloApi({ baseUrl: SERVER, fetch: fake.fetch });
 
@@ -120,7 +120,7 @@ describe("TelfloApi's requests", () => {
     expect(fake.calls[0]?.headers.authorization).toBeUndefined();
   });
 
-  it("sends a body as JSON, and the version's number and ?validate in the path and query", async () => {
+  it("sends a body as JSON, and the version's number and ?validate in the path and query [2.1]", async () => {
     const { api, calls } = apiWith(json(200, { versionNumber: 3 }));
 
     await api.configurations.updateVersion(CONFIGURATION, 3, { yaml: "receivers: {}\n" }, { validate: true });
@@ -133,7 +133,7 @@ describe("TelfloApi's requests", () => {
     expect(calls[0]?.headers["content-type"]).toContain("application/json");
   });
 
-  it("keeps a pipeline name's / and encodes the rest of it", async () => {
+  it("keeps a pipeline name's / and encodes the rest of it [2.24]", async () => {
     const { api, calls } = apiWith(json(200, { pipeline: "logs/a b" }));
 
     await api.validationPipelines.replaceRules(CONFIGURATION, 1, "logs/a b", { signal: "logs", rules: [] });
@@ -141,7 +141,7 @@ describe("TelfloApi's requests", () => {
     expect(calls[0]?.url).toBe(`${PREFIX}/configurations/${CONFIGURATION}/versions/1/validation-pipelines/logs/a%20b`);
   });
 
-  it.each([".", ".."])("refuses an id of %s before any request: a URL would resolve it away", async (id) => {
+  it.each([".", ".."])("refuses an id of %s before any request: a URL would resolve it away [2.24]", async (id) => {
     const { api, calls } = apiWith();
 
     expect(await refusal(api.configurations.get(id))).toBeInstanceOf(TelfloArgumentError);
@@ -151,7 +151,7 @@ describe("TelfloApi's requests", () => {
     expect(calls).toEqual([]);
   });
 
-  it("encodes an id's reserved characters", async () => {
+  it("encodes an id's reserved characters [2.24]", async () => {
     const { api, calls } = apiWith(json(200, { slug: "a/b" }));
 
     await api.flows.get("a/b?c");
@@ -159,7 +159,7 @@ describe("TelfloApi's requests", () => {
     expect(calls[0]?.url).toBe(`${PREFIX}/flows/a%2Fb%3Fc`);
   });
 
-  it("follows every page of a paged list, 100 at a time, and stops on a cursor answered twice", async () => {
+  it("follows every page of a paged list, 100 at a time, and stops on a cursor answered twice [2.22]", async () => {
     const { api, calls } = apiWith(
       json(200, { items: [{ id: "a" }], nextCursor: "one" }),
       json(200, { items: [{ id: "b" }], nextCursor: null }),
@@ -177,7 +177,7 @@ describe("TelfloApi's requests", () => {
     expect((error as Error).message).toBe(REPEATED_CURSOR_MESSAGE);
   });
 
-  it("answers a run's output as its bytes, exactly", async () => {
+  it("answers a run's output as its bytes, exactly [2.12, 2.27]", async () => {
     const bytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x41, 0xff, 0x0a]);
     const { api, calls } = apiWith(new Response(bytes, { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } }));
 
@@ -187,7 +187,7 @@ describe("TelfloApi's requests", () => {
 });
 
 describe("TelfloApi's refusals", () => {
-  it("throws the error envelope's code, words and details, its control characters flattened", async () => {
+  it("throws the error envelope's code, words and details, its control characters flattened [2.16]", async () => {
     const { api } = apiWith(
       json(422, { error: { code: "configuration_invalid", message: "The configuration\nisn't valid.", details: { errors: [] } } }),
     );
@@ -203,7 +203,7 @@ describe("TelfloApi's refusals", () => {
     [502, "The server couldn't be reached (502)."],
     [504, "The server took too long (504)."],
     [500, "Unexpected reply (HTTP 500)."],
-  ])("answers a %i that isn't the envelope in the client's words, never the reply's body", async (status, message) => {
+  ])("answers a %i that isn't the envelope in the client's words, never the reply's body [2.18]", async (status, message) => {
     const { api } = apiWith(new Response("<html>secret</html>", { status, headers: { "content-type": "text/html" } }));
 
     const error = await refusal(api.fleets.list());
@@ -211,7 +211,7 @@ describe("TelfloApi's refusals", () => {
     expect(error).toMatchObject({ status, code: null, message });
   });
 
-  it("answers a 2xx that isn't JSON as invalid_reply", async () => {
+  it("answers a 2xx that isn't JSON as invalid_reply [2.20]", async () => {
     const { api } = apiWith(new Response("not json", { status: 200, headers: { "content-type": "application/json" } }));
 
     const error = await refusal(api.flows.list());
@@ -220,14 +220,73 @@ describe("TelfloApi's refusals", () => {
     expect(error).toMatchObject({ kind: "invalid_reply" });
   });
 
-  it("refuses a base URL that isn't http or https", () => {
+  it("refuses a base URL that isn't http or https [2.25]", () => {
     expect(() => createTelfloApi({ baseUrl: "ftp://telflo.example" })).toThrow(TelfloArgumentError);
     expect(() => createTelfloApi({ baseUrl: "not a url" })).toThrow(TelfloArgumentError);
   });
 
-  it("keeps the envelope's 404 code for the caller", async () => {
+  it("keeps the envelope's 404 code for the caller [2.16]", async () => {
     const { api } = apiWith(envelope(404, "configuration_not_found", "Configuration not found"));
 
     expect(await refusal(api.configurations.get(CONFIGURATION))).toMatchObject({ status: 404, code: "configuration_not_found" });
+  });
+});
+
+describe("TelfloApi's replies, as the CLI's client has them", () => {
+  it("answers undefined for an empty or 204 reply [2.21]", async () => {
+    const { api } = apiWith(
+      new Response(null, { status: 204 }),
+      new Response("", { status: 200, headers: { "content-type": "application/json" } }),
+      new Response(null, { status: 200 }),
+    );
+
+    expect(await api.flows.list()).toBeUndefined();
+    expect(await api.flows.list()).toBeUndefined();
+    expect(await api.flows.list()).toBeUndefined();
+  });
+
+  it("refuses a 2xx that isn't JSON by its type, even text that parses as JSON [2.20]", async () => {
+    const { api } = apiWith(
+      new Response("<html>a portal</html>", { status: 200, headers: { "content-type": "text/html" } }),
+      new Response('{"items":[],"nextCursor":null}', { status: 200, headers: { "content-type": "text/plain" } }),
+    );
+
+    expect(await refusal(api.flows.list())).toMatchObject({ kind: "invalid_reply", message: UNEXPECTED_REPLY_MESSAGE(200) });
+    expect(await refusal(api.flows.list())).toMatchObject({ kind: "invalid_reply", message: UNEXPECTED_REPLY_MESSAGE(200) });
+  });
+
+  it("cuts an envelope's message at 500 characters [2.16]", async () => {
+    const { api } = apiWith(envelope(400, "x", "y".repeat(600)));
+
+    expect(await refusal(api.flows.list())).toMatchObject({ message: `${"y".repeat(500)}…` });
+  });
+
+  it("reads a JSON reply that isn't the envelope, or an HTML 404, by its status [2.18]", async () => {
+    const { api } = apiWith(json(500, { detail: "another shape" }), new Response("<html>nginx</html>", { status: 404, headers: { "content-type": "text/html" } }));
+
+    expect(await refusal(api.flows.list())).toMatchObject({ status: 500, code: null, message: UNEXPECTED_REPLY_MESSAGE(500) });
+    expect(await refusal(api.flows.list())).toMatchObject({ status: 404, code: null, message: UNEXPECTED_REPLY_MESSAGE(404) });
+  });
+
+  it("stops a paged list after 100 pages [2.22]", async () => {
+    const { api, calls } = apiWith(...Array.from({ length: MAXIMUM_PAGES }, (_, index) => json(200, { items: [index], nextCursor: `c${index}` })));
+
+    const error = await refusal(api.configurations.listAll());
+
+    expect(error).toMatchObject({ kind: "invalid_reply", message: TOO_MANY_PAGES_MESSAGE });
+    expect(calls).toHaveLength(MAXIMUM_PAGES);
+  });
+
+  it("refuses a page that isn't one, or no reply where a page was asked for [2.23]", async () => {
+    const { api } = apiWith(json(200, { nope: true }), new Response(null, { status: 204 }));
+
+    expect(await refusal(api.fleets.listAll())).toMatchObject({ kind: "invalid_reply", message: UNEXPECTED_REPLY_MESSAGE(200) });
+    expect(await refusal(api.fleets.listAll())).toMatchObject({ kind: "invalid_reply", message: UNEXPECTED_REPLY_MESSAGE(200) });
+  });
+
+  it("answers a run's empty output as no bytes [2.27]", async () => {
+    const { api } = apiWith(new Response(null, { status: 200 }));
+
+    expect(await api.testRuns.output("run-1")).toEqual(new Uint8Array(0));
   });
 });

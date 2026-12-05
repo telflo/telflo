@@ -1,6 +1,6 @@
 import createClient from "openapi-fetch";
 import type { operations, paths } from "../generated/openapi.js";
-import { printableMessage, TelfloApiError, TelfloArgumentError, TelfloTransportError } from "./errors.js";
+import { printableMessage, TelfloApiError, TelfloArgumentError, TelfloTransportError, UNEXPECTED_REPLY_MESSAGE } from "./errors.js";
 import { listAll, PAGE_LIMIT, type Page } from "./paging.js";
 import { serializePath } from "./paths.js";
 import {
@@ -194,7 +194,6 @@ export const INVALID_BASE_URL_MESSAGE = "The server must be an http or https ori
 export const TOO_LARGE_MESSAGE = "The request is larger than the server accepts.";
 export const BAD_GATEWAY_MESSAGE = "The server couldn't be reached (502).";
 export const GATEWAY_TIMEOUT_MESSAGE = "The server took too long (504).";
-export const UNEXPECTED_REPLY_MESSAGE = (status: number): string => `Unexpected reply (HTTP ${status}).`;
 export const RATE_LIMITED_MESSAGE = (seconds: number): string => `Rate limited: try again in ${seconds} s.`;
 
 /** The operations that act in no organization: no `X-Telflo-Org`. */
@@ -212,14 +211,11 @@ function isEnvelope(value: unknown): value is { error: { code: string; message: 
 export function refusalOf(response: Response, error: unknown): TelfloApiError {
   const status = response.status;
   const retryAfter = status === 429 ? retryAfterSecondsOf(response.headers.get("retry-after")) : undefined;
+  // A 429 that kept refusing after its retries: `rate_limited` and the wait, in the client's words, whatever the reply said.
+  if (status === 429 && retryAfter !== undefined) return new TelfloApiError(status, "rate_limited", RATE_LIMITED_MESSAGE(retryAfter), undefined, retryAfter);
   if (isEnvelope(error)) {
-    // A 429 that kept refusing after its retries: the wait, in the client's words.
-    if (status === 429 && retryAfter !== undefined) {
-      return new TelfloApiError(status, error.error.code, RATE_LIMITED_MESSAGE(retryAfter), error.error.details, retryAfter);
-    }
     return new TelfloApiError(status, error.error.code, printableMessage(error.error.message), error.error.details, retryAfter);
   }
-  if (status === 429 && retryAfter !== undefined) return new TelfloApiError(status, "rate_limited", RATE_LIMITED_MESSAGE(retryAfter), undefined, retryAfter);
   if (status === 413) return new TelfloApiError(status, null, TOO_LARGE_MESSAGE);
   if (status === 502) return new TelfloApiError(status, null, BAD_GATEWAY_MESSAGE);
   if (status === 504) return new TelfloApiError(status, null, GATEWAY_TIMEOUT_MESSAGE);
@@ -241,6 +237,7 @@ function originOf(baseUrl: string): string {
 export function createTelfloApi(options: TelfloApiOptions): TelfloApi {
   const origin = originOf(options.baseUrl);
   const transportOptions = {
+    origin,
     fetch: options.fetch ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args)),
     sleep: options.sleep ?? defaultSleep,
     onRateLimitWait: options.onRateLimitWait,
@@ -269,7 +266,9 @@ export function createTelfloApi(options: TelfloApiOptions): TelfloApi {
   /**
    * A JSON operation's reply, or its error. Typed by the method's own
    * signature (ReplyOf, from the generated operations): openapi-fetch's view
-   * of the same type drops a field whose schema is only `null`.
+   * of the same type drops a field whose schema is only `null`. An empty or
+   * 204 reply answers `undefined`, as the CLI's client does (no operation
+   * answers one today); a 2xx with a body that isn't JSON is `invalid_reply`.
    */
   async function json<R>(call: Promise<{ data?: unknown; error?: unknown; response: Response }>): Promise<R> {
     let reply: { data?: unknown; error?: unknown; response: Response };
@@ -277,11 +276,12 @@ export function createTelfloApi(options: TelfloApiOptions): TelfloApi {
       reply = await call;
     } catch (error) {
       // openapi-fetch's JSON.parse of a 2xx that isn't JSON.
-      if (error instanceof SyntaxError) throw new TelfloTransportError("invalid_reply", UNEXPECTED_REPLY_MESSAGE(200));
+      if (error instanceof SyntaxError) throw new TelfloTransportError("invalid_reply", UNEXPECTED_REPLY_MESSAGE(200), 200);
       throw error;
     }
     if (!reply.response.ok) throw refusalOf(reply.response, reply.error);
-    if (reply.data === undefined || reply.data === null) {
+    if (reply.data === undefined) return undefined as R;
+    if (!(reply.response.headers.get("content-type") ?? "").toLowerCase().includes("json")) {
       throw new TelfloTransportError("invalid_reply", UNEXPECTED_REPLY_MESSAGE(reply.response.status), reply.response.status);
     }
     return reply.data as R;

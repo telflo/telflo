@@ -6,6 +6,9 @@
  * server to a tool error.
  */
 
+/** A reply the client can't use: a refusal that isn't the envelope, or a 2xx that isn't the JSON or page it answers. */
+export const UNEXPECTED_REPLY_MESSAGE = (status: number): string => `Unexpected reply (HTTP ${status}).`;
+
 /** The API's words beyond this length are cut: a reply's message is shown, never trusted to be short. */
 const MAXIMUM_MESSAGE_LENGTH = 500;
 

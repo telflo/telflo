@@ -1,4 +1,4 @@
-import { TelfloTransportError } from "./errors.js";
+import { TelfloTransportError, UNEXPECTED_REPLY_MESSAGE } from "./errors.js";
 
 /*
  * The fetch every request goes through (openapi-fetch's `fetch`). One
@@ -14,10 +14,16 @@ import { TelfloTransportError } from "./errors.js";
  *   5) is retried after it, each wait at most 60 s, at most 3 times;
  *   `onRateLimitWait` hears each wait first. A 429 without one, or the
  *   last, is answered as it is.
- * - A JSON reply's one leading BOM is dropped: JSON.parse refuses it, and a
- *   proxy may add one.
+ * - A JSON reply's one leading BOM is dropped (the Response's own UTF-8
+ *   decoding drops it); a 2xx JSON reply that starts with two is
+ *   `invalid_reply`, as JSON.parse would answer, since Node's decoding drops
+ *   both. A run's output, read as bytes, keeps its BOM.
  *
- * Errors are fixed words: never the URL, a header or the fetch's own text.
+ * - The rebuilt reply's `Content-Length` is the bytes read, so an empty
+ *   reply reads as none (openapi-fetch answers it as no data).
+ *
+ * Errors are fixed words: never the path, a header or the fetch's own text;
+ * a server that can't be reached is named by its origin only.
  */
 
 /** Every request's timeout but the long ones. */
@@ -37,7 +43,7 @@ export const MAXIMUM_BYTES_REPLY_BYTES = 32 * 1024 * 1024;
 
 export const REDIRECT_MESSAGE = (status: number): string =>
   `The server answered with a redirect (HTTP ${status}), which the client doesn't follow. Check the server's address.`;
-export const UNREACHABLE_MESSAGE = "The server couldn't be reached.";
+export const UNREACHABLE_MESSAGE = (origin: string): string => `Couldn't reach ${origin}.`;
 export const TIMEOUT_MESSAGE = (timeoutMs: number): string => `The server didn't answer within ${Math.round(timeoutMs / 1000)} s.`;
 export const REPLY_TOO_LARGE_MESSAGE = "The reply was larger than expected.";
 
@@ -45,6 +51,8 @@ export type Sleep = (milliseconds: number, signal?: AbortSignal) => Promise<void
 
 /** What every request shares. */
 export interface TransportOptions {
+  /** The server's origin, named when it can't be reached. */
+  origin: string;
   fetch: typeof fetch;
   sleep: Sleep;
   /** Hears each wait after a 429, in whole seconds, before it begins (the CLI prints a note). */
@@ -126,22 +134,31 @@ async function send(options: TransportOptions, request: Request, attempt: Attemp
       await response.body?.cancel();
       throw new TelfloTransportError("redirect", REDIRECT_MESSAGE(response.status), response.status);
     }
-    let bytes = await readCapped(response, attempt.maximumBytes);
+    const bytes = await readCapped(response, attempt.maximumBytes);
     const isJson = (response.headers.get("content-type") ?? "").toLowerCase().includes("json");
-    if (isJson && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) bytes = bytes.subarray(3);
+    if (response.ok && isJson && startsWithBom(bytes) && startsWithBom(bytes.subarray(3))) {
+      throw new TelfloTransportError("invalid_reply", UNEXPECTED_REPLY_MESSAGE(response.status), response.status);
+    }
     // A null-body status (204) takes no body at all, not even an empty one.
     const nullBody = response.status === 204 || response.status === 205 || response.status === 304;
-    return new Response(nullBody ? null : bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
+    const headers = new Headers(response.headers);
+    if (nullBody) headers.delete("content-length");
+    else headers.set("content-length", String(bytes.byteLength));
+    return new Response(nullBody ? null : bytes, { status: response.status, statusText: response.statusText, headers });
   } catch (error) {
     if (error instanceof TelfloTransportError) throw error;
     if (options.signal?.aborted) throw options.signal.reason;
     if (timedOut) throw new TelfloTransportError("timeout", TIMEOUT_MESSAGE(attempt.timeoutMs));
     // Never the error's own text: it can name the URL.
-    throw new TelfloTransportError("unreachable", UNREACHABLE_MESSAGE);
+    throw new TelfloTransportError("unreachable", UNREACHABLE_MESSAGE(options.origin));
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener("abort", abort);
   }
+}
+
+function startsWithBom(bytes: Uint8Array): boolean {
+  return bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
 }
 
 /** A reply's body as bytes, refused past `maximumBytes`: what it declares or what it streams. */
