@@ -17,8 +17,9 @@ release's images, Helm chart and Compose install are on its
   the workflows a CLI and the MCP server will share. The new CLI and MCP
   server are built on it. Its first workflows pull a configuration's
   version, push a text as a draft's new text or as the next version
-  (validated, and published if asked), and read a version's validation
-  rules.
+  (validated, and published if asked), read a version's validation
+  rules, and find the collector a version is pinned to, to validate or test
+  a local file on it.
 - Public API: concurrent edits of configurations and versions. Every reply
   of one configuration or one version carries an `ETag`, and their writes
   (`PATCH` of a configuration or a version, and a version's publish) take

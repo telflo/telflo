@@ -18,3 +18,17 @@ export class SavedNotPublished extends Error {
     this.name = "SavedNotPublished";
   }
 }
+
+/**
+ * A version number the configuration hasn't (`collectorOf`, which looks the
+ * number up in the versions list itself). Its words are the old CLI's.
+ */
+export class NoSuchVersion extends Error {
+  constructor(
+    readonly configurationId: string,
+    readonly versionNumber: number,
+  ) {
+    super(`Configuration ${configurationId} has no version ${versionNumber}.`);
+    this.name = "NoSuchVersion";
+  }
+}

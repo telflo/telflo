@@ -11,6 +11,7 @@ import {
   type RulesOfInput,
   type VersionRules,
 } from "./configurations.js";
+import { collectorOf, type CollectorOfInput, type CollectorPin } from "./collector.js";
 
 /*
  * The workflows the Telflo CLI and MCP server share: a client's choices
@@ -33,8 +34,10 @@ export interface WorkflowDependencies {
   sleep?: Sleep | undefined;
 }
 
-/** The shared workflows, so far: the configurations' (configurations.ts). */
+/** The shared workflows, so far: the configurations' (configurations.ts) and the collector's (collector.ts). */
 export interface Workflows {
+  /** The collector a version is pinned to: the one given, or the latest. */
+  collectorOf(input: CollectorOfInput): Promise<CollectorPin>;
   /** A version with its YAML: the one given, or the latest. */
   pullVersion(input: PullVersionInput): Promise<PulledVersion>;
   /** A text saved as a draft's new text or as the next version, validated, and published if asked. */
@@ -47,6 +50,7 @@ export interface Workflows {
 export function createWorkflows(deps: WorkflowDependencies): Workflows {
   const { api } = deps;
   return {
+    collectorOf: (input) => collectorOf(api, input),
     pullVersion: (input) => pullVersion(api, input),
     pushVersion: (input) => pushVersion(api, input),
     rulesOf: (input) => rulesOf(api, input),

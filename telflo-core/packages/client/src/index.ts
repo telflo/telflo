@@ -51,7 +51,8 @@ export {
   type VersionChoice,
   type VersionRules,
 } from "./workflows/configurations.js";
-export { SavedNotPublished } from "./workflows/errors.js";
+export type { CollectorOfInput, CollectorPin } from "./workflows/collector.js";
+export { NoSuchVersion, SavedNotPublished } from "./workflows/errors.js";
 export {
   convertRule,
   normalizeTestSpec,
