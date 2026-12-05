@@ -20,6 +20,7 @@ import {
   type CreatedGroup,
   type CreateGroupInput,
 } from "./fleets.js";
+import { runTests, waitForRun, type RunTestsInput, type StartedRun, type TestRun, type WaitForRunOptions } from "./test-runs.js";
 
 /*
  * The workflows the Telflo CLI and MCP server share: a client's choices
@@ -39,10 +40,13 @@ import {
 export interface WorkflowDependencies {
   /** Only the operations a workflow calls are used: a test's mock may hold just those. */
   api: TelfloApi;
+  /** How waiting sleeps (the transport's default when left out): a test's never waits. */
   sleep?: Sleep | undefined;
+  /** The clock a wait's deadline is read on (Date.now when left out). */
+  now?: (() => number) | undefined;
 }
 
-/** The shared workflows, so far: the configurations' (configurations.ts), the collector's (collector.ts) and the fleets' (fleets.ts). */
+/** The shared workflows: the configurations' (configurations.ts), the collector's (collector.ts), the fleets' (fleets.ts) and the test runs' (test-runs.ts). */
 export interface Workflows {
   /** A group of a fleet assigned a configuration's version: the group named or picked, the version given or the highest published. */
   assignVersion(input: AssignVersionInput): Promise<AssignedVersion>;
@@ -56,6 +60,10 @@ export interface Workflows {
   pushVersion(input: PushVersionInput): Promise<PushVersionResult>;
   /** A version's validation pipelines and their rules: the one given, or the latest. */
   rulesOf(input: RulesOfInput): Promise<VersionRules>;
+  /** A spec's run queued: a text or a stored version, its rules the spec's, saved first, or the version's saved ones. */
+  runTests(input: RunTestsInput): Promise<StartedRun>;
+  /** A run once it has ended (RunTimedOut past the deadline). */
+  waitForRun(runId: string, options: WaitForRunOptions): Promise<TestRun>;
 }
 
 /** The workflows over `api`. */
@@ -68,5 +76,7 @@ export function createWorkflows(deps: WorkflowDependencies): Workflows {
     pullVersion: (input) => pullVersion(api, input),
     pushVersion: (input) => pushVersion(api, input),
     rulesOf: (input) => rulesOf(api, input),
+    runTests: (input) => runTests(api, input),
+    waitForRun: (runId, options) => waitForRun(api, { sleep: deps.sleep, now: deps.now }, runId, options),
   };
 }

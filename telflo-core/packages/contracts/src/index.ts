@@ -833,6 +833,7 @@ export type {
   UpdateTestSuiteRequest,
 } from "./test-suites.js";
 export {
+  checkValidationRuleResult,
   CreateValidationPipelineRequestSchema,
   CreateValidationRuleRequestSchema,
   isBlankRuleText,
@@ -870,6 +871,7 @@ export {
   ValidationRuleOttlSchema,
   ValidationRuleResponseSchema,
   ValidationRuleResultDetailSchema,
+  ValidationRuleResultObjectSchema,
   ValidationRuleResultSchema,
   ValidationRuleSchema,
   ValidationRuleSnapshotSchema,

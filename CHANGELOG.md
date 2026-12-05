@@ -19,9 +19,11 @@ release's images, Helm chart and Compose install are on its
   version, push a text as a draft's new text or as the next version
   (validated, and published if asked), read a version's validation
   rules, find the collector a version is pinned to, to validate or test a
-  local file on it, and create a fleet's group or assign it a version (the
+  local file on it, create a fleet's group or assign it a version (the
   highest published when none is named; without a group, the one serving
-  the configuration, or a new fleet's Default group).
+  the configuration, or a new fleet's Default group), and run a test spec
+  on a text or a stored version (its rules, saved first, or the version's
+  saved ones) and wait for the run to end.
 - Public API: concurrent edits of configurations and versions. Every reply
   of one configuration or one version carries an `ETag`, and their writes
   (`PATCH` of a configuration or a version, and a version's publish) take
@@ -30,6 +32,9 @@ release's images, Helm chart and Compose install are on its
   unchecked, as before. A create's `201` carries `Location`.
 - Public API: `GET /configurations/{id}/versions?status=draft` or
   `?status=published` lists only the drafts or only the published versions.
+- Public API: each of a test run's `validationResults` names its rule:
+  `name`, the rule's name when the run was queued (`""` for an unnamed
+  rule), and `position`, its place in the run from 1.
 
 ### Changed
 

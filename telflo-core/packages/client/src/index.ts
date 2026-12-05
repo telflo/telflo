@@ -62,7 +62,28 @@ export type {
   KubernetesRole,
   PublishedVersionChoice,
 } from "./workflows/fleets.js";
-export { AmbiguousGroup, NoGroupServes, NoSuchVersion, NothingPublished, SavedNotPublished } from "./workflows/errors.js";
+export {
+  BACKOFF_AFTER_POLLS,
+  BACKOFF_MULTIPLIER,
+  DEFAULT_TEST_RUN_DURATION_SECONDS,
+  ENDED_TEST_RUN_STATUSES,
+  POLL_INTERVAL_MS,
+  SAVED_RULES_NEED_VERSION_MESSAGE,
+  WAIT_MARGIN_SECONDS,
+  type CollectorChoice,
+  type RulesChoice,
+  type RunCollector,
+  type RunSource,
+  type RunTestsInput,
+  type SavedRules,
+  type StartedRun,
+  type TestRun,
+  type TestRunStatus,
+  type TextSource,
+  type VersionSource,
+  type WaitForRunOptions,
+} from "./workflows/test-runs.js";
+export { AmbiguousGroup, NoGroupServes, NoSuchVersion, NothingPublished, RunTimedOut, SavedNotPublished } from "./workflows/errors.js";
 export {
   convertRule,
   normalizeTestSpec,
@@ -74,3 +95,4 @@ export {
   type TestSpecRule,
 } from "./spec/test-spec.js";
 export { splitExpressions } from "./spec/expressions.js";
+export { specRuleRefusal } from "./spec/rule-refusal.js";

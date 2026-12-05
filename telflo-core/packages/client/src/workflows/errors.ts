@@ -71,3 +71,19 @@ export class NoGroupServes extends Error {
     this.name = "NoGroupServes";
   }
 }
+
+/**
+ * `waitForRun`'s deadline passed before the run ended: the run goes on, so
+ * the tool names its id (to wait again, or read it later). `lastStatus` is
+ * the last poll's, null when none was made.
+ */
+export class RunTimedOut extends Error {
+  constructor(
+    readonly runId: string,
+    readonly timeoutMs: number,
+    readonly lastStatus: string | null,
+  ) {
+    super(`Test run ${runId} didn't end within ${Math.ceil(timeoutMs / 1000)} s (its last status: ${lastStatus ?? "unknown"}).`);
+    this.name = "RunTimedOut";
+  }
+}

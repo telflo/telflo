@@ -430,7 +430,7 @@ export interface paths {
         };
         /**
          * Get a test run
-         * @description A run's status and, once it has ended, its results: each rule's result in the rules' order (`validationResults`), the sandbox's mutations and compatibility findings, and its error. A run you can't see answers 404 `test_run_not_found`: another member's YAML run, another member's draft's run, another organization's, or a malformed id.
+         * @description A run's status and, once it has ended, its results: each rule's result in the rules' order, each named (`validationResults`), the sandbox's mutations and compatibility findings, and its error. A run you can't see answers 404 `test_run_not_found`: another member's YAML run, another member's draft's run, another organization's, or a malformed id.
          */
         get: operations["getTestRun"];
         put?: never;
@@ -1055,7 +1055,7 @@ export interface components {
             /** @enum {string} */
             severity: "info" | "caution" | "warn";
         };
-        /** @description One rule's result, in the rules' order. A rule with an `error` failed on its own; `detail` says why a rule failed, by `kind`; `advisory` why a pass may mislead. */
+        /** @description One rule's result, in the rules' order, named from the run's own copy of its rules (taken when it was queued, so a rule renamed since keeps the name it ran under). A rule with an `error` failed on its own; `detail` says why a rule failed, by `kind`; `advisory` why a pass may mislead. */
         TestRunValidationResult: {
             advisory: string | null;
             detail: null | {
@@ -1068,7 +1068,11 @@ export interface components {
              * @description The rule's id in this run (a saved rule's own id; an inline rule's, new).
              */
             id: string;
+            /** @description The rule's name when the run was queued; empty for an unnamed rule. */
+            name: string;
             passed: boolean;
+            /** @description The rule's place in the run, from 1 (not a saved rule's stored position). */
+            position: number;
         };
         /** @description At least one field. `configurationId` (a string) needs `versionNumber`; a null `configurationId` takes none. */
         UpdateCollectorGroupRequest: {

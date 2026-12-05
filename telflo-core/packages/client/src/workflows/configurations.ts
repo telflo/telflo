@@ -71,7 +71,7 @@ export interface VersionRules {
 export const LABEL_WITH_VERSION_MESSAGE = "A label names a new version: push with target \"new\" to use one.";
 
 /** The version a workflow reads: the one given, else the configuration's latest (`GET /configurations/{id}`). */
-async function chooseVersion(
+export async function chooseVersion(
   api: Pick<TelfloApi, "configurations">,
   configurationId: string,
   version: number | undefined,

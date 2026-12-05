@@ -3,11 +3,10 @@ import {
   PublicQueuedTestRunSchema,
   PublicQueueTestRunRequestSchema,
   PublicTestRunSchema,
-  type PublicTestRun,
 } from "@telflo/contracts";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import type { AnyTestRun } from "../../test-runs/repositories/test-run-repository.js";
+import { toRunView } from "../../test-runs/run-view.js";
 import { apiActorOf } from "../actor.js";
 import { requireApiTokenAuthentication } from "../authenticate-api-token.js";
 import type { PublicApiArea } from "../area.js";
@@ -56,32 +55,6 @@ const queueErrorResponses = {
 };
 
 
-
-
-/** Ended: succeeded, failed or validation_failed. */
-const isEnded = (status: AnyTestRun["status"]) => status !== "queued" && status !== "running";
-
-/** A run as the public surface answers it, from the stored run, one for one. */
-function toPublicRun(run: AnyTestRun): PublicTestRun {
-  const totalMs = run.timings?.totalMs;
-  return {
-    id: run.id,
-    status: run.status,
-    success: isEnded(run.status) ? run.status === "succeeded" : null,
-    signal: run.signal,
-    pipeline: run.pipeline,
-    durationMs: typeof totalMs === "number" ? totalMs : null,
-    collectorVersion: run.collectorVersion,
-    distribution: run.collectorDistribution,
-    // As the dispatcher stored them, within the contract's bounds; the reply's schema checks them.
-    validationResults: run.validationResults as PublicTestRun["validationResults"],
-    mutations: run.mutations as PublicTestRun["mutations"],
-    compatibility: run.compatibility as PublicTestRun["compatibility"],
-    errorMessage: run.errorMessage,
-    createdAt: run.queuedAt.toISOString(),
-  };
-}
-
 export const registerTestRunPublicRoutes: PublicApiArea = (api, { deps }) => {
   const { runs, requests } = deps.services.testRuns;
   const typed = api.withTypeProvider<ZodTypeProvider>();
@@ -114,7 +87,7 @@ export const registerTestRunPublicRoutes: PublicApiArea = (api, { deps }) => {
     async (request, reply) => {
       const actor = apiActorOf(request);
       const run = await runs.find(actor, actor.context.organizationId, request.params.runId);
-      return reply.header("cache-control", NO_STORE).send(toPublicRun(run));
+      return reply.header("cache-control", NO_STORE).send(toRunView(run));
     },
   );
 

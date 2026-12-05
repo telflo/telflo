@@ -436,7 +436,15 @@ describe("the public test runs routes", () => {
       const run = ended.json<{ status: string; success: boolean; durationMs: number | null; validationResults: Array<{ id: string; passed: boolean }> }>();
       expect(run).toMatchObject({ status: "succeeded", success: true });
       expect(run.durationMs).toEqual(expect.any(Number));
-      expect(run.validationResults).toEqual([expect.objectContaining({ id: stored.validation_rules[0] && (stored.validation_rules[0] as { id: string }).id, passed: true })]);
+      // [6.1] Each result named from the run's copy of its rules, with its place in the run.
+      expect(run.validationResults).toEqual([
+        expect.objectContaining({
+          id: stored.validation_rules[0] && (stored.validation_rules[0] as { id: string }).id,
+          passed: true,
+          name: `Rule ${RULE_NAME_MARKER}`,
+          position: 1,
+        }),
+      ]);
 
       const output = await call("GET", ROUTE.output, org.read, { runId });
       expect(output.statusCode).toBe(200);
@@ -613,9 +621,43 @@ describe("the public test runs routes", () => {
       });
 
       await runAll();
-      const ended = (await call("GET", ROUTE.run, org.read, { runId })).json<{ status: string; validationResults: Array<{ id: string }> }>();
+      const ended = (await call("GET", ROUTE.run, org.read, { runId })).json<{
+        status: string;
+        validationResults: Array<{ id: string; name: string; position: number }>;
+      }>();
       expect(ended.status).toBe("succeeded");
       expect(ended.validationResults.map((result) => result.id)).toEqual(rules.map((rule) => rule.id));
+      // [6.1] [6.2] Named as the request named them, an unnamed rule "".
+      expect(ended.validationResults.map(({ name, position }) => ({ name, position }))).toEqual([
+        { name: `Rule ${RULE_NAME_MARKER}`, position: 1 },
+        { name: "", position: 2 },
+      ]);
+    });
+
+    it("[6.1] [6.2] with useSavedRules: named from the run's copy (a rename after the queue isn't shown), placed from 1 whatever the stored positions", async () => {
+      const org = await organization();
+      const { target, pipelineId, savedRuleId } = await withSavedRule(org);
+      await ownerDb.updateTable("validation_rules").set({ name: "Before" }).where("id", "=", savedRuleId).execute();
+      const second = await addValidationRule(ownerDb, {
+        organizationId: org.id,
+        configurationId: target.configurationId,
+        configurationVersionId: target.versionId,
+        validationPipelineId: pipelineId,
+        position: 7,
+        kind: "contains_text",
+        target: "output",
+        pattern: SAMPLE_MARKER,
+        created_by_user_id: org.accountUserId,
+      });
+      const runId = await queued(org.write, versionBody(target, { rules: undefined, useSavedRules: true }));
+      await ownerDb.updateTable("validation_rules").set({ name: "After" }).where("id", "=", savedRuleId).execute();
+
+      await runAll();
+      const ended = (await call("GET", ROUTE.run, org.read, { runId })).json<{ validationResults: Array<{ id: string; name: string; position: number }> }>();
+      expect(ended.validationResults.map(({ id, name, position }) => ({ id, name, position }))).toEqual([
+        { id: savedRuleId, name: "Before", position: 1 },
+        { id: second.id, name: "", position: 2 },
+      ]);
     });
 
     it("with useSavedRules: the database's snapshot (the saved pipeline and its rules); with neither: 400", async () => {

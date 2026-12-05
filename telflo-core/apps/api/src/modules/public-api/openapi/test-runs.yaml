@@ -133,7 +133,7 @@ paths:
       summary: Get a test run
       description: >-
         A run's status and, once it has ended, its results: each rule's
-        result in the rules' order (`validationResults`), the sandbox's
+        result in the rules' order, each named (`validationResults`), the sandbox's
         mutations and compatibility findings, and its error. A run you can't
         see answers 404 `test_run_not_found`: another member's YAML run,
         another member's draft's run, another organization's, or a malformed
@@ -306,17 +306,27 @@ components:
           enum: [queued]
     TestRunValidationResult:
       description: >-
-        One rule's result, in the rules' order. A rule with an `error` failed
-        on its own; `detail` says why a rule failed, by `kind`; `advisory`
-        why a pass may mislead.
+        One rule's result, in the rules' order, named from the run's own copy
+        of its rules (taken when it was queued, so a rule renamed since keeps
+        the name it ran under). A rule with an `error` failed on its own;
+        `detail` says why a rule failed, by `kind`; `advisory` why a pass may
+        mislead.
       type: object
       additionalProperties: false
-      required: [id, passed, error, advisory, detail]
+      required: [id, name, position, passed, error, advisory, detail]
       properties:
         id:
           description: The rule's id in this run (a saved rule's own id; an inline rule's, new).
           type: string
           format: uuid
+        name:
+          description: The rule's name when the run was queued; empty for an unnamed rule.
+          type: string
+          maxLength: 200
+        position:
+          description: The rule's place in the run, from 1 (not a saved rule's stored position).
+          type: integer
+          minimum: 1
         passed:
           type: boolean
         error:

@@ -64,8 +64,10 @@ export class TestSpecError extends Error {
     message: string,
     /** The field (`rules[0].context`), or undefined for the spec as a whole. */
     readonly field: string | undefined = undefined,
+    /** The API's refusal it names (specRuleRefusal), when it came from one. */
+    options?: { cause: unknown },
   ) {
-    super(`test spec: ${message}`);
+    super(`test spec: ${message}`, options);
     this.name = "TestSpecError";
   }
 }

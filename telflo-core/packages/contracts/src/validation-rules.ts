@@ -558,7 +558,8 @@ export type ValidationRuleResultDetail = z.infer<typeof ValidationRuleResultDeta
  * over zero records, a truncated output), or explains a failure that has no
  * detail (a not-contains regex whose matches were all empty text).
  */
-export const ValidationRuleResultSchema = z
+/** A result's fields, unrefined, for a reply that adds its own (the public run's name and position). */
+export const ValidationRuleResultObjectSchema = z
   .object({
     id: z.string().uuid(),
     passed: z.boolean(),
@@ -566,19 +567,26 @@ export const ValidationRuleResultSchema = z
     advisory: ResultMessageSchema.nullable(),
     detail: ValidationRuleResultDetailSchema.nullable(),
   })
-  .strict()
-  .superRefine((result, context) => {
-    if (result.error !== null && (result.passed || result.detail !== null)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "A rule with an error failed, and has no detail.",
-        path: ["error"],
-      });
-    }
-    if (result.passed && result.detail !== null) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "A rule that passed has no detail.", path: ["detail"] });
-    }
-  });
+  .strict();
+
+/** A result's own rules: an error is a failure with no detail; a pass has no detail. */
+export function checkValidationRuleResult(
+  result: Pick<z.infer<typeof ValidationRuleResultObjectSchema>, "passed" | "error" | "detail">,
+  context: z.RefinementCtx,
+): void {
+  if (result.error !== null && (result.passed || result.detail !== null)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "A rule with an error failed, and has no detail.",
+      path: ["error"],
+    });
+  }
+  if (result.passed && result.detail !== null) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "A rule that passed has no detail.", path: ["detail"] });
+  }
+}
+
+export const ValidationRuleResultSchema = ValidationRuleResultObjectSchema.superRefine(checkValidationRuleResult);
 
 export type ValidationRuleResult = z.infer<typeof ValidationRuleResultSchema>;
 
