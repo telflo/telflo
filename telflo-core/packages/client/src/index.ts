@@ -39,6 +39,20 @@ export {
 export { DEFAULT_TIMEOUT_MS, LONG_TIMEOUT_MS, type Sleep } from "./api/transport.js";
 export { createWorkflows, type Workflows, type WorkflowDependencies } from "./workflows/workflows.js";
 export {
+  LABEL_WITH_VERSION_MESSAGE,
+  type ConfigurationVersion,
+  type PulledVersion,
+  type PullVersionInput,
+  type PushVersionInput,
+  type PushVersionResult,
+  type RulesOfInput,
+  type ValidationErrorItem,
+  type ValidationPipeline,
+  type VersionChoice,
+  type VersionRules,
+} from "./workflows/configurations.js";
+export { SavedNotPublished } from "./workflows/errors.js";
+export {
   convertRule,
   normalizeTestSpec,
   parseTestSpec,

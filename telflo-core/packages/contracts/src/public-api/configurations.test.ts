@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   PublicCreateConfigurationRequestSchema,
+  PublicCreateConfigurationVersionQuerySchema,
   PublicCreateConfigurationVersionRequestSchema,
   PublicListConfigurationsQuerySchema,
+  PublicListConfigurationVersionsQuerySchema,
   PublicUpdateConfigurationRequestSchema,
   PublicUpdateConfigurationVersionQuerySchema,
   PublicUpdateConfigurationVersionRequestSchema,
@@ -80,6 +82,24 @@ describe("the public configurations' requests", () => {
     expect(PublicListConfigurationsQuerySchema.parse({ limit: "2", cursor: "c" })).toEqual({ limit: 2, cursor: "c" });
     for (const refused of [{ limit: "0" }, { limit: "101" }, { q: "x" }, { filter: "mine" }]) {
       expect(PublicListConfigurationsQuerySchema.safeParse(refused).success).toBe(false);
+    }
+  });
+
+  it("[3.4] the versions list takes a status, draft or published, nothing else", () => {
+    expect(PublicListConfigurationVersionsQuerySchema.parse({})).toEqual({});
+    expect(PublicListConfigurationVersionsQuerySchema.parse({ status: "draft" })).toEqual({ status: "draft" });
+    expect(PublicListConfigurationVersionsQuerySchema.parse({ status: "published" })).toEqual({ status: "published" });
+    for (const refused of [{ status: "all" }, { status: "" }, { status: "Draft" }, { filter: "published" }]) {
+      expect(PublicListConfigurationVersionsQuerySchema.safeParse(refused).success).toBe(false);
+    }
+  });
+
+  it("[3.5] a version's append validates unless ?validate=false", () => {
+    expect(PublicCreateConfigurationVersionQuerySchema.parse({})).toEqual({ validate: true });
+    expect(PublicCreateConfigurationVersionQuerySchema.parse({ validate: "true" })).toEqual({ validate: true });
+    expect(PublicCreateConfigurationVersionQuerySchema.parse({ validate: "false" })).toEqual({ validate: false });
+    for (const refused of [{ validate: "0" }, { validate: "" }, { validate: "yes" }, { label: "x" }]) {
+      expect(PublicCreateConfigurationVersionQuerySchema.safeParse(refused).success).toBe(false);
     }
   });
 });

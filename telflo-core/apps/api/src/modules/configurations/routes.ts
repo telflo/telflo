@@ -329,14 +329,6 @@ export function createConfigurationServices(
         audit: createAuditRepository(transaction),
       });
     });
-  const service = createConfigurationService({
-    withTransaction,
-    now,
-    afterDelete: createPublicationsCleanup({ opampServer, runAfterResponse, log }),
-    fleetUsage: createFleetUsage(opampServer, rateLimiters.fleetsPerUser),
-    log,
-  });
-  const publishing = createPublishingService({ withTransaction, now, opampServer, runAfterResponse, log });
   const validation = createValidationService({
     withTransaction,
     validator: otelcolValidator,
@@ -346,6 +338,16 @@ export function createConfigurationServices(
     // Global, so read outside any organization's transaction (validateText's distribution check).
     catalogue: createCollectorCatalogueRepository(db),
   });
+  const service = createConfigurationService({
+    withTransaction,
+    now,
+    afterDelete: createPublicationsCleanup({ opampServer, runAfterResponse, log }),
+    fleetUsage: createFleetUsage(opampServer, rateLimiters.fleetsPerUser),
+    log,
+    // The public API's validated writes: the same service, so one limiter.
+    validation,
+  });
+  const publishing = createPublishingService({ withTransaction, now, opampServer, runAfterResponse, log });
   return { service, publishing, validation };
 }
 

@@ -1,5 +1,16 @@
 import type { TelfloApi } from "../api/telflo-api.js";
 import type { Sleep } from "../api/transport.js";
+import {
+  pullVersion,
+  pushVersion,
+  rulesOf,
+  type PulledVersion,
+  type PullVersionInput,
+  type PushVersionInput,
+  type PushVersionResult,
+  type RulesOfInput,
+  type VersionRules,
+} from "./configurations.js";
 
 /*
  * The workflows the Telflo CLI and MCP server share: a client's choices
@@ -22,10 +33,22 @@ export interface WorkflowDependencies {
   sleep?: Sleep | undefined;
 }
 
-/** The shared workflows (none yet: each lands with its phase). */
-export type Workflows = Record<never, never>;
+/** The shared workflows, so far: the configurations' (configurations.ts). */
+export interface Workflows {
+  /** A version with its YAML: the one given, or the latest. */
+  pullVersion(input: PullVersionInput): Promise<PulledVersion>;
+  /** A text saved as a draft's new text or as the next version, validated, and published if asked. */
+  pushVersion(input: PushVersionInput): Promise<PushVersionResult>;
+  /** A version's validation pipelines and their rules: the one given, or the latest. */
+  rulesOf(input: RulesOfInput): Promise<VersionRules>;
+}
 
-/** The workflows over `api` (the workflows to come use `_deps`). */
-export function createWorkflows(_deps: WorkflowDependencies): Workflows {
-  return {};
+/** The workflows over `api`. */
+export function createWorkflows(deps: WorkflowDependencies): Workflows {
+  const { api } = deps;
+  return {
+    pullVersion: (input) => pullVersion(api, input),
+    pushVersion: (input) => pushVersion(api, input),
+    rulesOf: (input) => rulesOf(api, input),
+  };
 }

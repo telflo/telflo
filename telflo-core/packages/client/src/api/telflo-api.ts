@@ -64,8 +64,14 @@ export interface ConfigurationsApi {
   create(body: BodyOf<"createConfiguration">): Promise<ReplyOf<"createConfiguration">>;
   get(configurationId: string): Promise<ReplyOf<"getConfiguration">>;
   update(configurationId: string, body: BodyOf<"updateConfiguration">): Promise<ReplyOf<"updateConfiguration">>;
-  listVersions(configurationId: string): Promise<ReplyOf<"listConfigurationVersions">>;
-  createVersion(configurationId: string, body: BodyOf<"createConfigurationVersion">): Promise<ReplyOf<"createConfigurationVersion">>;
+  /** Every version, highest first; with `status`, only the drafts or only the published ones. */
+  listVersions(configurationId: string, query?: { status?: "draft" | "published" }): Promise<ReplyOf<"listConfigurationVersions">>;
+  /** The next version, from the latest; the API validates it unless `validate` is false. */
+  createVersion(
+    configurationId: string,
+    body: BodyOf<"createConfigurationVersion">,
+    query?: { validate?: boolean },
+  ): Promise<ReplyOf<"createConfigurationVersion">>;
   getVersion(configurationId: string, versionNumber: number): Promise<ReplyOf<"getConfigurationVersion">>;
   updateVersion(
     configurationId: string,
@@ -318,18 +324,21 @@ export function createTelfloApi(options: TelfloApiOptions): TelfloApi {
         }),
       );
     },
-    async listVersions(configurationId) {
+    async listVersions(configurationId, query = {}) {
       return json(
         client.GET("/configurations/{configurationId}/versions", {
-          params: { path: configurationPath(configurationId) },
+          params: { path: configurationPath(configurationId), query: query.status === undefined ? {} : { status: query.status } },
           headers: await headersFor("listConfigurationVersions"),
         }),
       );
     },
-    async createVersion(configurationId, body) {
+    async createVersion(configurationId, body, query = {}) {
       return json(
         client.POST("/configurations/{configurationId}/versions", {
-          params: { path: configurationPath(configurationId) },
+          params: {
+            path: configurationPath(configurationId),
+            query: query.validate === undefined ? {} : { validate: query.validate ? "true" : "false" },
+          },
           body,
           headers: await headersFor("createConfigurationVersion"),
         }),

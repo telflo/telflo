@@ -32,8 +32,9 @@ export const PublicVersionNumberSchema = z
 
 /**
  * A version's YAML in a request: the platform's limit, and no character
- * Postgres can't store exactly. Stored as given; nothing validates it unless
- * the version PATCH asks (`?validate=true`).
+ * Postgres can't store exactly. A configuration's create stores it as given;
+ * a version's append validates it unless `?validate=false`, and its PATCH
+ * only when `?validate=true`.
  */
 const PublicConfigurationYamlSchema = z
   .string()
@@ -41,11 +42,11 @@ const PublicConfigurationYamlSchema = z
   .refine((text) => !hasUnstorableCharacter(text), "The YAML can't contain U+0000 or a lone surrogate.");
 
 /**
- * A configuration as the list answers it (a summary): no YAML.
- * `versionNumber` is its latest version's number, `collectorVersion` that
- * version's pin, and `publishedVersionNumber` its HIGHEST published
- * version's number (the platform can publish several), or null for a
- * draft.
+ * A configuration (its list's items, its read, create and change): its own
+ * data only. `latestVersionNumber` is its highest version's number, and
+ * `latestPublishedVersionNumber` its highest published version's (the
+ * platform can publish several), or null when none is. The YAML and the
+ * collector are a version's (`GET …/versions/{n}`).
  */
 export const PublicConfigurationSchema = z
   .object({
@@ -53,21 +54,13 @@ export const PublicConfigurationSchema = z
     name: z.string(),
     description: z.string(),
     organizationId: z.string().uuid(),
-    isPublished: z.boolean(),
-    distribution: z.string(),
-    collectorVersion: z.string(),
-    versionNumber: z.number().int().min(1),
-    publishedVersionNumber: z.number().int().min(1).nullable(),
     updatedAt: z.string().datetime(),
+    latestVersionNumber: z.number().int().min(1),
+    latestPublishedVersionNumber: z.number().int().min(1).nullable(),
   })
   .strict();
 
 export type PublicConfiguration = z.infer<typeof PublicConfigurationSchema>;
-
-/** One configuration (its read, create, change and publish): the summary and its latest version's YAML. */
-export const PublicConfigurationDetailSchema = PublicConfigurationSchema.extend({ yaml: z.string() }).strict();
-
-export type PublicConfigurationDetail = z.infer<typeof PublicConfigurationDetailSchema>;
 
 /** `GET /configurations`: a page, most recently updated first; `nextCursor` null on the last. */
 export const PublicConfigurationsPageSchema = z
@@ -173,9 +166,23 @@ export const PublicConfigurationVersionsSchema = z
 export type PublicConfigurationVersions = z.infer<typeof PublicConfigurationVersionsSchema>;
 
 /**
+ * `GET /configurations/{configurationId}/versions`' query: `status` keeps
+ * only the drafts or only the published versions, still highest first, so
+ * the first item is the latest of that status. Strict: any other value or
+ * parameter is 400 `invalid_request`.
+ */
+export const PublicListConfigurationVersionsQuerySchema = z
+  .object({
+    status: z.enum(PUBLIC_CONFIGURATION_VERSION_STATUSES).optional(),
+  })
+  .strict();
+
+export type PublicListConfigurationVersionsQuery = z.input<typeof PublicListConfigurationVersionsQuerySchema>;
+
+/**
  * `POST /configurations/{configurationId}/versions`: the next version,
- * from the latest, holding `yaml` as given, with the latest's pin and its
- * suites and validation pipelines copied. `label` is the version's name,
+ * from the latest, holding `yaml`, with the latest's pin and its suites and
+ * validation pipelines copied. `label` is the version's name,
  * 1–80 characters after trimming; left out or null, the version is
  * unnamed.
  */
@@ -187,6 +194,23 @@ export const PublicCreateConfigurationVersionRequestSchema = z
   .strict();
 
 export type PublicCreateConfigurationVersionRequest = z.input<typeof PublicCreateConfigurationVersionRequestSchema>;
+
+/**
+ * The version append's query: `validate`, `true` when left out, validates
+ * `yaml` on the pin the new version takes from the latest before anything
+ * is saved: an invalid text is 422 `configuration_invalid`. `false` stores
+ * the text as given.
+ */
+export const PublicCreateConfigurationVersionQuerySchema = z
+  .object({
+    validate: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((validate) => validate !== "false"),
+  })
+  .strict();
+
+export type PublicCreateConfigurationVersionQuery = z.input<typeof PublicCreateConfigurationVersionQuerySchema>;
 
 /**
  * `PATCH /configurations/{configurationId}/versions/{versionNumber}`:

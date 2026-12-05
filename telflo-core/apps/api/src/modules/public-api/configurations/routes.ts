@@ -1,35 +1,37 @@
 import {
   ErrorResponseSchema,
-  PublicConfigurationDetailSchema,
+  PublicConfigurationSchema,
   PublicConfigurationsPageSchema,
   PublicConfigurationVersionSchema,
   PublicConfigurationVersionsSchema,
   PublicCreateConfigurationRequestSchema,
+  PublicCreateConfigurationVersionQuerySchema,
   PublicCreateConfigurationVersionRequestSchema,
   PublicListConfigurationsQuerySchema,
+  PublicListConfigurationVersionsQuerySchema,
   PublicUpdateConfigurationRequestSchema,
   PublicUpdateConfigurationVersionQuerySchema,
   PublicUpdateConfigurationVersionRequestSchema,
   PublicVersionNumberSchema,
   type PublicConfiguration,
-  type PublicConfigurationDetail,
   type PublicConfigurationVersion,
   type PublicConfigurationVersionSummary,
 } from "@telflo/contracts";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { AppError } from "../../../errors.js";
+import { entityTagOf, parseIfMatch } from "../../../http/entity-tags.js";
 import { decodeCursor } from "../../configurations/cursor.js";
-import { configurationVersionPublished } from "../../configurations/errors.js";
 import { invalidCursor } from "../../fleets/errors.js";
 import type {
   ConfigurationVersion,
   ConfigurationVersionSummary,
 } from "../../configurations/repositories/configuration-version-repository.js";
-import type { ConfigurationDetail, ConfigurationWithFacts } from "../../configurations/service.js";
+import type { ConfigurationWithFacts } from "../../configurations/service.js";
 import { apiActorOf } from "../actor.js";
 import type { PublicApiArea } from "../area.js";
-import { collectorVersionRetired, configurationInvalid } from "../shared-errors.js";
+import { PUBLIC_API_PREFIX } from "../route-guard.js";
 
 /*
  * The public surface's configurations, their versions and publishing,
@@ -43,6 +45,15 @@ import { collectorVersionRetired, configurationInvalid } from "../shared-errors.
  * malformed one is the resource's 404; a version number that isn't a plain
  * positive integer is 400. Its OpenAPI fragment is
  * `openapi/configurations.yaml`.
+ *
+ * A configuration's reply is its own data: its numbers of its latest and
+ * latest published versions, never a version's YAML or collector, which
+ * are the version's. Every reply of one configuration or one version
+ * carries its `ETag` (http/entity-tags.ts), and its writes take `If-Match`:
+ * a stale tag is 412 `precondition_failed`, nothing written; none sent, the
+ * write is unchecked. A create's 201 carries `Location`, a path under
+ * `/api/public/v1`. The rules (validating, the tags' check, the races) are
+ * the services'; a handler parses, calls and answers.
  *
  * The YAML and a label go only into a reply's body, never a log line, an
  * error's message or an audit row; a name and a description likewise, but
@@ -87,14 +98,22 @@ const listErrorResponses = {
 /** A write's: a read token's 403 among them, and a body over the limit. */
 const writeErrorResponses = { ...readErrorResponses, 413: ErrorResponseSchema };
 
-/** A version's write: a published one is 409. */
-const versionWriteErrorResponses = { ...writeErrorResponses, 409: ErrorResponseSchema };
+/** A write that takes `If-Match`: a stale tag is 412. */
+const conditionalWriteErrorResponses = { ...writeErrorResponses, 412: ErrorResponseSchema };
 
-/** The PATCH with `?validate=true`: 422 for an invalid text, 503 when it couldn't be checked. */
-const versionPatchErrorResponses = { ...versionWriteErrorResponses, 422: ErrorResponseSchema, 503: ErrorResponseSchema };
+/** The append: 409 for a latest changed while validating, 422 invalid, 503 when it couldn't be checked. */
+const appendErrorResponses = { ...writeErrorResponses, 409: ErrorResponseSchema, 422: ErrorResponseSchema, 503: ErrorResponseSchema };
 
-/** A publish: 409 for an empty or changed version, 413 for a body over the limit (the document's), 503 when the opamp-server can't take it. */
-const publishErrorResponses = { ...readErrorResponses, 409: ErrorResponseSchema, 413: ErrorResponseSchema, 503: ErrorResponseSchema };
+/** A version's PATCH: 409 for a published or changed version, 412, and with `?validate=true` 422 and 503. */
+const versionPatchErrorResponses = {
+  ...conditionalWriteErrorResponses,
+  409: ErrorResponseSchema,
+  422: ErrorResponseSchema,
+  503: ErrorResponseSchema,
+};
+
+/** A publish: 409 for an empty or changed version, 412, 413 for a body over the limit (the document's), 503 when the opamp-server can't take it. */
+const publishErrorResponses = { ...conditionalWriteErrorResponses, 409: ErrorResponseSchema, 503: ErrorResponseSchema };
 
 /**
  * A `cursor` the list couldn't have made: the public surface's one bad
@@ -111,23 +130,28 @@ function assertListCursor(cursor: string | undefined): void {
   }
 }
 
+/** A request's `If-Match`, for the services; undefined when it sent none. */
+function ifMatchOf(request: FastifyRequest) {
+  return parseIfMatch(request.headers["if-match"]);
+}
+
+/** A reply of one resource: `no-store`, and its tag. */
+function oneResource(reply: FastifyReply, updatedAt: Date): FastifyReply {
+  return reply.header("cache-control", NO_STORE).header("etag", entityTagOf(updatedAt));
+}
+
+const configurationLocation = (configurationId: string) => `${PUBLIC_API_PREFIX}/configurations/${configurationId}`;
+
 function toPublicConfiguration({ configuration, facts }: ConfigurationWithFacts, organizationId: string): PublicConfiguration {
   return {
     id: configuration.id,
     name: configuration.name,
     description: configuration.description,
     organizationId,
-    isPublished: configuration.published,
-    distribution: configuration.collectorDistribution,
-    collectorVersion: facts.collectorVersion,
-    versionNumber: facts.latestVersionNumber,
-    publishedVersionNumber: facts.publishedVersionNumber,
     updatedAt: configuration.updatedAt.toISOString(),
+    latestVersionNumber: facts.latestVersionNumber,
+    latestPublishedVersionNumber: facts.publishedVersionNumber,
   };
-}
-
-function toPublicConfigurationDetail(detail: ConfigurationDetail, organizationId: string): PublicConfigurationDetail {
-  return { ...toPublicConfiguration(detail, organizationId), yaml: detail.yamlContent };
 }
 
 function toPublicVersionSummary(version: ConfigurationVersionSummary): PublicConfigurationVersionSummary {
@@ -148,12 +172,12 @@ function toPublicVersion(version: ConfigurationVersion): PublicConfigurationVers
 }
 
 export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) => {
-  const { service, publishing, validation } = deps.services.configurations;
+  const { service, publishing } = deps.services.configurations;
   const typed = api.withTypeProvider<ZodTypeProvider>();
 
   // A page of what the token's user can see, most recently updated first (the
-  // browser list's cursor), each with its latest version's number and pin and
-  // its highest published number, read by one statement.
+  // browser list's cursor), each with its latest and latest published
+  // versions' numbers, read by one statement.
   typed.get(
     "/configurations",
     {
@@ -176,8 +200,8 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
   );
 
   // The configuration and its version 1 in one transaction (the service's
-  // create), holding the text as given with an empty graph, at the
-  // distribution named or the catalog's default.
+  // create), holding the text as given, unchecked, with an empty graph, at
+  // the distribution named or the catalog's default.
   typed.post(
     "/configurations",
     {
@@ -185,7 +209,7 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
       bodyLimit: CONTENT_BODY_LIMIT,
       schema: {
         body: PublicCreateConfigurationRequestSchema,
-        response: { 201: PublicConfigurationDetailSchema, ...writeErrorResponses },
+        response: { 201: PublicConfigurationSchema, ...writeErrorResponses },
       },
     },
     async (request, reply) => {
@@ -198,30 +222,33 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
         ...(distribution !== undefined && { collectorDistribution: distribution }),
         content: { yamlContent: yaml, nodes: [], edges: [], pipelines: [] },
       });
-      const detail = await service.getDetail(actor, organizationId, created.id);
-      return reply.status(201).header("cache-control", NO_STORE).send(toPublicConfigurationDetail(detail, organizationId));
+      const read = await service.getWithFacts(actor, organizationId, created.id);
+      return oneResource(reply.status(201), read.configuration.updatedAt)
+        .header("location", configurationLocation(created.id))
+        .send(toPublicConfiguration(read, organizationId));
     },
   );
 
-  // One configuration, with its latest version's text.
+  // One configuration, with its latest versions' numbers.
   typed.get(
     "/configurations/:configurationId",
     {
       config: { access: "read" },
       schema: {
         params: ConfigurationParamsSchema,
-        response: { 200: PublicConfigurationDetailSchema, ...readErrorResponses },
+        response: { 200: PublicConfigurationSchema, ...readErrorResponses },
       },
     },
     async (request, reply) => {
       const actor = apiActorOf(request);
       const { organizationId } = actor.context;
-      const detail = await service.getDetail(actor, organizationId, request.params.configurationId);
-      return reply.header("cache-control", NO_STORE).send(toPublicConfigurationDetail(detail, organizationId));
+      const read = await service.getWithFacts(actor, organizationId, request.params.configurationId);
+      return oneResource(reply, read.configuration.updatedAt).send(toPublicConfiguration(read, organizationId));
     },
   );
 
-  // The name, the description (null clears it), both or neither.
+  // The name, the description (null clears it), both or neither; with
+  // `If-Match`, only over the configuration as the caller read it.
   typed.patch(
     "/configurations/:configurationId",
     {
@@ -229,41 +256,49 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
       schema: {
         params: ConfigurationParamsSchema,
         body: PublicUpdateConfigurationRequestSchema,
-        response: { 200: PublicConfigurationDetailSchema, ...writeErrorResponses },
+        response: { 200: PublicConfigurationSchema, ...conditionalWriteErrorResponses },
       },
     },
     async (request, reply) => {
       const actor = apiActorOf(request);
       const { organizationId } = actor.context;
       const { name, description } = request.body;
-      const updated = await service.update(actor, organizationId, request.params.configurationId, {
-        ...(name !== undefined && { name }),
-        ...(description !== undefined && { description }),
-      });
-      const detail = await service.getDetail(actor, organizationId, updated.id);
-      return reply.header("cache-control", NO_STORE).send(toPublicConfigurationDetail(detail, organizationId));
+      const ifMatch = ifMatchOf(request);
+      const updated = await service.update(
+        actor,
+        organizationId,
+        request.params.configurationId,
+        { ...(name !== undefined && { name }), ...(description !== undefined && { description }) },
+        ifMatch === undefined ? {} : { ifMatch },
+      );
+      const read = await service.getWithFacts(actor, organizationId, updated.id);
+      return oneResource(reply, read.configuration.updatedAt).send(toPublicConfiguration(read, organizationId));
     },
   );
 
-  // Every version, highest first; small and bounded, so one page.
+  // Every version, or only the drafts or the published ones, highest
+  // first; small and bounded, so one page.
   typed.get(
     "/configurations/:configurationId/versions",
     {
       config: { access: "read" },
       schema: {
         params: ConfigurationParamsSchema,
+        querystring: PublicListConfigurationVersionsQuerySchema,
         response: { 200: PublicConfigurationVersionsSchema, ...readErrorResponses },
       },
     },
     async (request, reply) => {
       const actor = apiActorOf(request);
-      const versions = await service.listVersions(actor, actor.context.organizationId, request.params.configurationId, "all");
+      const { status } = request.query;
+      const versions = await service.listVersions(actor, actor.context.organizationId, request.params.configurationId, status ?? "all");
       return reply.header("cache-control", NO_STORE).send({ items: versions.map(toPublicVersionSummary), nextCursor: null });
     },
   );
 
   // The next version, from the latest (its pin, suites and validation
-  // pipelines), holding the text as given.
+  // pipelines), holding the text, validated first on that pin unless
+  // `?validate=false` (the service's `appendVersion`).
   typed.post(
     "/configurations/:configurationId/versions",
     {
@@ -271,8 +306,9 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
       bodyLimit: CONTENT_BODY_LIMIT,
       schema: {
         params: ConfigurationParamsSchema,
+        querystring: PublicCreateConfigurationVersionQuerySchema,
         body: PublicCreateConfigurationVersionRequestSchema,
-        response: { 201: PublicConfigurationVersionSchema, ...writeErrorResponses },
+        response: { 201: PublicConfigurationVersionSchema, ...appendErrorResponses },
       },
     },
     async (request, reply) => {
@@ -281,8 +317,11 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
       const version = await service.appendVersion(actor, actor.context.organizationId, request.params.configurationId, {
         yamlContent: yaml,
         label: label ?? undefined,
+        validate: request.query.validate,
       });
-      return reply.status(201).header("cache-control", NO_STORE).send(toPublicVersion(version));
+      return oneResource(reply.status(201), version.updatedAt)
+        .header("location", `${configurationLocation(version.configurationId)}/versions/${version.versionNumber}`)
+        .send(toPublicVersion(version));
     },
   );
 
@@ -302,19 +341,14 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
       const { configurationId, versionNumber } = request.params;
       const versionId = await service.versionIdOf(actor, organizationId, configurationId, versionNumber);
       const { version } = await service.getVersion(actor, organizationId, configurationId, versionId);
-      return reply.header("cache-control", NO_STORE).send(toPublicVersion(version));
+      return oneResource(reply, version.updatedAt).send(toPublicVersion(version));
     },
   );
 
-  // A draft's text and pin merged over it, the stored graph kept, in one
-  // transaction under the configuration's lock (`patchVersion`), so no
-  // check-then-update race can arise.
-  // With `?validate=true` the merged text is validated first through the
-  // validation service and its limit (`validateVersion`, as the editor's
-  // check): invalid is 422 `configuration_invalid`, a retired pin 400
-  // `collector_version_retired`, and nothing is saved; a save landing
-  // between the validation and the write is 409
-  // `configuration_version_changed`.
+  // A draft's text and pin merged over it, the stored graph kept, under the
+  // configuration's lock (the service's `patchVersion`). With
+  // `?validate=true` the merged text is validated first; with `If-Match`,
+  // only over the save the caller read.
   typed.patch(
     "/configurations/:configurationId/versions/:versionNumber",
     {
@@ -332,55 +366,42 @@ export const registerConfigurationPublicRoutes: PublicApiArea = (api, { deps }) 
       const { organizationId } = actor.context;
       const { configurationId, versionNumber } = request.params;
       const { yaml, collectorVersion } = request.body;
+      const ifMatch = ifMatchOf(request);
       const versionId = await service.versionIdOf(actor, organizationId, configurationId, versionNumber);
-      // The save the validation read: the PATCH writes only over it, so the
-      // text validated is the text saved.
-      let validatedAt: Date | undefined;
-      if (request.query.validate) {
-        const { version } = await service.getVersion(actor, organizationId, configurationId, versionId);
-        // A published version is 409 before anything is checked.
-        if (version.publishedAt !== null) throw configurationVersionPublished();
-        const answer = await validation.validateVersion(actor, organizationId, configurationId, versionId, {
-          yaml: yaml ?? version.yamlContent,
-          collectorVersion,
-        });
-        if (answer.status === "retired") throw collectorVersionRetired();
-        if (answer.status === "invalid") throw configurationInvalid(answer.errors);
-        validatedAt = version.updatedAt;
-      }
-      // A save landing between the validation and this write is 409
-      // `configuration_version_changed`, and nothing is saved.
       const saved = await service.patchVersion(actor, organizationId, configurationId, versionId, {
         yamlContent: yaml,
         collectorVersion,
-        ...(validatedAt !== undefined && { expectedUpdatedAt: validatedAt }),
+        validate: request.query.validate,
+        ...(ifMatch !== undefined && { ifMatch }),
       });
-      return reply.header("cache-control", NO_STORE).send(toPublicVersion(saved));
+      return oneResource(reply, saved.updatedAt).send(toPublicVersion(saved));
     },
   );
 
   // The publishing service's publish, with no `expectedUpdatedAt` (the caller
-  // has no tab: what is saved is published). It is idempotent: a published
-  // version answers 200 with the configuration unchanged, its published time
-  // never restamped. An empty text keeps 409 `configuration_version_empty`.
-  // The answer is the configuration.
+  // has no tab: what is saved is published) but the caller's `If-Match`. It
+  // is idempotent: a published version answers 200 as it is, its published
+  // time never restamped. An empty text keeps 409
+  // `configuration_version_empty`. The answer is the version.
   typed.post(
     "/configurations/:configurationId/versions/:versionNumber/publish",
     {
       config: { access: "write" },
       schema: {
         params: VersionParamsSchema,
-        response: { 200: PublicConfigurationDetailSchema, ...publishErrorResponses },
+        response: { 200: PublicConfigurationVersionSchema, ...publishErrorResponses },
       },
     },
     async (request, reply) => {
       const actor = apiActorOf(request);
       const { organizationId } = actor.context;
       const { configurationId, versionNumber } = request.params;
+      const ifMatch = ifMatchOf(request);
       const versionId = await service.versionIdOf(actor, organizationId, configurationId, versionNumber);
-      await publishing.publishVersion(actor, organizationId, configurationId, versionId);
-      const detail = await service.getDetail(actor, organizationId, configurationId);
-      return reply.header("cache-control", NO_STORE).send(toPublicConfigurationDetail(detail, organizationId));
+      await publishing.publishVersion(actor, organizationId, configurationId, versionId, ifMatch === undefined ? {} : { ifMatch });
+      // The version as published, with its text: a publish never moves its `updatedAt`, so its tag stays.
+      const { version } = await service.getVersion(actor, organizationId, configurationId, versionId);
+      return oneResource(reply, version.updatedAt).send(toPublicVersion(version));
     },
   );
 };

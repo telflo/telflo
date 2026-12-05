@@ -133,6 +133,27 @@ describe("TelfloApi's requests", () => {
     expect(calls[0]?.headers["content-type"]).toContain("application/json");
   });
 
+  it("sends a versions list's ?status and an append's ?validate, only when given [3.17]", async () => {
+    const { api, calls } = apiWith(
+      json(200, { items: [], nextCursor: null }),
+      json(200, { items: [], nextCursor: null }),
+      json(201, { versionNumber: 2 }),
+      json(201, { versionNumber: 3 }),
+    );
+
+    await api.configurations.listVersions(CONFIGURATION, { status: "draft" });
+    await api.configurations.listVersions(CONFIGURATION);
+    await api.configurations.createVersion(CONFIGURATION, { yaml: "a: 1\n" }, { validate: false });
+    await api.configurations.createVersion(CONFIGURATION, { yaml: "a: 1\n" });
+
+    expect(calls.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      `GET ${PREFIX}/configurations/${CONFIGURATION}/versions?status=draft`,
+      `GET ${PREFIX}/configurations/${CONFIGURATION}/versions`,
+      `POST ${PREFIX}/configurations/${CONFIGURATION}/versions?validate=false`,
+      `POST ${PREFIX}/configurations/${CONFIGURATION}/versions`,
+    ]);
+  });
+
   it("keeps a pipeline name's / and encodes the rest of it [2.24]", async () => {
     const { api, calls } = apiWith(json(200, { pipeline: "logs/a b" }));
 

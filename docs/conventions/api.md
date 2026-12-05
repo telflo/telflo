@@ -64,7 +64,7 @@ with its headers.
 |---|---|
 | none (the open routes) | `GET /health`, `GET /openapi.json`, `GET /docs/` (the reference page; `/docs` answers `301` to it); `POST /validate/anonymous` |
 | read | `GET /whoami`, `GET /orgs`; `GET /configurations`, `/configurations/{configurationId}`, its `/versions` and `/versions/{versionNumber}`; `GET …/versions/{versionNumber}/validation-pipelines`; `POST /validate`; `POST /ottl/lint`; `GET /fleets`, `/fleets/{fleetId}/groups`, `/fleets/{fleetId}/groups/{groupId}`; `GET /flows`, `/flows/{slug}`; `GET /test-runs/{runId}` and its `/output` |
-| write | `POST /configurations`, `PATCH /configurations/{configurationId}`; `POST …/versions`, `PATCH …/versions/{versionNumber}` (`?validate=true` validates first), `POST …/versions/{versionNumber}/publish`; `PUT …/validation-pipelines/{pipeline}` (the name may hold `/`); `POST /fleets`, `POST /fleets/{fleetId}/groups`, `PATCH /fleets/{fleetId}/groups/{groupId}`, `POST /fleets/{fleetId}/install`; `POST /test-runs` |
+| write | `POST /configurations`, `PATCH /configurations/{configurationId}`; `POST …/versions` (validates first unless `?validate=false`), `PATCH …/versions/{versionNumber}` (`?validate=true` validates first), `POST …/versions/{versionNumber}/publish`; `PUT …/validation-pipelines/{pipeline}` (the name may hold `/`); `POST /fleets`, `POST /fleets/{fleetId}/groups`, `PATCH /fleets/{fleetId}/groups/{groupId}`, `POST /fleets/{fleetId}/install`; `POST /test-runs` |
 
 **The anonymous validate:** `POST /api/public/v1/validate/anonymous`
 validates a text with no token and no organization, for `telflo validate`
@@ -102,6 +102,17 @@ route answers `403 insufficient_access`.
   theirs no longer) answers one `403 organization_access_denied`, which
   never says which. `/orgs` lists the organizations to choose from. A
   service account's token ignores the header.
+- **`ETag` and `If-Match`** for concurrent edits, on configurations and
+  their versions (`http/entity-tags.ts`): every reply of one configuration
+  or one version carries its `ETag`, a strong, opaque tag built from its
+  `updatedAt`, which a client sends back but never reads. `PATCH` of a
+  configuration or a version and a version's publish take `If-Match`: a tag
+  the resource no longer has is `412 precondition_failed`, nothing written;
+  `*` matches anything, a list matches if one tag does, a weak tag never
+  does. Without `If-Match` the write is unchecked: the last write wins. The
+  services check it where they check the web's `expectedUpdatedAt`, which
+  the cookie routes keep, with their `409`. A create's `201` carries
+  `Location`, a path under `/api/public/v1`.
 - **CORS** allows no `authorization` header, so a cross-origin browser page
   can't call the surface. The reference page is served on the same origin.
 

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { VARIABLE_NAME_MAXIMUM_LENGTH } from "@telflo/contracts";
 import type { FastifyBaseLogger } from "fastify";
 import type { RunAfterResponse } from "../../http/after-response.js";
+import { ifMatchHolds, preconditionFailed, type IfMatch } from "../../http/entity-tags.js";
 import {
   OpampServerMisconfigurationError,
   sha256Hex,
@@ -83,6 +84,12 @@ export interface PublishOptions {
    * saved.
    */
   expectedUpdatedAt?: Date;
+  /**
+   * The public API's `If-Match`: a tag that isn't the version's (its last
+   * save, published or not) is 412 `precondition_failed` before anything
+   * else is checked or called. Left out, what is saved is published.
+   */
+  ifMatch?: IfMatch;
 }
 
 export interface IPublishingService {
@@ -92,7 +99,8 @@ export interface IPublishingService {
    * concurrent publish found by the record) is answered as it is, nothing
    * written, so a retry or a second surface's publish succeeds; only when
    * the caller's `expectedUpdatedAt`, or the text the record checked, isn't
-   * what was published is it 409 `configuration_version_published`. 404
+   * what was published is it 409 `configuration_version_published`; a stale
+   * `ifMatch`, published or not, is 412 `precondition_failed`. 404
    * `configuration_not_found` for a configuration the caller can't see (a
    * malformed id included), then 404 `configuration_version_not_found` for a
    * version that isn't one of its own; 409
@@ -173,6 +181,7 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
     configurationId: string,
     versionId: string | undefined,
     expectedUpdatedAt: Date | undefined,
+    ifMatch: IfMatch | undefined,
   ): Promise<{ kind: "publish"; target: PublishTarget } | { kind: "published"; version: ConfigurationVersionSummary }> {
     return withTransaction(actor.context, async (transaction) => {
       // The organization and the membership, live, as every write reads
@@ -185,6 +194,9 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
       const version =
         versionId === undefined ? undefined : await transaction.versions.find(configuration.id, versionId);
       if (!version) throw configurationVersionNotFound();
+      // The caller's precondition first, whatever the version's state: an
+      // idempotent publish of a version they didn't read is still refused.
+      if (ifMatch !== undefined && !ifMatchHolds(ifMatch, version.updatedAt)) throw preconditionFailed();
       const sawThisSave = expectedUpdatedAt === undefined || version.updatedAt.getTime() === expectedUpdatedAt.getTime();
       if (version.publishedAt !== null) {
         // Published already, as the caller asked: answered as it is,
@@ -296,7 +308,7 @@ export function createPublishingService(deps: PublishingDependencies): IPublishi
       assertActiveOrganization(actor, organizationId);
       const id = canonicalIdOf(configurationId);
       if (id === undefined) throw configurationNotFound();
-      const checked = await check(actor, id, canonicalIdOf(versionId), options.expectedUpdatedAt);
+      const checked = await check(actor, id, canonicalIdOf(versionId), options.expectedUpdatedAt, options.ifMatch);
       if (checked.kind === "published") return checked.version;
       const { target } = checked;
       // A reference no variable can satisfy is refused before anything is written, on either side.

@@ -5057,8 +5057,8 @@ step "create a configuration (201), PATCH its version 1 ?validate=true with the 
 public_api_call public_api_write_token POST /configurations "$public_api_file"
 [ "$status" = "201" ] || fail "creating the public API configuration returned HTTP $status: $(reply_code)"
 public_api_configuration_id=$(reply_json '.id // empty')
-[ -n "$public_api_configuration_id" ] && public_api_reply_is --arg org "$group_id" '.organizationId == $org and .versionNumber == 1' ||
-  fail "the public API configuration's create answered no id or another organization: $(reply_json -c '{organizationId, versionNumber}')"
+[ -n "$public_api_configuration_id" ] && public_api_reply_is --arg org "$group_id" '.organizationId == $org and .latestVersionNumber == 1' ||
+  fail "the public API configuration's create answered no id or another organization: $(reply_json -c '{organizationId, latestVersionNumber}')"
 public_api_body invalid --arg yaml "$PUBLIC_API_INVALID_YAML" '{yaml: $yaml}'
 public_api_call public_api_write_token PATCH "/configurations/$public_api_configuration_id/versions/1?validate=true" "$public_api_file"
 [ "$status" = "422" ] && [ "$(reply_code)" = "configuration_invalid" ] ||
@@ -5078,9 +5078,9 @@ public_api_call public_api_read_token GET "/configurations/$public_api_configura
 [ "$status" = "200" ] && public_api_reply_is --arg name "logs/$PIPELINE_MARKER" '[.items[] | select(.pipeline == $name) | .rules | length] == [1]' ||
   fail "the version's validation pipelines returned HTTP $status, or not the marker's pipeline with its one rule"
 
-step "publish version 1 (200): the opamp-server holds it"
+step "publish version 1 (200, the version): the opamp-server holds it"
 public_api_call public_api_write_token POST "/configurations/$public_api_configuration_id/versions/1/publish"
-[ "$status" = "200" ] && public_api_reply_is '.publishedVersionNumber == 1 and .isPublished == true' ||
+[ "$status" = "200" ] && public_api_reply_is '.versionNumber == 1 and .status == "published"' ||
   fail "publishing the public API configuration's version 1 returned HTTP $status: $(reply_code)"
 stack_smoke publications "$group_id" "$public_api_configuration_id" 1 ||
   fail "the opamp-server doesn't hold the public API configuration's published version (above)"

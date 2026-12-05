@@ -1,6 +1,8 @@
 import {
+  CONFIGURATION_INVALID_MESSAGE,
   FLEETS_UNAVAILABLE_AT_DELETE_MESSAGE,
   type ConfigurationErrorCode,
+  type ConfigurationValidationError,
   type FleetErrorCode,
 } from "@telflo/contracts";
 import { AppError } from "../../errors.js";
@@ -92,6 +94,39 @@ export function configurationVersionChangedWhileValidating(): AppError {
     "configuration_version_changed" satisfies ConfigurationErrorCode,
     "This version changed while it was being validated. Nothing was saved. Try again.",
     409,
+  );
+}
+
+/**
+ * The public API's version append, validating, when another version was
+ * appended, or the latest's pin changed, between its validation and the
+ * write: the new version wouldn't take the pin its text was validated on,
+ * so nothing is saved. `configurationVersionChanged`'s code, with its own
+ * words.
+ */
+export function configurationChangedWhileValidating(): AppError {
+  return new AppError(
+    "configuration_version_changed" satisfies ConfigurationErrorCode,
+    "The configuration's latest version changed while this one was being validated. Nothing was saved. Try again.",
+    409,
+  );
+}
+
+/**
+ * A text that didn't validate (422 `configuration_invalid`), the public
+ * API's validated writes' refusal: its fixed words, with the collector's
+ * messages and component paths, copied field by field, in
+ * `details.errors`. Those go only into the reply's body, which no log line
+ * or audit row holds (the error handler logs no 4xx) and no cache keeps
+ * (`no-store`).
+ */
+export function configurationInvalid(errors: readonly ConfigurationValidationError[]): AppError {
+  return new AppError(
+    "configuration_invalid" satisfies ConfigurationErrorCode,
+    CONFIGURATION_INVALID_MESSAGE,
+    422,
+    { errors: errors.map(({ message, componentPath }) => ({ message, componentPath })) },
+    { "cache-control": "no-store" },
   );
 }
 

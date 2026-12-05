@@ -15,10 +15,33 @@ release's images, Helm chart and Compose install are on its
   typed client of the public API, with one method per operation of its
   OpenAPI document and types generated from it, the test spec format, and
   the workflows a CLI and the MCP server will share. The new CLI and MCP
-  server are built on it.
+  server are built on it. Its first workflows pull a configuration's
+  version, push a text as a draft's new text or as the next version
+  (validated, and published if asked), and read a version's validation
+  rules.
+- Public API: concurrent edits of configurations and versions. Every reply
+  of one configuration or one version carries an `ETag`, and their writes
+  (`PATCH` of a configuration or a version, and a version's publish) take
+  `If-Match`: a tag the resource no longer has answers
+  `412 precondition_failed`, writing nothing. Without `If-Match` a write is
+  unchecked, as before. A create's `201` carries `Location`.
+- Public API: `GET /configurations/{id}/versions?status=draft` or
+  `?status=published` lists only the drafts or only the published versions.
 
 ### Changed
 
+- Public API: a configuration's reply is its own data:
+  `{ id, name, description, organizationId, updatedAt, latestVersionNumber, latestPublishedVersionNumber }`.
+  `versionNumber` and `publishedVersionNumber` are renamed
+  `latestVersionNumber` and `latestPublishedVersionNumber`, and `yaml`,
+  `distribution`, `collectorVersion` and `isPublished` are gone: a version
+  holds the YAML and the collector (`GET …/versions/{n}`).
+- Public API: `POST /configurations/{id}/versions` validates the YAML first,
+  on the collector version the new version takes from the latest: an
+  invalid one answers `422 configuration_invalid` with the validator's
+  errors, saving nothing. `?validate=false` stores it as given, as before.
+- Public API: publishing a version answers the version, not the
+  configuration.
 - Publishing a version that is already published succeeds, in the editor
   as on the public API: it answers the version as it was published, with
   nothing sent or written again. Before, the editor's Publish refused it

@@ -129,6 +129,8 @@ interface CallOptions {
   versionNumber?: string | number;
   /** The path after `/validation-pipelines/`, as sent (raw: a test chooses its encoding). */
   pipelinePath?: string;
+  /** A query string, `?` included. */
+  query?: string;
   payload?: unknown;
 }
 
@@ -313,7 +315,7 @@ describe("the public validation pipelines routes", () => {
     const url = route
       .replace(":configurationId", encodeURIComponent(options.configurationId ?? ""))
       .replace(":versionNumber", String(options.versionNumber ?? 1))
-      .replace("*", options.pipelinePath ?? "");
+      .replace("*", options.pipelinePath ?? "") + (options.query ?? "");
     const response = await server.inject({
       method: method as "GET",
       url,
@@ -922,7 +924,12 @@ describe("the public validation pipelines routes", () => {
       const target = await configurationOf(org.id, org.accountUserId);
       await personsPipeline(target, org.accountUserId, "logs", 1);
       expect((await put(org.write, target, "logs", [TEXT_RULE, TEXT_RULE])).statusCode).toBe(200);
-      const appended = await call("POST", ROUTE.versions, org.write, { configurationId: target.configurationId, payload: { yaml: YAML } });
+      // Unchecked: the copy is what's under test, and this server's validator is never to be asked.
+      const appended = await call("POST", ROUTE.versions, org.write, {
+        configurationId: target.configurationId,
+        query: "?validate=false",
+        payload: { yaml: YAML },
+      });
       expect(appended.statusCode).toBe(201);
       const listed = await call("GET", ROUTE.list, org.read, { configurationId: target.configurationId, versionNumber: 2 });
       expect(listed.json<{ items: PipelineBody[] }>().items[0]!.rules.map((rule) => rule.isApiOwned)).toEqual([false, true, true]);

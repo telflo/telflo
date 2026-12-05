@@ -14,13 +14,13 @@ export interface paths {
         };
         /**
          * List configurations
-         * @description The configurations the token's user can see in the organization: every published one and the user's own drafts. Most recently updated first, a page at a time: pass the reply's `nextCursor` as `cursor` for the next. Each item is a summary without YAML, with its latest version's number and collector version and its highest published version's number.
+         * @description The configurations the token's user can see in the organization: every published one and the user's own drafts. Most recently updated first, a page at a time: pass the reply's `nextCursor` as `cursor` for the next. Each item is the configuration's own data, with its latest and latest published versions' numbers; a version holds the YAML and the collector.
          */
         get: operations["listConfigurations"];
         put?: never;
         /**
          * Create a configuration
-         * @description Creates a draft configuration and its version 1, holding the YAML as given (not validated: call `POST /validate`, or PATCH the version with `?validate=true`). `distribution` is the collector distribution it is built for, fixed for its life; left out, the default (`otelcol-contrib`).
+         * @description Creates a draft configuration and its version 1, holding the YAML as given (not validated: call `POST /validate`, or PATCH the version with `?validate=true`). `distribution` is the collector distribution it is built for, fixed for its life; left out, the default (`otelcol-contrib`). Answers the configuration, with its `Location`.
          */
         post: operations["createConfiguration"];
         delete?: never;
@@ -41,7 +41,7 @@ export interface paths {
         };
         /**
          * Get a configuration
-         * @description A configuration with its latest version's YAML. Another member's draft, another organization's configuration and a malformed id answer 404 `configuration_not_found`.
+         * @description A configuration, with its latest and latest published versions' numbers: read a version for its YAML and collector. Another member's draft, another organization's configuration and a malformed id answer 404 `configuration_not_found`.
          */
         get: operations["getConfiguration"];
         put?: never;
@@ -51,7 +51,7 @@ export interface paths {
         head?: never;
         /**
          * Change a configuration's name or description
-         * @description Merge-patch: send `name`, `description`, both or neither. A null `description` clears it. The YAML lives on versions.
+         * @description Merge-patch: send `name`, `description`, both or neither. A null `description` clears it. The YAML lives on versions. With `If-Match`, only over the configuration as it was read: a version saved, appended or published since changes its tag too.
          */
         patch: operations["updateConfiguration"];
         trace?: never;
@@ -68,13 +68,13 @@ export interface paths {
         };
         /**
          * List a configuration's versions
-         * @description Every version, highest number first, without YAML. Not paginated: `nextCursor` is always null.
+         * @description Every version, highest number first, without YAML; with `status`, only the drafts or only the published ones, so the first item is the latest of that status. Not paginated: `nextCursor` is always null.
          */
         get: operations["listConfigurationVersions"];
         put?: never;
         /**
          * Append a version
-         * @description Appends the next version, holding the YAML as given (not validated), from the latest version: its collector version, test suites and validation pipelines are carried over.
+         * @description Appends the next version from the latest version: its collector version, test suites and validation pipelines are carried over. The YAML is validated first on that collector version, and an invalid one is refused with the validator's errors in `details.errors`; `?validate=false` stores it as given. Nothing is saved on any refusal. Answers the version, with its `Location`.
          */
         post: operations["createConfigurationVersion"];
         delete?: never;
@@ -107,7 +107,7 @@ export interface paths {
         head?: never;
         /**
          * Change a draft version's YAML or collector version
-         * @description Merge-patch over a draft: send `yaml`, `collectorVersion`, both or neither; a field left out keeps the one stored. A published version can't change: append a new version instead. With `?validate=true` the resulting YAML is validated first, and an invalid one is refused with the validator's errors in `details.errors`; the YAML validated is the YAML saved (a save landing in between is refused). Nothing is saved on any refusal.
+         * @description Merge-patch over a draft: send `yaml`, `collectorVersion`, both or neither; a field left out keeps the one stored. A published version can't change: append a new version instead. With `?validate=true` the resulting YAML is validated first, and an invalid one is refused with the validator's errors in `details.errors`; the YAML validated is the YAML saved (a save landing in between is refused). With `If-Match`, only over the version as it was read, checked before validating. Nothing is saved on any refusal.
          */
         patch: operations["updateConfigurationVersion"];
         trace?: never;
@@ -128,7 +128,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a version
-         * @description Publishes the version as it is saved, so collector groups can be assigned to it. Idempotent: a published version answers 200 as it is, its published time unchanged. No body.
+         * @description Publishes the version as it is saved, so collector groups can be assigned to it. Idempotent: a published version answers 200 as it is, its published time unchanged. With `If-Match`, only the version as it was read, published already or not. No body. Answers the version.
          */
         post: operations["publishConfigurationVersion"];
         delete?: never;
@@ -566,44 +566,20 @@ export interface components {
         };
         /** @description 1 to 80 characters, not starting or ending with a space, no control character; a kubernetes-supervisor fleet's is `cluster` or a gateway's name. */
         CollectorGroupName: string;
-        /** @description A configuration without its YAML. */
+        /** @description A configuration's own data, with its latest and latest published versions' numbers. A version holds the YAML and the collector. */
         Configuration: {
-            /** @description The latest version's collector version. */
-            collectorVersion: string;
             description: string;
-            /** @description The collector distribution it is built for, fixed when it was created. */
-            distribution: string;
             /** Format: uuid */
             id: string;
-            /** @description Whether at least one of its versions is published. */
-            isPublished: boolean;
+            /** @description The highest published version's number, or null when none is published. */
+            latestPublishedVersionNumber: number | null;
+            /** @description The highest version's number. */
+            latestVersionNumber: number;
             name: string;
             /** Format: uuid */
             organizationId: string;
-            /** @description The highest published version's number, or null for a draft. */
-            publishedVersionNumber: number | null;
             /** Format: date-time */
             updatedAt: string;
-            /** @description The latest version's number. */
-            versionNumber: number;
-        };
-        /** @description A configuration with its latest version's YAML. */
-        ConfigurationDetail: {
-            collectorVersion: string;
-            description: string;
-            distribution: string;
-            /** Format: uuid */
-            id: string;
-            isPublished: boolean;
-            name: string;
-            /** Format: uuid */
-            organizationId: string;
-            publishedVersionNumber: number | null;
-            /** Format: date-time */
-            updatedAt: string;
-            versionNumber: number;
-            /** @description The latest version's YAML, exactly as saved. */
-            yaml: string;
         };
         /** @description Trimmed, 1 to 200 characters, not only spaces, without U+0000 or a lone surrogate. */
         ConfigurationName: string;
@@ -1395,6 +1371,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description `precondition_failed`: `If-Match` names no tag the resource has now; it changed since it was read. Nothing was written: read it again. */
+        PreconditionFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Over 60 requests a minute for this token, or a feature's own limit (`rate_limited`). */
         RateLimited: {
             headers: {
@@ -1425,6 +1410,26 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description `rate_limited`: over 60 requests a minute for this token; `validation_rate_limited`: validating, too many checks by the token's user in the last minute, or at once. */
+        ValidationRateLimited: {
+            headers: {
+                /** @description Seconds until the window ends. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Validating: `validation_unavailable`, the validator couldn't check the YAML; `variables_unavailable`, the organization variables it references couldn't be read. */
+        ValidationUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
     };
     parameters: {
         /** @description The configuration's id. One that isn't a UUID answers 404, as an unknown one does. */
@@ -1433,13 +1438,20 @@ export interface components {
         FleetId: string;
         /** @description The group's id. One that isn't a UUID answers 404 `collector_group_not_found`, as an unknown one does. */
         GroupId: string;
+        /** @description Write only over the resource as it was read: its `ETag`, a list of tags, or `*` for any. A weak tag never matches. A tag that isn't the resource's is 412 `precondition_failed`, nothing written. Left out, the write is unchecked: the last write wins. */
+        IfMatch: string;
         /** @description The run's id, as `POST /test-runs` answered it. */
         RunId: string;
         /** @description A version's number, a positive integer written plainly (no sign, leading zero or exponent). */
         VersionNumber: string;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description The configuration's tag: strong and opaque, it changes whenever the configuration or any of its versions does. Send it back in `If-Match`; don't read it. */
+        ConfigurationETag: string;
+        /** @description The version's tag: strong and opaque, it changes whenever the version's YAML or collector version does. Send it back in `If-Match`; don't read it. */
+        ConfigurationVersionETag: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -1494,13 +1506,16 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The configuration, with its version 1's YAML. */
+            /** @description The configuration. */
             201: {
                 headers: {
+                    ETag: components["headers"]["ConfigurationETag"];
+                    /** @description The configuration's path, `/api/public/v1/configurations/{configurationId}`. */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConfigurationDetail"];
+                    "application/json": components["schemas"]["Configuration"];
                 };
             };
             /** @description `invalid_request`: a body that isn't the schema's; `collector_distribution_unknown`: a distribution that isn't offered; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
@@ -1539,13 +1554,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The configuration, with its latest version's YAML. */
+            /** @description The configuration. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ConfigurationETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConfigurationDetail"];
+                    "application/json": components["schemas"]["Configuration"];
                 };
             };
             400: components["responses"]["ConfigurationOrganizationRequired"];
@@ -1558,7 +1574,10 @@ export interface operations {
     updateConfiguration: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Write only over the resource as it was read: its `ETag`, a list of tags, or `*` for any. A weak tag never matches. A tag that isn't the resource's is 412 `precondition_failed`, nothing written. Left out, the write is unchecked: the last write wins. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The configuration's id. One that isn't a UUID answers 404, as an unknown one does. */
                 configurationId: components["parameters"]["ConfigurationId"];
@@ -1571,13 +1590,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The configuration as it now is, with its latest version's YAML. */
+            /** @description The configuration as it now is. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ConfigurationETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConfigurationDetail"];
+                    "application/json": components["schemas"]["Configuration"];
                 };
             };
             400: components["responses"]["ConfigurationInvalidRequest"];
@@ -1592,13 +1612,17 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            412: components["responses"]["PreconditionFailed"];
             413: components["responses"]["ConfigurationBodyTooLarge"];
             429: components["responses"]["RateLimited"];
         };
     };
     listConfigurationVersions: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the versions with this status. */
+                status?: "draft" | "published";
+            };
             header?: never;
             path: {
                 /** @description The configuration's id. One that isn't a UUID answers 404, as an unknown one does. */
@@ -1617,7 +1641,15 @@ export interface operations {
                     "application/json": components["schemas"]["ConfigurationVersionList"];
                 };
             };
-            400: components["responses"]["ConfigurationOrganizationRequired"];
+            /** @description `invalid_request`: a `status` that isn't `draft` or `published`, or another parameter; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ConfigurationReadForbidden"];
             404: components["responses"]["ConfigurationNotFound"];
@@ -1626,7 +1658,10 @@ export interface operations {
     };
     createConfigurationVersion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Validate the YAML before saving. */
+                validate?: "true" | "false";
+            };
             header?: never;
             path: {
                 /** @description The configuration's id. One that isn't a UUID answers 404, as an unknown one does. */
@@ -1643,13 +1678,24 @@ export interface operations {
             /** @description The new version. */
             201: {
                 headers: {
+                    ETag: components["headers"]["ConfigurationVersionETag"];
+                    /** @description The version's path, `/api/public/v1/configurations/{configurationId}/versions/{versionNumber}`. */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigurationVersion"];
                 };
             };
-            400: components["responses"]["ConfigurationInvalidRequest"];
+            /** @description `invalid_request`: a body or a `validate` that isn't the schema's; `collector_version_retired`: validating, the latest version's collector version is retired; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ConfigurationWriteForbidden"];
             /** @description `configuration_not_found`: one the token's user can't see, or a malformed id; `organization_not_found`: the token's organization or membership went away meanwhile. */
@@ -1661,8 +1707,27 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description `configuration_version_changed`: validating, another version was appended, or the latest's collector version changed, between the validation and this write. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["ConfigurationContentTooLarge"];
-            429: components["responses"]["RateLimited"];
+            /** @description `configuration_invalid`: the YAML didn't validate. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigurationVersionInvalidError"];
+                };
+            };
+            429: components["responses"]["ValidationRateLimited"];
+            503: components["responses"]["ValidationUnavailable"];
         };
     };
     getConfigurationVersion: {
@@ -1682,6 +1747,7 @@ export interface operations {
             /** @description The version. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ConfigurationVersionETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1701,7 +1767,10 @@ export interface operations {
                 /** @description Validate the resulting YAML before saving. */
                 validate?: "true" | "false";
             };
-            header?: never;
+            header?: {
+                /** @description Write only over the resource as it was read: its `ETag`, a list of tags, or `*` for any. A weak tag never matches. A tag that isn't the resource's is 412 `precondition_failed`, nothing written. Left out, the write is unchecked: the last write wins. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The configuration's id. One that isn't a UUID answers 404, as an unknown one does. */
                 configurationId: components["parameters"]["ConfigurationId"];
@@ -1719,6 +1788,7 @@ export interface operations {
             /** @description The version as it now is. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ConfigurationVersionETag"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1737,7 +1807,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["ConfigurationWriteForbidden"];
             404: components["responses"]["ConfigurationVersionNotFound"];
-            /** @description `configuration_version_published`: the version is published; `configuration_version_changed`: with `?validate=true`, the version was saved between its validation and this write. */
+            /** @description `configuration_version_published`: the version is published; `configuration_version_changed`: with `?validate=true` and no `If-Match`, the version was saved between its validation and this write. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1746,6 +1816,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            412: components["responses"]["PreconditionFailed"];
             413: components["responses"]["ConfigurationContentTooLarge"];
             /** @description `configuration_invalid`: the resulting YAML didn't validate. */
             422: {
@@ -1756,32 +1827,17 @@ export interface operations {
                     "application/json": components["schemas"]["ConfigurationVersionInvalidError"];
                 };
             };
-            /** @description `rate_limited`: over 60 requests a minute for this token; `validation_rate_limited`: with `?validate=true`, too many checks by the token's user in the last minute, or at once. */
-            429: {
-                headers: {
-                    /** @description Seconds until the window ends. */
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description With `?validate=true`: `validation_unavailable`, the validator couldn't check the YAML; `variables_unavailable`, the organization variables it references couldn't be read. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
+            429: components["responses"]["ValidationRateLimited"];
+            503: components["responses"]["ValidationUnavailable"];
         };
     };
     publishConfigurationVersion: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Write only over the resource as it was read: its `ETag`, a list of tags, or `*` for any. A weak tag never matches. A tag that isn't the resource's is 412 `precondition_failed`, nothing written. Left out, the write is unchecked: the last write wins. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
             path: {
                 /** @description The configuration's id. One that isn't a UUID answers 404, as an unknown one does. */
                 configurationId: components["parameters"]["ConfigurationId"];
@@ -1792,13 +1848,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The configuration, now published, with its latest version's YAML. */
+            /** @description The version, now published. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ConfigurationVersionETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConfigurationDetail"];
+                    "application/json": components["schemas"]["ConfigurationVersion"];
                 };
             };
             /** @description `invalid_request`: a version number that isn't one, or a YAML referencing an organization variable whose name no variable can have; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
@@ -1822,6 +1879,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            412: components["responses"]["PreconditionFailed"];
             413: components["responses"]["ConfigurationBodyTooLarge"];
             429: components["responses"]["RateLimited"];
             /** @description `publishing_unavailable`: the fleet service couldn't take it; the version stays a draft. */

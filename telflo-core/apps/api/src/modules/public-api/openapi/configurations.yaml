@@ -3,7 +3,8 @@
 # member's; every reply is no-store. Each operation's refusals name the codes
 # it answers; the request schemas are as strict as the contracts'
 # (packages/contracts/src/public-api/configurations.ts), but for trimming,
-# which the API does first.
+# which the API does first. A reply of one configuration or one version
+# carries its ETag, and its writes take If-Match (http/entity-tags.ts).
 paths:
   /configurations:
     get:
@@ -13,9 +14,9 @@ paths:
         The configurations the token's user can see in the organization: every
         published one and the user's own drafts. Most recently updated first,
         a page at a time: pass the reply's `nextCursor` as `cursor` for the
-        next. Each item is a summary without YAML, with its latest version's
-        number and collector version and its highest published version's
-        number.
+        next. Each item is the configuration's own data, with its latest and
+        latest published versions' numbers; a version holds the YAML and the
+        collector.
       tags: [configurations]
       x-telflo-access: read
       parameters:
@@ -63,6 +64,7 @@ paths:
         given (not validated: call `POST /validate`, or PATCH the version with
         `?validate=true`). `distribution` is the collector distribution it is
         built for, fixed for its life; left out, the default (`otelcol-contrib`).
+        Answers the configuration, with its `Location`.
       tags: [configurations]
       x-telflo-access: write
       requestBody:
@@ -73,11 +75,18 @@ paths:
               $ref: "#/components/schemas/CreateConfigurationRequest"
       responses:
         "201":
-          description: The configuration, with its version 1's YAML.
+          description: The configuration.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ConfigurationETag"
+            Location:
+              description: The configuration's path, `/api/public/v1/configurations/{configurationId}`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ConfigurationDetail"
+                $ref: "#/components/schemas/Configuration"
         "400":
           description: >-
             `invalid_request`: a body that isn't the schema's;
@@ -109,18 +118,22 @@ paths:
       operationId: getConfiguration
       summary: Get a configuration
       description: >-
-        A configuration with its latest version's YAML. Another member's draft,
-        another organization's configuration and a malformed id answer 404
-        `configuration_not_found`.
+        A configuration, with its latest and latest published versions'
+        numbers: read a version for its YAML and collector. Another member's
+        draft, another organization's configuration and a malformed id answer
+        404 `configuration_not_found`.
       tags: [configurations]
       x-telflo-access: read
       responses:
         "200":
-          description: The configuration, with its latest version's YAML.
+          description: The configuration.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ConfigurationETag"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ConfigurationDetail"
+                $ref: "#/components/schemas/Configuration"
         "400":
           $ref: "#/components/responses/ConfigurationOrganizationRequired"
         "401":
@@ -136,9 +149,13 @@ paths:
       summary: Change a configuration's name or description
       description: >-
         Merge-patch: send `name`, `description`, both or neither. A null
-        `description` clears it. The YAML lives on versions.
+        `description` clears it. The YAML lives on versions. With `If-Match`,
+        only over the configuration as it was read: a version saved,
+        appended or published since changes its tag too.
       tags: [configurations]
       x-telflo-access: write
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       requestBody:
         required: true
         content:
@@ -147,11 +164,14 @@ paths:
               $ref: "#/components/schemas/UpdateConfigurationRequest"
       responses:
         "200":
-          description: The configuration as it now is, with its latest version's YAML.
+          description: The configuration as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ConfigurationETag"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ConfigurationDetail"
+                $ref: "#/components/schemas/Configuration"
         "400":
           $ref: "#/components/responses/ConfigurationInvalidRequest"
         "401":
@@ -167,6 +187,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
         "413":
           $ref: "#/components/responses/ConfigurationBodyTooLarge"
         "429":
@@ -178,10 +200,18 @@ paths:
       operationId: listConfigurationVersions
       summary: List a configuration's versions
       description: >-
-        Every version, highest number first, without YAML. Not paginated:
-        `nextCursor` is always null.
+        Every version, highest number first, without YAML; with `status`, only
+        the drafts or only the published ones, so the first item is the
+        latest of that status. Not paginated: `nextCursor` is always null.
       tags: [configurations]
       x-telflo-access: read
+      parameters:
+        - name: status
+          in: query
+          description: Only the versions with this status.
+          schema:
+            type: string
+            enum: [draft, published]
       responses:
         "200":
           description: The versions.
@@ -190,7 +220,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConfigurationVersionList"
         "400":
-          $ref: "#/components/responses/ConfigurationOrganizationRequired"
+          description: >-
+            `invalid_request`: a `status` that isn't `draft` or `published`, or
+            another parameter; `organization_required`: a personal token
+            without X-Telflo-Org, or with one that isn't an organization's id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -203,11 +240,22 @@ paths:
       operationId: createConfigurationVersion
       summary: Append a version
       description: >-
-        Appends the next version, holding the YAML as given (not validated),
-        from the latest version: its collector version, test suites and
-        validation pipelines are carried over.
+        Appends the next version from the latest version: its collector
+        version, test suites and validation pipelines are carried over. The
+        YAML is validated first on that collector version, and an invalid one
+        is refused with the validator's errors in `details.errors`;
+        `?validate=false` stores it as given. Nothing is saved on any refusal.
+        Answers the version, with its `Location`.
       tags: [configurations]
       x-telflo-access: write
+      parameters:
+        - name: validate
+          in: query
+          description: Validate the YAML before saving.
+          schema:
+            type: string
+            enum: ["true", "false"]
+            default: "true"
       requestBody:
         required: true
         content:
@@ -217,12 +265,28 @@ paths:
       responses:
         "201":
           description: The new version.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ConfigurationVersionETag"
+            Location:
+              description: The version's path, `/api/public/v1/configurations/{configurationId}/versions/{versionNumber}`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigurationVersion"
         "400":
-          $ref: "#/components/responses/ConfigurationInvalidRequest"
+          description: >-
+            `invalid_request`: a body or a `validate` that isn't the schema's;
+            `collector_version_retired`: validating, the latest version's
+            collector version is retired; `organization_required`: a personal
+            token without X-Telflo-Org, or with one that isn't an
+            organization's id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -236,10 +300,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            `configuration_version_changed`: validating, another version was
+            appended, or the latest's collector version changed, between the
+            validation and this write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "413":
           $ref: "#/components/responses/ConfigurationContentTooLarge"
+        "422":
+          description: "`configuration_invalid`: the YAML didn't validate."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigurationVersionInvalidError"
         "429":
-          $ref: "#/components/responses/RateLimited"
+          $ref: "#/components/responses/ValidationRateLimited"
+        "503":
+          $ref: "#/components/responses/ValidationUnavailable"
   /configurations/{configurationId}/versions/{versionNumber}:
     parameters:
       - $ref: "#/components/parameters/ConfigurationId"
@@ -253,6 +334,9 @@ paths:
       responses:
         "200":
           description: The version.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ConfigurationVersionETag"
           content:
             application/json:
               schema:
@@ -276,11 +360,13 @@ paths:
         can't change: append a new version instead. With `?validate=true` the
         resulting YAML is validated first, and an invalid one is refused with
         the validator's errors in `details.errors`; the YAML validated is the
-        YAML saved (a save landing in between is refused). Nothing is saved
-        on any refusal.
+        YAML saved (a save landing in between is refused). With `If-Match`,
+        only over the version as it was read, checked before validating.
+        Nothing is saved on any refusal.
       tags: [configurations]
       x-telflo-access: write
       parameters:
+        - $ref: "#/components/parameters/IfMatch"
         - name: validate
           in: query
           description: Validate the resulting YAML before saving.
@@ -297,6 +383,9 @@ paths:
       responses:
         "200":
           description: The version as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ConfigurationVersionETag"
           content:
             application/json:
               schema:
@@ -323,12 +412,15 @@ paths:
         "409":
           description: >-
             `configuration_version_published`: the version is published;
-            `configuration_version_changed`: with `?validate=true`, the version
-            was saved between its validation and this write.
+            `configuration_version_changed`: with `?validate=true` and no
+            `If-Match`, the version was saved between its validation and this
+            write.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
         "413":
           $ref: "#/components/responses/ConfigurationContentTooLarge"
         "422":
@@ -338,28 +430,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConfigurationVersionInvalidError"
         "429":
-          description: >-
-            `rate_limited`: over 60 requests a minute for this token;
-            `validation_rate_limited`: with `?validate=true`, too many checks
-            by the token's user in the last minute, or at once.
-          headers:
-            Retry-After:
-              description: Seconds until the window ends.
-              schema:
-                type: integer
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+          $ref: "#/components/responses/ValidationRateLimited"
         "503":
-          description: >-
-            With `?validate=true`: `validation_unavailable`, the validator
-            couldn't check the YAML; `variables_unavailable`, the organization
-            variables it references couldn't be read.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+          $ref: "#/components/responses/ValidationUnavailable"
   /configurations/{configurationId}/versions/{versionNumber}/publish:
     parameters:
       - $ref: "#/components/parameters/ConfigurationId"
@@ -370,16 +443,22 @@ paths:
       description: >-
         Publishes the version as it is saved, so collector groups can be
         assigned to it. Idempotent: a published version answers 200 as it is,
-        its published time unchanged. No body.
+        its published time unchanged. With `If-Match`, only the version as it
+        was read, published already or not. No body. Answers the version.
       tags: [configurations]
       x-telflo-access: write
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
       responses:
         "200":
-          description: The configuration, now published, with its latest version's YAML.
+          description: The version, now published.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ConfigurationVersionETag"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ConfigurationDetail"
+                $ref: "#/components/schemas/ConfigurationVersion"
         "400":
           description: >-
             `invalid_request`: a version number that isn't one, or a YAML
@@ -405,6 +484,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
         "413":
           $ref: "#/components/responses/ConfigurationBodyTooLarge"
         "429":
@@ -432,9 +513,36 @@ components:
       schema:
         type: string
         pattern: "^[1-9][0-9]{0,8}$"
+    IfMatch:
+      name: If-Match
+      in: header
+      description: >-
+        Write only over the resource as it was read: its `ETag`, a list of
+        tags, or `*` for any. A weak tag never matches. A tag that isn't the
+        resource's is 412 `precondition_failed`, nothing written. Left out,
+        the write is unchecked: the last write wins.
+      schema:
+        type: string
+  headers:
+    ConfigurationETag:
+      description: >-
+        The configuration's tag: strong and opaque, it changes whenever the
+        configuration or any of its versions does. Send it back in `If-Match`;
+        don't read it.
+      schema:
+        type: string
+    ConfigurationVersionETag:
+      description: >-
+        The version's tag: strong and opaque, it changes whenever the
+        version's YAML or collector version does. Send it back in `If-Match`;
+        don't read it.
+      schema:
+        type: string
   schemas:
     Configuration:
-      description: A configuration without its YAML.
+      description: >-
+        A configuration's own data, with its latest and latest published
+        versions' numbers. A version holds the YAML and the collector.
       type: object
       additionalProperties: false
       required:
@@ -442,12 +550,9 @@ components:
         - name
         - description
         - organizationId
-        - isPublished
-        - distribution
-        - collectorVersion
-        - versionNumber
-        - publishedVersionNumber
         - updatedAt
+        - latestVersionNumber
+        - latestPublishedVersionNumber
       properties:
         id:
           type: string
@@ -459,71 +564,17 @@ components:
         organizationId:
           type: string
           format: uuid
-        isPublished:
-          description: Whether at least one of its versions is published.
-          type: boolean
-        distribution:
-          description: The collector distribution it is built for, fixed when it was created.
-          type: string
-        collectorVersion:
-          description: The latest version's collector version.
-          type: string
-        versionNumber:
-          description: The latest version's number.
-          type: integer
-          minimum: 1
-        publishedVersionNumber:
-          description: The highest published version's number, or null for a draft.
-          type: [integer, "null"]
-          minimum: 1
         updatedAt:
           type: string
           format: date-time
-    ConfigurationDetail:
-      description: A configuration with its latest version's YAML.
-      type: object
-      additionalProperties: false
-      required:
-        - id
-        - name
-        - description
-        - organizationId
-        - isPublished
-        - distribution
-        - collectorVersion
-        - versionNumber
-        - publishedVersionNumber
-        - updatedAt
-        - yaml
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        description:
-          type: string
-        organizationId:
-          type: string
-          format: uuid
-        isPublished:
-          type: boolean
-        distribution:
-          type: string
-        collectorVersion:
-          type: string
-        versionNumber:
+        latestVersionNumber:
+          description: The highest version's number.
           type: integer
           minimum: 1
-        publishedVersionNumber:
+        latestPublishedVersionNumber:
+          description: The highest published version's number, or null when none is published.
           type: [integer, "null"]
           minimum: 1
-        updatedAt:
-          type: string
-          format: date-time
-        yaml:
-          description: The latest version's YAML, exactly as saved.
-          type: string
     ConfigurationPage:
       type: object
       additionalProperties: false
@@ -703,6 +754,37 @@ components:
                   items:
                     $ref: "#/components/schemas/ValidationErrorItem"
   responses:
+    PreconditionFailed:
+      description: >-
+        `precondition_failed`: `If-Match` names no tag the resource has now;
+        it changed since it was read. Nothing was written: read it again.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ValidationRateLimited:
+      description: >-
+        `rate_limited`: over 60 requests a minute for this token;
+        `validation_rate_limited`: validating, too many checks by the token's
+        user in the last minute, or at once.
+      headers:
+        Retry-After:
+          description: Seconds until the window ends.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ValidationUnavailable:
+      description: >-
+        Validating: `validation_unavailable`, the validator couldn't check the
+        YAML; `variables_unavailable`, the organization variables it
+        references couldn't be read.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     ConfigurationOrganizationRequired:
       description: "`organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id."
       content:
