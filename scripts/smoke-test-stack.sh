@@ -29,7 +29,7 @@
 # steps' third account joins the group organization by an invitation too, and
 # is removed from it (DELETE .../members/:userId, 204) before its delete; the
 # playground's three pages are 404, the published flows' anonymous reads 404
-# not_found and the CLI's anonymous validate exits 3 login_required. Every
+# not_found and the anonymous validate 404 not_found. Every
 # other step is the same. Last, in both modes, the API's, the gateway's and
 # the web server's logs are searched (grep -cF -f, counts only) for the run's
 # secrets: both passwords, the invitation's token and, in oss, the
@@ -393,28 +393,10 @@
 # Retry-After), and the personal token is revoked (then 401); last, the
 # API's and the gateway's logs hold none of the tokens and not the marker
 # (grep -cF counts only). The session is refreshed first.
-# The telflo CLI: before any step, the CLI TELFLO_SMOKE_CLI names (by default
-# the checkout's telflo-core/apps/cli/dist/index.js, run with node; the gates
-# name the package check's install of the tarball) must be there and print its
-# -V, or the run fails at once. In the public API's section, after the
-# route-14 413 and before the per-token limit (so that section's log search
-# for the personal token covers it), the CLI, with a HOME and a
-# TELFLO_CLI_CONFIG_DIR (0700) of the work folder's and XDG_CONFIG_HOME,
-# TELFLO_TOKEN, TELFLO_SERVER, TELFLO_ORG and TELFLO_CONFIG_DIR unset, logs in
-# from its standard input with the personal token (--server the gateway, --org
-# the group organization; the credentials file 0600 in a 0700 folder), then
-# runs whoami and org list, config create, push (the draft in place), publish
-# and pull -o (byte for byte), validate on the pin and anonymously with an
-# empty config folder (valid, and an invalid text exit 4), ottl lint (exit 0
-# and 4), test (a spec, a sample file and two OTTL rules, in the real tester),
-# fleet create (no bearer), fleet groups, deploy --group (the Default group:
-# an install needs a group that serves a version), fleet install --platform
-# docker (its stdout 0600, only grepped: its first line the OPAMP_TOKEN
-# assignment, a line of its own `docker run`), logout (then whoami
-# exit 3); every output goes to 0600 files read by jq, grep and cmp. Then no
-# tf_, tqd_ or tll_ in its outputs but install's stdout, and install's
-# stdout's lines (grep -cF -f) in none of its other outputs nor the API's
-# and the gateway's logs, counts only; the session is refreshed again.
+# The anonymous validate (POST /api/public/v1/validate/anonymous, no token),
+# after the route-14 413: saas answers a valid text valid and an invalid one
+# invalid with its errors; oss's is off, 404 not_found. The session is then
+# refreshed.
 # Behavior is tested by the workspace's own suites; this proves the pieces
 # are wired together.
 #
@@ -745,29 +727,6 @@ smoke_supervisor_version=$(sed -n 's|^FROM otel/opentelemetry-collector-opampsup
   "$repo_dir/docker/smoke-collector/Dockerfile")
 [ "$smoke_collector_version" = "$catalog_default" ] && [ "$smoke_supervisor_version" = "$catalog_default" ] ||
   fail "docker/smoke-collector/Dockerfile copies /opt/otelcol/v${smoke_collector_version:-?}/otelcol-contrib and runs it under the supervisor image ${smoke_supervisor_version:-?} (its FROM tag), but the catalogue's default (catalog/distributions/otelcol-contrib.json) is $catalog_default, the one version the validator image always holds: move the smoke collector to $catalog_default (its COPY path, and its supervisor image's FROM tag and digest)"
-
-# The CLI steps (in the public API section, below) run the CLI that TELFLO_SMOKE_CLI names
-# (the gates set it to the package check's install of the tarball), by default the checkout's own build, with node.
-# The gate runs this script from a copy with no build, so a missing or broken CLI fails here, before any step. Every
-# CLI run has a HOME and a TELFLO_CLI_CONFIG_DIR of the work folder's (0700), and XDG_CONFIG_HOME, TELFLO_TOKEN,
-# TELFLO_SERVER, TELFLO_ORG and TELFLO_CONFIG_DIR unset (cli_env): it never reads or writes a real login.
-SMOKE_CLI="${TELFLO_SMOKE_CLI:-$repo_dir/telflo-core/apps/cli/dist/index.js}"
-CLI_DIR="$work_dir/cli"
-CLI_HOME="$work_dir/cli-home"
-CLI_CONFIG="$work_dir/cli-config"
-CLI_ANONYMOUS_CONFIG="$work_dir/cli-config-anonymous"
-mkdir -m 700 "$CLI_DIR" "$CLI_HOME" "$CLI_CONFIG" "$CLI_ANONYMOUS_CONFIG" || fail "creating the CLI's folders in the work folder failed"
-# cli_env <NAME=value>... <command> [<args>...]: the command with HOME the work folder's and every variable that
-# could name a real login unset (an assignment given after them, such as TELFLO_SERVER, sets it again).
-cli_env() {
-  env -u XDG_CONFIG_HOME -u TELFLO_TOKEN -u TELFLO_SERVER -u TELFLO_ORG -u TELFLO_CONFIG_DIR HOME="$CLI_HOME" "$@"
-}
-step "the CLI the smoke runs (TELFLO_SMOKE_CLI, by default telflo-core/apps/cli/dist/index.js) is there, and node runs its -V"
-[ -f "$SMOKE_CLI" ] ||
-  fail "the CLI isn't there: no $SMOKE_CLI (build it with npm run build -w @telflo/cli in telflo-core, or set TELFLO_SMOKE_CLI to an installed copy's dist/index.js)"
-smoke_cli_version=$(cli_env TELFLO_CLI_CONFIG_DIR="$CLI_CONFIG" node "$SMOKE_CLI" -V </dev/null 2>/dev/null) ||
-  fail "node $SMOKE_CLI -V failed: rebuild the CLI (npm run build -w @telflo/cli), or set TELFLO_SMOKE_CLI to a working copy"
-[[ "$smoke_cli_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "node $SMOKE_CLI -V printed no version"
 
 # The file store the stack's API runs on: compose's TELFLO_FILE_STORE, local unless the stack was
 # started with TELFLO_FILE_STORE=s3 and the profile s3. A run told which to
@@ -2689,8 +2648,8 @@ if [ "$SMOKE_SITE" = "saas" ]; then
   # The playground, signed out: its pages render through the gateway with
   # their fixed titles, and the open read of the published flows answers from
   # the flows table (migration 026 seeds log-volume-cost-control) with no
-  # session, no-store. The anonymous validate the editors call is the CLI's
-  # step below ($cli_steps).
+  # session, no-store. The anonymous validate the editors call is a step
+  # below ($anonymous_validate_steps).
   for page in "/playground|Playground - Telflo" "/playground/editor|Playground Editor - Telflo" \
     "/public-editor|Public Editor - Telflo"; do
     page_path=${page%%|*}
@@ -5212,193 +5171,46 @@ public_api_large_put="$work_dir/public-api-too-large-put.json"
 public_api_call public_api_write_token PUT "/configurations/$public_api_configuration_id/versions/1/validation-pipelines/logs/$PIPELINE_MARKER?q=$PIPELINE_MARKER" "$public_api_large_put"
 gateway_refused_too_large || fail "a 1.2 MiB body to route 14 returned HTTP $status ($(reply_code)), not the gateway's 413"
 
-# The telflo CLI ($SMOKE_CLI, checked at the start) drives the same public surface through the gateway, logged in
-# from its standard input with the public API steps' personal token in the group organization, before those steps'
-# last ones, so their search of the logs for that token covers these calls too. Each run's stdout and stderr go to
-# 0600 files in $CLI_DIR, read only by jq, grep and cmp (booleans and counts): no token, bearer or install command
-# is ever printed, and a failure prints the exit code and the CLI's own fixed words (its JSON error, tokens
-# redacted), never an install's. The token reaches the CLI on a pipe from printf (a builtin): never argv. The
-# configuration and the fleet made here go with the group organization's delete below; the credentials file goes
-# with the work folder.
-# cli_run <name> <args>...: one run of the CLI on the stored login ($CLI_CONFIG), its standard input /dev/null, its
-# stdout and stderr into $CLI_DIR/<name>.out and .err; its exit code into $cli_code.
-cli_run() {
+# The anonymous validate: no token and no organization (an Authorization header would never be read). saas serves
+# it; oss, the open source's default, answers it as a path nothing serves.
+# anonymous_validate <name> <yaml>: POST /validate/anonymous with { yaml }, the reply into
+# $work_dir/anonymous-validate-<name>.json (0600), its status into $status.
+anonymous_validate() {
+  local body="$work_dir/anonymous-validate-$1.request.json"
+  (umask 077 && jq -n --arg yaml "$2" '{yaml: $yaml}' >"$body") || fail "building the anonymous validate's body failed"
+  status=$(umask 077 && curl -q -s --max-time 60 -o "$work_dir/anonymous-validate-$1.json" -w '%{http_code}' -X POST \
+    -H 'content-type: application/json' --data-binary "@$body" "$PUBLIC_API_URL/validate/anonymous" || true)
+}
+# anonymous_validate_is <name> [jq's --arg ...] <jq condition>: that reply's JSON satisfies it.
+anonymous_validate_is() {
   local name=$1
   shift
-  cli_code=0
-  (umask 077 && cli_env TELFLO_CLI_CONFIG_DIR="$CLI_CONFIG" node "$SMOKE_CLI" "$@" </dev/null >"$CLI_DIR/$name.out" 2>"$CLI_DIR/$name.err") ||
-    cli_code=$?
+  [ "$(jq -r "$@" "$work_dir/anonymous-validate-$name.json" 2>/dev/null)" = "true" ]
 }
-# cli_json_is <name> [jq's --arg ...] <jq condition>: the run's stdout (one JSON document, --json) satisfies it.
-cli_json_is() {
-  local name=$1
-  shift
-  [ "$(jq -r "$@" "$CLI_DIR/$name.out" 2>/dev/null)" = "true" ]
-}
-# cli_json <name> <jq filter>: jq's raw answer on the run's stdout, or "".
-cli_json() { jq -r "$2" "$CLI_DIR/$1.out" 2>/dev/null || true; }
-# cli_said <name>: what a failing run says, for a failure's message: its exit code and its --json error's code and
-# fixed words (or its stderr's last line), cut short, tf_, tqd_ and tll_ redacted. Never used for fleet install.
-cli_said() {
-  local said
-  said=$(jq -r '"\(.error.code): \(.error.message)"' "$CLI_DIR/$1.err" 2>/dev/null || tail -n1 "$CLI_DIR/$1.err" 2>/dev/null || true)
-  printf 'exit %s, %s' "$cli_code" \
-    "$(sed -E 's/tf_[A-Za-z0-9_-]+/tf_[redacted]/g; s/tqd_[A-Za-z0-9_-]+/tqd_[redacted]/g; s/tll_[A-Za-z0-9_-]+/tll_[redacted]/g' <<<"${said:-nothing on stderr}" | head -c 300)"
-}
-CLI_STAMP="$(date +%s)-$$"
-
-step "telflo login reads the public API steps' personal token from its standard input (--server the gateway, --org the group organization): exit 0, 'Logged in … as smoke personal token (…)', the credentials file 0600 in a 0700 folder"
-cli_code=0
-(umask 077 && printf '%s\n' "$public_api_personal_token" |
-  cli_env TELFLO_CLI_CONFIG_DIR="$CLI_CONFIG" node "$SMOKE_CLI" login --server "$GATEWAY_URL" --org "$group_id" \
-    >"$CLI_DIR/login.out" 2>"$CLI_DIR/login.err") || cli_code=$?
-[ "$cli_code" = "0" ] && grep -qE '^Logged in to https?://[^ ]+ as smoke personal token \(.+\)\.$' "$CLI_DIR/login.out" ||
-  fail "telflo login from stdin failed: $(cli_said login)"
-[ -n "$(find "$CLI_CONFIG" -maxdepth 0 -type d -perm 700)" ] && [ -n "$(find "$CLI_CONFIG/credentials.json" -maxdepth 0 -type f -perm 600 2>/dev/null)" ] ||
-  fail "telflo login's credentials file isn't $CLI_CONFIG/credentials.json with mode 0600 in a 0700 folder"
-
-step "telflo whoami and telflo org list (--json): the person's write token, smoke personal token, from the file, in the group organization, the current one of its organizations"
-cli_run whoami --json whoami
-[ "$cli_code" = "0" ] &&
-  cli_json_is whoami --arg org "$group_id" '.kind == "person" and .source == "file" and .tokenName == "smoke personal token" and .access == "write" and .organizationId == $org' ||
-  fail "telflo whoami didn't answer the person's token in the group organization: $(cli_said whoami)"
-cli_run org-list --json org list
-[ "$cli_code" = "0" ] && cli_json_is org-list --arg org "$group_id" '.current == $org and ([.items[].id] | index($org)) != null' ||
-  fail "telflo org list didn't list the group organization as the current one: $(cli_said org-list)"
-
-step "telflo config create (draft v1), config push (the draft updated in place, validated), config publish (v1) and config pull -o (the pushed text, byte for byte)"
-(umask 077 && printf '%s' "$TEST_RUN_YAML" >"$CLI_DIR/config.yaml" && printf '# Pushed by the telflo CLI\n%s' "$TEST_RUN_YAML" >"$CLI_DIR/config-pushed.yaml") ||
-  fail "writing the CLI's configuration files failed"
-cli_run config-create --json config create --name "Stack smoke CLI $CLI_STAMP" -f "$CLI_DIR/config.yaml"
-cli_configuration_id=$(cli_json config-create '.id // empty')
-[ "$cli_code" = "0" ] && [ -n "$cli_configuration_id" ] &&
-  cli_json_is config-create --arg org "$group_id" '.organizationId == $org and .versionNumber == 1 and .publishedVersionNumber == null' ||
-  fail "telflo config create didn't create a draft v1 in the group organization: $(cli_said config-create)"
-cli_run config-push --json config push "$cli_configuration_id" -f "$CLI_DIR/config-pushed.yaml"
-[ "$cli_code" = "0" ] && cli_json_is config-push '.action == "patched" and .versionNumber == 1 and .published == false' ||
-  fail "telflo config push didn't update the draft v1 in place: $(cli_said config-push)"
-cli_run config-publish --json config publish "$cli_configuration_id" --version 1
-[ "$cli_code" = "0" ] && cli_json_is config-publish '.isPublished == true and .publishedVersionNumber == 1' ||
-  fail "telflo config publish didn't publish v1: $(cli_said config-publish)"
-cli_run config-pull --json config pull "$cli_configuration_id" -o "$CLI_DIR/config-pulled.yaml"
-[ "$cli_code" = "0" ] && cli_json_is config-pull '.versionNumber == 1' && cmp -s "$CLI_DIR/config-pushed.yaml" "$CLI_DIR/config-pulled.yaml" ||
-  fail "telflo config pull -o didn't write v1's text as pushed: $(cli_said config-pull)"
-
 if [ "$SMOKE_SITE" = "saas" ]; then
-  cli_anonymous="the open route: valid exit 0, an invalid text exit 4 with its errors"
+  anonymous_validate_steps="validated a text anonymously (valid, and an invalid one with its errors)"
+  step "POST /validate/anonymous, no token: a valid text answers valid, an invalid one invalid with its errors"
+  anonymous_validate valid "$TEST_RUN_YAML"
+  [ "$status" = "200" ] && anonymous_validate_is valid '.valid == true and (.errors | length) == 0' ||
+    fail "the anonymous validate of a valid text returned HTTP $status, or not valid"
+  anonymous_validate invalid "$PUBLIC_API_INVALID_YAML"
+  [ "$status" = "200" ] && anonymous_validate_is invalid '.valid == false and (.errors | length) > 0' ||
+    fail "the anonymous validate of an invalid text returned HTTP $status, or not invalid with its errors"
 else
-  cli_anonymous="the open route off: both exit 3 login_required"
+  anonymous_validate_steps="found the anonymous validate off (404 not_found)"
+  step "POST /validate/anonymous, no token, its switch off (the open source's default): 404 not_found"
+  anonymous_validate off "$TEST_RUN_YAML"
+  [ "$status" = "404" ] && anonymous_validate_is off '.error.code == "not_found"' ||
+    fail "the anonymous validate, its switch off, returned HTTP $status, not 404 not_found"
 fi
-step "telflo validate, logged in on the configuration's pin (valid, exit 0), then anonymously with an empty config folder ($cli_anonymous; no login written)"
-cli_run validate --json validate "$CLI_DIR/config-pushed.yaml" --config "$cli_configuration_id"
-[ "$cli_code" = "0" ] && cli_json_is validate '.valid == true and (.errors | length) == 0' ||
-  fail "telflo validate --config of a valid text didn't answer valid: $(cli_said validate)"
-(umask 077 && printf '%s' "$PUBLIC_API_INVALID_YAML" >"$CLI_DIR/config-invalid.yaml") || fail "writing the CLI's invalid configuration failed"
-# No login (an empty config folder, no TELFLO_TOKEN): the CLI takes the anonymous route, on TELFLO_SERVER (else it
-# would ask https://telflo.com).
-cli_code=0
-(umask 077 && cli_env TELFLO_CLI_CONFIG_DIR="$CLI_ANONYMOUS_CONFIG" TELFLO_SERVER="$GATEWAY_URL" node "$SMOKE_CLI" --json validate "$CLI_DIR/config.yaml" \
-  </dev/null >"$CLI_DIR/validate-anonymous.out" 2>"$CLI_DIR/validate-anonymous.err") || cli_code=$?
-# cli_login_required <name>: oss's answer (its anonymous route off, the API's 404): exit 3,
-# its --json error login_required.
-cli_login_required() { [ "$cli_code" = "3" ] && [ "$(jq -r '.error.code // empty' "$CLI_DIR/$1.err" 2>/dev/null)" = "login_required" ]; }
-if [ "$SMOKE_SITE" = "saas" ]; then
-  [ "$cli_code" = "0" ] && cli_json_is validate-anonymous '.valid == true' ||
-    fail "telflo validate without a login didn't answer valid: $(cli_said validate-anonymous)"
-else
-  cli_login_required validate-anonymous ||
-    fail "telflo validate without a login, its anonymous route off, didn't exit 3 login_required: $(cli_said validate-anonymous)"
-fi
-cli_code=0
-(umask 077 && cli_env TELFLO_CLI_CONFIG_DIR="$CLI_ANONYMOUS_CONFIG" TELFLO_SERVER="$GATEWAY_URL" node "$SMOKE_CLI" --json validate "$CLI_DIR/config-invalid.yaml" \
-  </dev/null >"$CLI_DIR/validate-anonymous-invalid.out" 2>"$CLI_DIR/validate-anonymous-invalid.err") || cli_code=$?
-if [ "$SMOKE_SITE" = "saas" ]; then
-  [ "$cli_code" = "4" ] && cli_json_is validate-anonymous-invalid '.valid == false and (.errors | length) > 0' ||
-    fail "telflo validate without a login of an invalid text didn't exit 4 with its errors: $(cli_said validate-anonymous-invalid)"
-else
-  cli_login_required validate-anonymous-invalid ||
-    fail "telflo validate without a login of an invalid text, its anonymous route off, didn't exit 3 login_required: $(cli_said validate-anonymous-invalid)"
-fi
-[ -z "$(ls -A "$CLI_ANONYMOUS_CONFIG")" ] || fail "telflo validate without a login wrote into its config folder"
 
-step "telflo ottl lint --context log: a valid condition (exit 0), a broken one (exit 4, its item invalid)"
-cli_run ottl-lint --json ottl lint --context log --expr 'attributes["env"] == "prod"'
-[ "$cli_code" = "0" ] && cli_json_is ottl-lint '.valid == true and .checked == 1' ||
-  fail "telflo ottl lint of a valid condition didn't pass: $(cli_said ottl-lint)"
-cli_run ottl-lint-broken --json ottl lint --context log --expr 'attributes["env" =='
-[ "$cli_code" = "4" ] && cli_json_is ottl-lint-broken '.valid == false and [.items[].valid] == [false]' ||
-  fail "telflo ottl lint of a broken condition didn't exit 4: $(cli_said ottl-lint-broken)"
-
-step "telflo test --spec (a sample file and two OTTL rules) --config, on the published v1 in the real tester: succeeded, both rules passed (exit 0)"
-(umask 077 && cp "$work_dir/stack-smoke-logs.json" "$CLI_DIR/sample.json" &&
-  jq -n --arg body "$TEST_RECORD_BODY" '{signal: "logs", pipeline: "logs", duration: 2, sample: "./sample.json", rules: [
-    {name: "the record came through", context: "log", quantifier: "any", condition: ("body == \"" + $body + "\"")},
-    {name: "nothing else came through", context: "log", quantifier: "none", condition: "body == \"not in the sample\""}]}' \
-    >"$CLI_DIR/spec.yaml") || fail "writing the CLI's test spec failed"
-cli_run test --json test --spec "$CLI_DIR/spec.yaml" --config "$cli_configuration_id"
-[ "$cli_code" = "0" ] &&
-  cli_json_is test '.status == "succeeded" and .rulesSource == "inline" and ([.results[] | [.name, .passed]] == [["the record came through", true], ["nothing else came through", true]])' ||
-  fail "telflo test didn't end succeeded with both rules passed: $(cli_said test) (status $(cli_json test '.status // empty'))"
-
-step "telflo fleet create --json (no bearer in its reply), fleet groups (the Default group), deploy --group (the Default group serves v1) and fleet install --platform docker (exit 0, its stdout a docker run: a boolean, never printed)"
-cli_run fleet-create --json fleet create --label "cli-$CLI_STAMP" --type server
-cli_fleet_id=$(cli_json fleet-create '.id // empty')
-# Exactly the route's five keys (jq's keys are sorted), as the public API steps' fleet: no bearer, nothing
-# else.
-[ "$cli_code" = "0" ] && [ -n "$cli_fleet_id" ] && cli_json_is fleet-create 'keys == ["id","label","tokenExpiresAt","tokenId","type"] and .type == "server"' ||
-  fail "telflo fleet create didn't answer a server fleet's five keys: $(cli_said fleet-create)"
-cli_run fleet-groups --json fleet groups "$cli_fleet_id"
-cli_default_group_id=$(cli_json fleet-groups '[.[] | select(.isDefault)] | if length == 1 then .[0].id else empty end')
-[ "$cli_code" = "0" ] && [ -n "$cli_default_group_id" ] || fail "telflo fleet groups didn't list one Default group: $(cli_said fleet-groups)"
-# A group must serve a published version before an install joins it (409 collector_group_unassigned otherwise).
-cli_run deploy --json deploy --fleet "$cli_fleet_id" --config "$cli_configuration_id" --group "$cli_default_group_id"
-[ "$cli_code" = "0" ] &&
-  cli_json_is deploy --arg group "$cli_default_group_id" --arg configuration "$cli_configuration_id" \
-    '.action == "updated" and .id == $group and .configurationId == $configuration and .versionNumber == 1' ||
-  fail "telflo deploy --group didn't put v1 on the Default group: $(cli_said deploy)"
-cli_run install fleet install "$cli_fleet_id" --platform docker
-[ "$cli_code" = "0" ] || fail "telflo fleet install --platform docker exited $cli_code (its output not printed)"
-{ head -n 1 "$CLI_DIR/install.out" | grep -q "^OPAMP_TOKEN='" && grep -q '^docker run ' "$CLI_DIR/install.out"; } || fail "telflo fleet install's stdout isn't a docker run (not printed)"
-
-step "telflo logout --json removes the credentials file; telflo whoami is then exit 3, not logged in"
-cli_run logout --json logout
-[ "$cli_code" = "0" ] && cli_json_is logout '.removed == true' && [ ! -e "$CLI_CONFIG/credentials.json" ] ||
-  fail "telflo logout didn't remove the credentials file: $(cli_said logout)"
-cli_run whoami-after --json whoami
-[ "$cli_code" = "3" ] && [ "$(jq -r '.error.code // empty' "$CLI_DIR/whoami-after.err" 2>/dev/null)" = "auth_error" ] ||
-  fail "telflo whoami after logout wasn't exit 3 auth_error: $(cli_said whoami-after)"
-
-step "no tf_, tqd_ or tll_ in the CLI's outputs but install's stdout, and install's stdout in none of the other outputs nor the API's and the gateway's logs: grep -c, counts only"
-# The CLI's outputs: every run's stdout and stderr (19 runs) but install's stdout, and the YAML config pull wrote.
-cli_outputs=("$CLI_DIR/config-pulled.yaml")
-for cli_file in "$CLI_DIR"/*.out "$CLI_DIR"/*.err; do
-  [ "$cli_file" = "$CLI_DIR/install.out" ] || cli_outputs+=("$cli_file")
-done
-[ "${#cli_outputs[@]}" -ge 38 ] || fail "the CLI's runs left ${#cli_outputs[@]} output files, not the 38 expected, so the search proves less"
-cli_count=$(cat -- "${cli_outputs[@]}" | grep -cE 'tf_[A-Za-z0-9_-]+|tqd_[A-Za-z0-9_-]+|tll_[A-Za-z0-9_-]+' || true)
-[ "$cli_count" = "0" ] || fail "the CLI's outputs hold a tf_, tqd_ or tll_ value on ${cli_count:-an unread number of} lines (not printed)"
-cli_count=$(cat -- "$CLI_DIR"/*.out "$CLI_DIR"/*.err | grep -cF -f "$work_dir/public-api-secret-personal" || true)
-[ "$cli_count" = "0" ] || fail "the CLI's outputs hold the personal token on ${cli_count:-an unread number of} lines (not printed)"
-# Every non-blank line of install's stdout is a pattern (a blank one would match every line).
-(umask 077 && grep -v '^[[:space:]]*$' "$CLI_DIR/install.out" >"$work_dir/cli-install-patterns") || fail "reading install's stdout failed"
-[ -s "$work_dir/cli-install-patterns" ] || fail "install's stdout has no line to search for"
-cli_count=$(cat -- "${cli_outputs[@]}" | grep -cF -f "$work_dir/cli-install-patterns" || true)
-[ "$cli_count" = "0" ] || fail "the CLI's other outputs hold a line of install's command on ${cli_count:-an unread number of} lines (not printed)"
-(umask 077 && docker compose logs --no-color api gateway >"$work_dir/cli-logs" 2>&1) ||
-  fail "reading the API's and the gateway's logs failed"
-[ -s "$work_dir/cli-logs" ] || fail "the API's and the gateway's logs are empty, so the search proves nothing"
-cli_count=$(grep -cF -f "$work_dir/cli-install-patterns" -- "$work_dir/cli-logs" || true)
-[ "$cli_count" = "0" ] || fail "the API's or the gateway's logs hold a line of install's command on ${cli_count:-an unread number of} lines (not printed)"
-rm -f "$CLI_DIR/install.out" "$work_dir/cli-install-patterns" "$work_dir/cli-logs"
-cli_steps="drove the telflo CLI ($smoke_cli_version) through the gateway: logged in from stdin with the personal token (the credentials file 0600 in a 0700 folder), whoami, org list, a configuration created, pushed, published and pulled back byte for byte, validated on its pin and anonymously ($cli_anonymous), OTTL linted (exit 0 and 4), tested in the real tester (both rules passed), a fleet created (no bearer), its Default group deployed to, a docker install (a docker run, never printed) and logout (then exit 3), with no token in its outputs and its install command in no other output and no log"
-
-# The CLI's steps take minutes; the access cookie lasts 15, and the per-token step mints its token and the next
-# step revokes the personal one through the session.
+# The public API's steps take minutes; the access cookie lasts 15, and the per-token step mints its token and the
+# next step revokes the personal one through the session.
 step "refresh the session's access cookie: POST /api/v1/auth/refresh answers 200"
 response=$(curl -s --max-time 30 -w '\n%{http_code}' -b "$JAR" -c "$JAR" -X POST "$GATEWAY_URL/api/v1/auth/refresh" \
-  -H 'X-Telflo-CSRF: 1') || fail "refreshing after the CLI's steps got no reply (curl exit $?)"
+  -H 'X-Telflo-CSRF: 1') || fail "refreshing after the public API's steps got no reply (curl exit $?)"
 status=$(tail -n1 <<<"$response")
-[ "$status" = "200" ] || fail "refreshing after the CLI's steps returned HTTP $status: $(sed '$d' <<<"$response")"
+[ "$status" = "200" ] || fail "refreshing after the public API's steps returned HTTP $status: $(sed '$d' <<<"$response")"
 
 step "the per-token limit, 60 a minute, on a token minted for it alone: 61 GET /whoami, the first 60 answered 200, the 61st 429 rate_limited with Retry-After"
 # A fresh token: its minute starts with its first request, so the 61 run in one window (an older token's could
@@ -5574,4 +5386,4 @@ else
   first_account_steps="refused a registration (invite-only), bootstrapped the first account with telflo-admin (its set-password link never printed) and set its password through it, signed in"
 fi
 
-echo "OK: the full stack ($SMOKE_SITE) $first_account_steps, refreshed, created and switched organizations, invited $INVITEE_EMAIL (who joined from the emailed token), created, listed and deleted a configuration, read, saved (over 2 MiB too) and read back its YAML and graph, checked a valid and an invalid text with the collector of its pin, created (over 2 MiB), renamed, selected and read its versions, published one and found its snapshot, with its collector, in the opamp-server and none after the delete, ran a real test of it in the collector tester and read the record back from its output, ran a suite's test configuration of it there, its run carrying its breadcrumb, found the suite copied to version 2, had the OTTL evaluator check a validation pipeline's rules at Save (refusing a broken condition and regex in its words) and after two runs (one passed, one ended validation_failed), read the regex library, saved one of its entries and a Compare-shaped rule and ran them, $product_admin_steps, found the validation pipeline copied to version 2, found the OTTL evaluator healthy and refusing calls without its secret, found the Initial Configuration, signed out and reset the password of $EMAIL through $GATEWAY_URL, lists no OIDC providers, serves robots.txt disallowing every path, $playground_steps, and reached the opamp-server through the platform's client, which found the new account's personal organization registered, with each side refused the other's database, and found the group organization registered there, renamed there after its rename and gone after its delete, the account kept in its personal organization; and enrolled a real collector in a fleet through the opamp-server's agent endpoint, which applied the version assigned to its group, left another, with nothing assigned, unassigned through a second replica (sent no configuration), refused a collector naming no group, deleted a group's collector with the group (refused when it named that group again), and refused a revoked token on both replicas; and, through the platform, listed a published configuration's published versions (ids, numbers, labels and dates only), created a fleet (and again, safely; its summary unseen, with one rotate token in no grace), assigned a published version to its Default group, read two real collectors (one applying it, one unassigned; the summary's last seen recent in the fleet's read and the list; the collector list, a collector's read and its error history no-store), pinned the unassigned one to the published version (applied in sync from its pin) and unpinned it, refused to delete the configuration in use, revealed a token (sealed anew), rotated one (the collector following it; the summary in the rotation's grace) and revoked the old one (the summary out of grace), read the token history (every event by the person, newest first, no bearer, paged by its cursor), $install_steps, refused the Kubernetes key on a server fleet's group (its create and a save), made a Kubernetes fleet's Cluster and a gateway (refusing Docker mounts, a gateway named node, a role not the name's, a create without the key, a rename and the Default group's save naming another role there), saved the Default group as the Agent, read the Agent's and the gateway's Helm facts, refused each install on the other fleet type, downloaded a Helm values link's values.yaml (the contracts' file, its token in no log) through the gateway with no session, refused it while the organization's public install links were off (and a link's create), served it again once on (to a client container, its audit row holding that container's address, not the gateway's) and refused it once revoked, and set the group organization's logo (a 2 MiB PNG; over 3 MiB the gateway's 413) and read it back publicly with its headers, $library_steps, $admin_steps, $public_api_steps, $cli_steps, deleted the gateway and the fleet, deleted the configuration once unassigned (its published version leaving the opamp-server), found the fleets and the logo gone with the group organization, and found none of the run's secrets in its logs"
+echo "OK: the full stack ($SMOKE_SITE) $first_account_steps, refreshed, created and switched organizations, invited $INVITEE_EMAIL (who joined from the emailed token), created, listed and deleted a configuration, read, saved (over 2 MiB too) and read back its YAML and graph, checked a valid and an invalid text with the collector of its pin, created (over 2 MiB), renamed, selected and read its versions, published one and found its snapshot, with its collector, in the opamp-server and none after the delete, ran a real test of it in the collector tester and read the record back from its output, ran a suite's test configuration of it there, its run carrying its breadcrumb, found the suite copied to version 2, had the OTTL evaluator check a validation pipeline's rules at Save (refusing a broken condition and regex in its words) and after two runs (one passed, one ended validation_failed), read the regex library, saved one of its entries and a Compare-shaped rule and ran them, $product_admin_steps, found the validation pipeline copied to version 2, found the OTTL evaluator healthy and refusing calls without its secret, found the Initial Configuration, signed out and reset the password of $EMAIL through $GATEWAY_URL, lists no OIDC providers, serves robots.txt disallowing every path, $playground_steps, and reached the opamp-server through the platform's client, which found the new account's personal organization registered, with each side refused the other's database, and found the group organization registered there, renamed there after its rename and gone after its delete, the account kept in its personal organization; and enrolled a real collector in a fleet through the opamp-server's agent endpoint, which applied the version assigned to its group, left another, with nothing assigned, unassigned through a second replica (sent no configuration), refused a collector naming no group, deleted a group's collector with the group (refused when it named that group again), and refused a revoked token on both replicas; and, through the platform, listed a published configuration's published versions (ids, numbers, labels and dates only), created a fleet (and again, safely; its summary unseen, with one rotate token in no grace), assigned a published version to its Default group, read two real collectors (one applying it, one unassigned; the summary's last seen recent in the fleet's read and the list; the collector list, a collector's read and its error history no-store), pinned the unassigned one to the published version (applied in sync from its pin) and unpinned it, refused to delete the configuration in use, revealed a token (sealed anew), rotated one (the collector following it; the summary in the rotation's grace) and revoked the old one (the summary out of grace), read the token history (every event by the person, newest first, no bearer, paged by its cursor), $install_steps, refused the Kubernetes key on a server fleet's group (its create and a save), made a Kubernetes fleet's Cluster and a gateway (refusing Docker mounts, a gateway named node, a role not the name's, a create without the key, a rename and the Default group's save naming another role there), saved the Default group as the Agent, read the Agent's and the gateway's Helm facts, refused each install on the other fleet type, downloaded a Helm values link's values.yaml (the contracts' file, its token in no log) through the gateway with no session, refused it while the organization's public install links were off (and a link's create), served it again once on (to a client container, its audit row holding that container's address, not the gateway's) and refused it once revoked, and set the group organization's logo (a 2 MiB PNG; over 3 MiB the gateway's 413) and read it back publicly with its headers, $library_steps, $admin_steps, $public_api_steps, $anonymous_validate_steps, deleted the gateway and the fleet, deleted the configuration once unassigned (its published version leaving the opamp-server), found the fleets and the logo gone with the group organization, and found none of the run's secrets in its logs"

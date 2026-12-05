@@ -109,7 +109,7 @@ registered claims that are snake_case by specification.
 
 | Rule | Example |
 |---|---|
-| Workspace packages | `@telflo/contracts`, `@telflo/db`, `@telflo/api`, `@telflo/web`, `@telflo/cli` (`telflo-core/apps/cli`, whose bin is `telflo`; the root package is already named `telflo`, so the CLI's is renamed `telflo` only when it is published) |
+| Workspace packages | `@telflo/contracts`, `@telflo/db`, `@telflo/api`, `@telflo/web`, `@telflo/client` (`telflo-core/packages/client`) |
 | Compose services | `api`, `web`, `db`, `mailpit` |
 | Application env vars | `TELFLO_` prefix — `TELFLO_DATABASE_URL` |
 | Standard env vars | left alone — `OTEL_EXPORTER_OTLP_ENDPOINT` |

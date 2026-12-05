@@ -69,12 +69,12 @@ run_case "--list names scripts/release/check-two.test.sh once" \
 run_case "--list leaves out verify-*.sh, other scripts, node_modules and nested release checks" \
   sh -c '! grep -Eq "verify-three|helper\.sh|node_modules|check-four" "$1"' sh "$tmp/list.out"
 fixed_first() {
-  local expected="naming licenses collector-entrypoint collector-build-script supervisor-chart-render opamp-server-pin typecheck typecheck-web lint web-build cli-build cli-package client-generated client-build gateway-logs platform-chart-render chart-cloud-neutral analytics-key"
-  [ "$(head -n 18 "$tmp/list.out" | awk '{ print $1 }' | tr '\n' ' ')" = "$expected " ]
+  local expected="naming licenses collector-entrypoint collector-build-script supervisor-chart-render opamp-server-pin typecheck typecheck-web lint web-build client-generated client-build gateway-logs platform-chart-render chart-cloud-neutral analytics-key"
+  [ "$(head -n 16 "$tmp/list.out" | awk '{ print $1 }' | tr '\n' ' ')" = "$expected " ]
 }
 run_case "--list puts the fixed list first, in testing.md's order" fixed_first
 sorted() {
-  [ "$(tail -n +19 "$tmp/list.out" | awk '{ print $1 }' | tr '\n' ' ')" = "a.test release-check-two.test sub-deeper-b.test release-check-one " ]
+  [ "$(tail -n +17 "$tmp/list.out" | awk '{ print $1 }' | tr '\n' ' ')" = "a.test release-check-two.test sub-deeper-b.test release-check-one " ]
 }
 run_case "--list then the test.sh files sorted, then the release checks" sorted
 discovered_only() {

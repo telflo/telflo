@@ -41,7 +41,6 @@ WORKDIR /app
 # Manifests first, so editing source doesn't invalidate the npm ci layers.
 COPY telflo-core/package.json telflo-core/package-lock.json ./
 COPY telflo-core/apps/api/package.json apps/api/
-COPY telflo-core/apps/cli/package.json apps/cli/
 COPY telflo-core/apps/web/package.json apps/web/
 COPY telflo-core/packages/contracts/package.json packages/contracts/
 COPY telflo-core/packages/db/package.json packages/db/

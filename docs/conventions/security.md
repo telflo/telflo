@@ -3329,9 +3329,13 @@ the API answers it the one 401.
 
 ## The telflo CLI
 
-The CLI is `telflo-core/apps/cli` (`docs/conventions/cli.md`), a client of
-the public API above with no access of its own; paths below are under it
-unless they name `apps/web` or `apps/api`.
+The CLI is a client of the public API above with no access of its own. It
+left this repo for a project of its own: the paths below are under
+`telflo-core/apps/cli` at commit afd2339 (`git show afd2339:<path>`), its
+last version here, unless they name `apps/web` or `apps/api`. These rules
+carry over to it; the `/cli-auth` page's half of the handoff stays here,
+its browser tests on a copy of the CLI's listener
+(`telflo-core/e2e/support/login-listener.ts`).
 
 **A token never goes on argv.** `telflo login` reads it at a hidden prompt
 (`src/prompt.ts`: raw mode, nothing echoed, the terminal restored on

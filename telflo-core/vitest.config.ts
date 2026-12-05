@@ -38,13 +38,6 @@ export default defineConfig({
         // runs only inside the compose stack. Its sequence, runStackSmoke, is
         // tested against the fake.
         "apps/api/src/opamp-server/stack-smoke.ts",
-        // The CLI's bin entry: three lines (the
-        // shebang, the import, `await main(process.argv)`); `main` and `run`
-        // are tested in program.test.ts.
-        "apps/cli/src/index.ts",
-        // The CLI's integration harness and its helpers: test support, never
-        // built or packed, not product code.
-        "apps/cli/tests/**",
       ],
       thresholds: shardRun ? undefined : {
         // Set from a measurement of 97.06% statements, 93.5% branches, 92.7%

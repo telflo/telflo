@@ -279,10 +279,8 @@ playground uses both).
 
 ### `TELFLO_ANONYMOUS_VALIDATE`
 
-`POST /api/public/v1/validate/anonymous`, the CLI's `telflo validate`
-without a login: `false` by default. Off, the CLI says "This server
-doesn't validate without a login: run telflo login (or set
-TELFLO_TOKEN)." and exits 3.
+`POST /api/public/v1/validate/anonymous`, a validate with no token:
+`false` by default. Off, the route answers `404 not_found`.
 
 ### `TELFLO_PUBLIC_FLOWS`
 

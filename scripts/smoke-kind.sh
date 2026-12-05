@@ -9,7 +9,7 @@
 #   scripts/smoke-kind.sh [--profile <name>] [--work <dir>] [--images <version>] [--chart <tgz>]
 #       [--image-tag <tag>] [--skip-build] [--keep-images] [--otelcol-versions all|default]
 #       [--port <gateway port>] [--mailpit-port <port>] [--api-port <port>] [--core <telflo-core dir>]
-#       [--cli <telflo CLI's dist/index.js>] [--timeout <seconds>] [--keep]
+#       [--timeout <seconds>] [--keep]
 #
 # --images <version>: the five platform images are the release's, already in
 # the local engine under their final names, ghcr.io/telflo/telflo/<name>:
@@ -31,8 +31,7 @@
 # ghcr.io/telflo/telflo/collector:<the catalog's default version>) and,
 # without --images, the Dockerfiles' pinned bases; 10.5 GB free in Docker's
 # disk; a telflo-core with its node_modules (--core, default this tree's) for
-# the contracts' builders, and a built CLI (--cli, default
-# <core>/apps/cli/dist/index.js).
+# the contracts' builders.
 #
 # The steps, in order, one line each (PASS or FAIL, with its seconds):
 #   1. the refusals (exit 2, nothing started): the cluster's name (never
@@ -132,9 +131,9 @@
 #      values written by the contracts' builders (smoke-kind/
 #      collector-values.mjs, the bearer on standard input): it enrolls and
 #      applies version 1, then follows version 2.
-#  17. the CLI's anonymous `validate` over loopback http, refused as the
-#      chart's defaults have it (anonymous validation off: exit 3 with the
-#      sign-in message, `--json`'s login_required and 404; no login written).
+#  17. the anonymous validate (POST /api/public/v1/validate/anonymous, no
+#      token), refused as the chart's defaults have it (anonymous validation
+#      off: 404 not_found).
 #  18. a sign-in with a forged X-Forwarded-For: 203.0.113.7: its audit row
 #      holds 127.0.0.1 (the gateway's peer through the port-forward).
 #  19. GET /__manifest?paths=<a double-encoded path holding a marker>&version=
@@ -212,11 +211,10 @@ PORT=58180
 MAILPIT_PORT=58181
 API_PORT=58182
 CORE=""
-CLI=""
 WAIT_TIMEOUT=1200
 while [ $# -gt 0 ]; do
   case "$1" in
-    --profile | --work | --images | --chart | --image-tag | --otelcol-versions | --port | --mailpit-port | --api-port | --core | --cli | --timeout)
+    --profile | --work | --images | --chart | --image-tag | --otelcol-versions | --port | --mailpit-port | --api-port | --core | --timeout)
       [ $# -ge 2 ] || refuse "$1 needs a value"
       case "$2" in -*) refuse "$1 needs a value, not an option" ;; esac
       case "$1" in
@@ -230,7 +228,6 @@ while [ $# -gt 0 ]; do
         --mailpit-port) MAILPIT_PORT=$2 ;;
         --api-port) API_PORT=$2 ;;
         --core) CORE=$2 ;;
-        --cli) CLI=$2 ;;
         --timeout) WAIT_TIMEOUT=$2 ;;
       esac
       shift 2
@@ -289,8 +286,6 @@ done
 CORE=$(cd "$CORE" && pwd -P)
 [ -e "$CORE/node_modules/tsx" ] && [ -e "$CORE/node_modules/@telflo/contracts" ] ||
   refuse "$CORE has no node_modules with tsx and @telflo/contracts (--core names a telflo-core whose dependencies are installed)"
-[ -n "$CLI" ] || CLI=$CORE/apps/cli/dist/index.js
-[ -f "$CLI" ] || refuse "no CLI at $CLI (build it: npm run build -w @telflo/cli in telflo-core, or name one with --cli)"
 
 # kind: the private tools', never one on PATH; its node image at tools.lock's digest, local.
 KIND=$(bash "$REPO/scripts/release/tools.sh" path kind 2>/dev/null) ||
@@ -420,7 +415,7 @@ VALUES=$SECRETS_DIR/values
 SECRETS_FILE=$WORK/smoke.secrets.env
 STEPS=$WORK/steps.txt
 OUTPUT_LOG=$WORK/output.log
-mkdir -p "$STATE" "$LOGS" "$SECRETS_DIR" "$WORK/cli" "$WORK/cli-home" "$WORK/cli-config" "$WORK/tmp"
+mkdir -p "$STATE" "$LOGS" "$SECRETS_DIR" "$WORK/home" "$WORK/tmp"
 : >"$STEPS"
 : >"$VALUES"
 : >"$SECRETS_DIR/originals"
@@ -1716,7 +1711,7 @@ jq -j '.token.bearer // empty' "$REPLY_BODY" >"$SECRETS_DIR/bearer"
 : >"$REPLY_BODY"
 add_value_file "$SECRETS_DIR/bearer" || fail "a secret under 16 characters can't be searched for: refused"
 [ -s "$SECRETS_DIR/bearer" ] || fail "the reveal answered no bearer"
-(cd "$CORE/apps/api" && HOME="$WORK/cli-home" TSX_DISABLE_CACHE=1 node --import tsx --input-type=module -e "$(cat "$FIXTURES/collector-values.mjs")" "$STATE/facts.json" \
+(cd "$CORE/apps/api" && HOME="$WORK/home" TSX_DISABLE_CACHE=1 node --import tsx --input-type=module -e "$(cat "$FIXTURES/collector-values.mjs")" "$STATE/facts.json" \
   <"$SECRETS_DIR/bearer" >"$SECRETS_DIR/collector-values.yaml" 2>"$LOGS/collector-values.err") ||
   fail "the contracts' builders failed: $(shown "$LOGS/collector-values.err" 5)"
 grep -q '^role: "gateway"$' "$SECRETS_DIR/collector-values.yaml" || fail "the values aren't a gateway's"
@@ -1756,25 +1751,12 @@ V2_SHA=$(echo "$collector" | jq -r '.effective.sha256')
 pass "the collector $collector_pod enrolled through $AGENT_URL on the rotate token, applied version 1, then followed version 2 (in sync)"
 
 # =====================================================================================================================
-step "the CLI's anonymous validate over loopback http ($GATEWAY_URL), refused: the chart's defaults turn anonymous validation off"
-printf '%s' "$V1_YAML" >"$WORK/cli/valid.yaml"
-cli() { # <name> <args...>: the CLI, anonymous: HOME and its config folder the run's (empty), no login variable
-  local name=$1
-  shift
-  cli_code=0
-  env -u XDG_CONFIG_HOME -u TELFLO_TOKEN -u TELFLO_ORG -u TELFLO_CONFIG_DIR HOME="$WORK/cli-home" TELFLO_CLI_CONFIG_DIR="$WORK/cli-config" \
-    TELFLO_SERVER="$GATEWAY_URL" node "$CLI" "$@" </dev/null >"$WORK/cli/$name.out" 2>"$WORK/cli/$name.err" || cli_code=$?
-}
-SIGN_IN_TO_VALIDATE="This server doesn't validate without a login: run telflo login (or set TELFLO_TOKEN)."
-cli plain validate "$WORK/cli/valid.yaml"
-[ "$cli_code" = 3 ] && grep -qxF "error: $SIGN_IN_TO_VALIDATE" "$WORK/cli/plain.err" && [ ! -s "$WORK/cli/plain.out" ] ||
-  fail "telflo validate without a login exited $cli_code, not 3 with the sign-in message: $(shown "$WORK/cli/plain.err" 3)"
-cli json --json validate "$WORK/cli/valid.yaml"
-[ "$cli_code" = 3 ] && [ "$(jq -r '.error.code' "$WORK/cli/json.err" 2>/dev/null)" = login_required ] &&
-  [ "$(jq -r '.error.status' "$WORK/cli/json.err" 2>/dev/null)" = 404 ] ||
-  fail "telflo --json validate without a login exited $cli_code, not 3 with login_required and 404: $(shown "$WORK/cli/json.err" 3)"
-[ -z "$(ls -A "$WORK/cli-config")" ] || fail "the anonymous validate wrote into its config folder"
-pass "telflo $(env HOME="$WORK/cli-home" TELFLO_CLI_CONFIG_DIR="$WORK/cli-config" node "$CLI" -V </dev/null 2>/dev/null) validate without a login: exit 3 with the sign-in message (--json: login_required, 404), no login written"
+step "the anonymous validate (POST /api/public/v1/validate/anonymous, no token), refused: the chart's defaults turn anonymous validation off (404 not_found)"
+jq -n --arg yaml "$V1_YAML" '{yaml: $yaml}' >"$WORK/tmp/anonymous-validate.json" || fail "building the anonymous validate's body failed"
+status=$(curl -q -s -o "$REPLY_BODY" -w '%{http_code}' --max-time 30 -X POST "$GATEWAY_URL/api/public/v1/validate/anonymous" \
+  -H 'content-type: application/json' --data-binary "@$WORK/tmp/anonymous-validate.json" || true)
+[ "$status" = 404 ] && [ "$(reply_code)" = not_found ] || fail "the anonymous validate answered $status ($(reply_code)), not 404 not_found"
+pass "the anonymous validate, off by the chart's defaults: 404 not_found"
 
 # =====================================================================================================================
 step "a sign-in with a forged X-Forwarded-For: 203.0.113.7: its audit row holds 127.0.0.1"

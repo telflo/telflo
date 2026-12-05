@@ -75,7 +75,7 @@ describe("the token's name", () => {
   });
 });
 
-/** The CLI's listener's proof (apps/cli/src/login-listener.ts), made with node's crypto. */
+/** The CLI's listener's proof (e2e/support/login-listener.ts, a copy of the CLI's), made with node's crypto. */
 const cliProof = (state: string, challenge: string): string =>
   createHmac("sha256", state).update(PROOF_CONTEXT + challenge, "utf8").digest("base64url");
 

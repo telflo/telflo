@@ -26,6 +26,13 @@ release's images, Helm chart and Compose install are on its
   was published from a save the editor didn't show, and two publishes of
   one version at once now both succeed.
 
+### Removed
+
+- The `telflo` CLI (`telflo-core/apps/cli`) leaves this repository for a
+  project of its own, built on `@telflo/client`. Its last version here is
+  at commit afd2339. The stack smoke and the kind smoke check the
+  anonymous validate route directly instead of through the CLI.
+
 ## 0.2.6 - 2026-12-02
 
 ### Added

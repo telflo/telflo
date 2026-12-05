@@ -70,7 +70,7 @@ function created(over: Partial<ApiToken> = {}): CreatedApiTokenResponse {
   return { apiToken: apiToken({ id: NEW_ID, name: "CLI — ada-laptop.local · 2026-10-26 07:08:09", access: "write", ...over }), token };
 }
 
-/** The CLI's listener's answer to a challenge (apps/cli/src/login-listener.ts): HMAC-SHA256 keyed by the state of the listener at `url`. */
+/** The CLI's listener's answer to a challenge (e2e/support/login-listener.ts, a copy of the CLI's): HMAC-SHA256 keyed by the state of the listener at `url`. */
 function proved(url: string, challenge: string): Response {
   const state = url === `http://127.0.0.1:${NEW_PORT}/callback` ? NEW_STATE : STATE;
   const proof = createHmac("sha256", state).update(PROOF_CONTEXT + challenge, "utf8").digest("base64url");
