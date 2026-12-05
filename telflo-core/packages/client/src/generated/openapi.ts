@@ -206,7 +206,7 @@ export interface paths {
         put?: never;
         /**
          * Create a fleet
-         * @description Creates a fleet, its Default group and its two enrollment tokens. The reply names the rotate token and its expiry, and holds NO bearer: reveal a fleet's tokens in Telflo, or ask `POST /fleets/{fleetId}/install` for a ready command. A label another of the organization's fleets has answers 409 `fleet_label_taken`. Counts toward the caller's limit of replies that carry a bearer (10 a minute), as a create in Telflo does.
+         * @description Creates a fleet, its Default group and its two enrollment tokens. The reply names the rotate token and its expiry, and holds NO bearer: reveal a fleet's tokens in Telflo, or ask `POST /fleets/{fleetId}/install-commands` for a ready command. A label another of the organization's fleets has answers 409 `fleet_label_taken`. Counts toward the caller's limit of replies that carry a bearer (10 a minute), as a create in Telflo does.
          */
         post: operations["createFleet"];
         delete?: never;
@@ -268,7 +268,7 @@ export interface paths {
         patch: operations["updateCollectorGroup"];
         trace?: never;
     };
-    "/fleets/{fleetId}/install": {
+    "/fleets/{fleetId}/install-commands": {
         parameters: {
             query?: never;
             header?: never;
@@ -281,12 +281,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Get a ready command that installs a collector
-         * @description The command Telflo's install dialogs show for the same choices, ready to run: `docker` (a `docker run`) or `linux` (an All In One Quick Deploy command: a 24-hour install link, then the supervisor, as a systemd service or in the foreground) for a server fleet, `kubernetes` (a 24-hour Helm values link's download, then `helm upgrade --install`) for a kubernetes-supervisor fleet. `groupId` left out is a server fleet's Default group or a kubernetes-supervisor fleet's only group. Only the variables the group's published version reads can be set.
+         * Make a ready command that installs a collector
+         * @description The command Telflo's install dialogs show for the same choices, ready to run: `docker` (a `docker run`) or `linux` (an All In One Quick Deploy command: a 24-hour install link, then the supervisor, as a systemd service or in the foreground) for a server fleet, `kubernetes` (a 24-hour Helm values link's download, then `helm upgrade --install`) for a kubernetes-supervisor fleet. `groupId` left out is a server fleet's Default group or a kubernetes-supervisor fleet's only group. Only the variables the group's published version reads can be set. A linux install's `arch`, `rootPath` and `systemd` left out are the dialog's defaults: `amd64`, `/etc/otelcol` and `true`.
          *
          *     The command is a SECRET: it holds the fleet's enrollment token (docker, linux) or a link whose download holds it (linux, kubernetes). The reply is `no-store`; keep the command out of logs, tickets and chat. Every call is audited as a reveal of the fleet's default token and counts toward the caller's limit of replies that carry a bearer (10 a minute). A linux or kubernetes install needs the organization's "Public install links" setting on (409 `public_install_links_disabled`), and a fleet holds at most 100 active links (409 `quick_deploy_link_limit_reached`).
          */
-        post: operations["installCollector"];
+        post: operations["createInstallCommand"];
         delete?: never;
         options?: never;
         head?: never;
@@ -825,16 +825,26 @@ export interface components {
          */
         KubernetesRole: "node" | "cluster" | "gateway";
         LinuxInstallRequest: {
-            /** @enum {string} */
+            /**
+             * @description The host's architecture; left out, `amd64`.
+             * @default amd64
+             * @enum {string}
+             */
             arch: "amd64" | "arm64";
             displayName?: components["schemas"]["InstallDisplayName"];
             env?: components["schemas"]["InstallEnv"];
             groupId?: components["schemas"]["InstallGroupId"];
             /** @enum {string} */
             platform: "linux";
-            /** @description The absolute directory the supervisor and the collector install into (`/etc/otelcol` in Telflo's dialog): letters, digits, dots, dashes, underscores and `/`, at most 200 characters, no `.` or `..` segment, not the root; a trailing `/` is removed. */
+            /**
+             * @description The absolute directory the supervisor and the collector install into; left out, `/etc/otelcol`, as in Telflo's dialog: letters, digits, dots, dashes, underscores and `/`, at most 200 characters, no `.` or `..` segment, not the root; a trailing `/` is removed.
+             * @default /etc/otelcol
+             */
             rootPath: string;
-            /** @description Install and start the telflo-supervisor systemd service (else run the supervisor in the foreground). */
+            /**
+             * @description Install and start the telflo-supervisor systemd service (else run the supervisor in the foreground); left out, `true`.
+             * @default true
+             */
             systemd: boolean;
         };
         /** @description The shape of every list. `nextCursor` is null on the last page; a list that isn't paginated answers every item and a null cursor. */
@@ -2194,7 +2204,7 @@ export interface operations {
             503: components["responses"]["FleetsUnavailable"];
         };
     };
-    installCollector: {
+    createInstallCommand: {
         parameters: {
             query?: never;
             header?: never;
@@ -2210,8 +2220,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The command, built for the group. */
-            200: {
+            /** @description The command, built for the group. No `Location`: the command is made each time and can't be read back. */
+            201: {
                 headers: {
                     "Cache-Control"?: "no-store";
                     [name: string]: unknown;

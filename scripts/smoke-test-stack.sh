@@ -5099,7 +5099,7 @@ public_api_call public_api_read_token POST /ottl/lint "$public_api_file"
 [ "$status" = "200" ] && public_api_reply_is '.valid == false and .ottlVersion != null and .checked == 2 and [.items[].valid] == [true, false]' ||
   fail "/ottl/lint returned HTTP $status: $(reply_code) $(reply_json -c '{valid, checked, ottlVersion}')"
 
-step "a fleet (201, no bearer in the reply), a group assigned the published version (201), and a docker install (200, no-store, its command a docker run: a boolean, never printed)"
+step "a fleet (201, no bearer in the reply), a group assigned the published version (201), and a docker install command (201, no-store, a docker run: a boolean, never printed)"
 public_api_body fleet --arg label "public-api-$(date +%s)-$$" '{label: $label, type: "server"}'
 public_api_call public_api_write_token POST /fleets "$public_api_file"
 # Exactly the route's five keys (jq's keys are sorted): no bearer, no tokens object, nothing else.
@@ -5113,8 +5113,8 @@ public_api_call public_api_write_token POST "/fleets/$public_api_fleet_id/groups
   fail "creating the public API group returned HTTP $status: $(reply_code)"
 public_api_group_id=$(reply_json '.id // empty')
 public_api_body install --arg group "$public_api_group_id" '{platform: "docker", groupId: $group}'
-public_api_call public_api_write_token POST "/fleets/$public_api_fleet_id/install" "$public_api_file"
-[ "$status" = "200" ] || fail "the public API docker install returned HTTP $status: $(reply_code)"
+public_api_call public_api_write_token POST "/fleets/$public_api_fleet_id/install-commands" "$public_api_file"
+[ "$status" = "201" ] || fail "the public API docker install command returned HTTP $status: $(reply_code)"
 no_store || fail "the public API docker install's reply, holding the fleet's bearer, isn't Cache-Control: no-store"
 public_api_reply_is '.platform == "docker" and (.command | startswith("OPAMP_TOKEN=\u0027")) and any(.command | split("\n")[]; startswith("docker run "))' ||
   fail "the public API docker install's command isn't a docker run (not printed)"

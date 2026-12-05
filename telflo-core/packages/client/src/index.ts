@@ -52,7 +52,17 @@ export {
   type VersionRules,
 } from "./workflows/configurations.js";
 export type { CollectorOfInput, CollectorPin } from "./workflows/collector.js";
-export { NoSuchVersion, SavedNotPublished } from "./workflows/errors.js";
+export type {
+  AssignedVersion,
+  AssignVersionInput,
+  CollectorGroup,
+  CreatedGroup,
+  CreateGroupInput,
+  GroupChoice,
+  KubernetesRole,
+  PublishedVersionChoice,
+} from "./workflows/fleets.js";
+export { AmbiguousGroup, NoGroupServes, NoSuchVersion, NothingPublished, SavedNotPublished } from "./workflows/errors.js";
 export {
   convertRule,
   normalizeTestSpec,

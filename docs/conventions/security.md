@@ -3240,7 +3240,7 @@ checks.
   residue).
 
 **Install replies are bearer replies.**
-`POST /api/public/v1/fleets/{fleetId}/install` answers a ready command
+`POST /api/public/v1/fleets/{fleetId}/install-commands` answers a ready command
 holding the fleet's default token's bearer (docker), the bearer and a
 quick-deploy link's secret (linux), or a Helm values link's secret, whose
 download answers the bearer (kubernetes): a secret on every platform. A

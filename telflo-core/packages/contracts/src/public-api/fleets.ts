@@ -8,6 +8,9 @@ import {
   FleetTypeSchema,
 } from "../fleets.js";
 import {
+  DEFAULT_INSTALL_ARCH,
+  DEFAULT_INSTALL_ROOT_PATH,
+  DEFAULT_INSTALL_SYSTEMD,
   INSTALL_ENV_MAXIMUM,
   INSTALL_ENV_NAME_MAXIMUM_LENGTH,
   INSTALL_ENV_NAME_PATTERN,
@@ -211,7 +214,7 @@ export const PublicUpdateCollectorGroupRequestSchema = z
 export type PublicUpdateCollectorGroupRequest = z.infer<typeof PublicUpdateCollectorGroupRequestSchema>;
 
 // ---------------------------------------------------------------------------
-// Install (route 19).
+// Install commands (route 19).
 
 /**
  * `collector_group_required`'s words (422): the public install named no
@@ -277,7 +280,7 @@ function eachVariableOnce(request: { env?: readonly { name: string }[] | undefin
 }
 
 /**
- * `POST /fleets/{fleetId}/install`: a strict union on `platform`.
+ * `POST /fleets/{fleetId}/install-commands`: a strict union on `platform`.
  * `groupId` left out is a server fleet's Default group, or a Kubernetes
  * fleet's only group (422 `collector_group_required` with
  * `details.groupIds` when it has several). Only the variables the group's
@@ -285,7 +288,10 @@ function eachVariableOnce(request: { env?: readonly { name: string }[] | undefin
  *   - docker: the container command (`docker run`), the display name
  *     optional;
  *   - linux: an All In One Quick Deploy command for the arch, installed
- *     under `rootPath`, as a systemd service or in the foreground;
+ *     under `rootPath`, as a systemd service or in the foreground; each
+ *     left out is the web dialog's default (`DEFAULT_INSTALL_ARCH`,
+ *     `DEFAULT_INSTALL_ROOT_PATH`, `DEFAULT_INSTALL_SYSTEMD`), filled here,
+ *     so the service always has all three;
  *   - kubernetes: the Helm Quick Deploy command (the values link's
  *     download, then `helm upgrade --install`).
  */
@@ -304,9 +310,9 @@ export const PublicInstallRequestSchema = z
         platform: z.literal("linux"),
         groupId: z.string().max(64).optional(),
         displayName: InstallDisplayNameSchema.optional(),
-        arch: InstallArchSchema,
-        rootPath: InstallBundleFieldsSchema.shape.rootPath,
-        systemd: z.boolean(),
+        arch: InstallArchSchema.default(DEFAULT_INSTALL_ARCH),
+        rootPath: InstallBundleFieldsSchema.shape.rootPath.default(DEFAULT_INSTALL_ROOT_PATH),
+        systemd: z.boolean().default(DEFAULT_INSTALL_SYSTEMD),
         env: InstallEnvSchema.optional(),
       })
       .strict(),
@@ -324,7 +330,7 @@ export type PublicInstallRequest = z.infer<typeof PublicInstallRequestSchema>;
 export type PublicInstallRequestInput = z.input<typeof PublicInstallRequestSchema>;
 
 /**
- * Install's reply, `no-store`: the command the web's dialog shows for the
+ * An install command's reply (`201`, `no-store`): the command the web's dialog shows for the
  * same choices, built by the shared builders. It is a SECRET: docker's
  * holds the fleet's default token's bearer, linux's the bearer and a
  * quick-deploy link's secret, kubernetes' a Helm values link's secret,

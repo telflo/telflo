@@ -54,7 +54,7 @@ const opamp = useFakeOpampServer();
 const P = "/api/public/v1";
 const ROUTE = {
   fleets: `${P}/fleets`,
-  install: `${P}/fleets/:fleetId/install`,
+  install: `${P}/fleets/:fleetId/install-commands`,
   groups: `${P}/fleets/:fleetId/groups`,
   group: `${P}/fleets/:fleetId/groups/:groupId`,
 } as const;
@@ -625,7 +625,7 @@ describe("the public fleets, groups and install routes", () => {
 
   // ---------------------------------------------------------------------------
 
-  describe("POST /fleets/{fleetId}/install", () => {
+  describe("POST /fleets/{fleetId}/install-commands", () => {
     it("docker: the container command the dialog builds, with the default token's bearer, no-store; audited as a reveal with via and platform; no bearer in a log line or an audit row", async () => {
       const { org, fleet, defaultGroupId } = await serverWorld();
       const mark = bearers.length;
@@ -633,7 +633,7 @@ describe("the public fleets, groups and install routes", () => {
         fleetId: fleet.id,
         payload: { platform: "docker", displayName: "  edge 1 ", env: [{ name: "NGINX_ENV", value: VALUE }] },
       });
-      expect(response.statusCode).toBe(200);
+      expect(response.statusCode).toBe(201);
       expect(response.headers["cache-control"]).toBe("no-store");
       const body = response.json<InstallBody>();
       expect({ ...body, command: undefined, notes: undefined }).toEqual({
@@ -686,7 +686,7 @@ describe("the public fleets, groups and install routes", () => {
         fleetId: fleet.id,
         payload: { platform: "linux", arch: "arm64", rootPath: "/opt/telflo/", systemd: true, env: [{ name: "BACKEND_API_KEY", value: VALUE }] },
       });
-      expect(response.statusCode).toBe(200);
+      expect(response.statusCode).toBe(201);
       expect(response.headers["cache-control"]).toBe("no-store");
       const body = response.json<InstallBody>();
       expect({ platform: body.platform, groupId: body.groupId, fleetType: body.fleetType }).toEqual({ platform: "linux", groupId: defaultGroupId, fleetType: "server" });
@@ -727,6 +727,30 @@ describe("the public fleets, groups and install routes", () => {
       expect(second.command === quickDeployCommands({ url: secondUrl, rootPath: "/etc/otelcol", bearer: secondBearer, displayName: "vm 7", systemd: false })).toBe(true);
     });
 
+    it("[5.1] [5.2] linux: arch, rootPath and systemd left out are the dialog's defaults, amd64, /etc/otelcol and a systemd service", async () => {
+      const { org, fleet } = await serverWorld();
+      const mark = bearers.length;
+      const response = await call("POST", ROUTE.install, org.write, { fleetId: fleet.id, payload: { platform: "linux" } });
+      expect(response.statusCode).toBe(201);
+      const body = response.json<InstallBody>();
+      const links = await ownerDb.selectFrom("quick_deploy_links").selectAll().where("fleet_id", "=", fleet.id).execute();
+      expect(links[0]!.choices).toMatchObject({ method: "all-in-one", arch: "amd64", rootPath: "/etc/otelcol", systemd: true });
+      const url = linkOf(body.command)!;
+      expect(body.command === quickDeployCommands({ url, rootPath: "/etc/otelcol", bearer: revealedSince(mark), displayName: "", systemd: true })).toBe(true);
+    });
+
+    it("[5.4] the old POST /fleets/{fleetId}/install answers 404, making nothing", async () => {
+      const { org, fleet } = await serverWorld();
+      const response = await server.inject({
+        method: "POST",
+        url: `${P}/fleets/${fleet.id}/install`,
+        headers: { authorization: `Bearer ${org.write}` },
+        payload: { platform: "docker" },
+      });
+      expect(response.statusCode).toBe(404);
+      expect(await revealAudits(org.id)).toHaveLength(0);
+    });
+
     it("kubernetes: a new Helm values link and the Helm Quick Deploy command for the only group; a bearer-budget admission and the reveal's audit row with no reveal call; the link's secret in no log line or audit row", async () => {
       const { org, fleet, agentId } = await kubernetesWorld();
       const viewedBefore = await opamp.client.listEnrollmentTokenEvents(org.id, fleet.id, { limit: 100 });
@@ -737,7 +761,7 @@ describe("the public fleets, groups and install routes", () => {
         fleetId: fleet.id,
         payload: { platform: "kubernetes", env: [{ name: "NGINX_ENV", value: VALUE }] },
       });
-      expect(response.statusCode).toBe(200);
+      expect(response.statusCode).toBe(201);
       expect(response.headers["cache-control"]).toBe("no-store");
       const body = response.json<InstallBody>();
       expect({ fleetType: body.fleetType, platform: body.platform, groupId: body.groupId, groupName: body.groupName }).toEqual({
@@ -787,7 +811,7 @@ describe("the public fleets, groups and install routes", () => {
         fleetId: fleet.id,
         payload: { platform: "docker", env: [{ name: "NGINX_ENV", value: "  spaced  " }] },
       });
-      expect(docker.statusCode).toBe(200);
+      expect(docker.statusCode).toBe(201);
       const expected = containerCommand({
         facts: {
           imageTag: `${settings.install.collectorImageRepository}:${COLLECTOR_VERSION}`,
@@ -806,7 +830,7 @@ describe("the public fleets, groups and install routes", () => {
         fleetId: fleet.id,
         payload: { platform: "linux", arch: "amd64", rootPath: "/etc/otelcol", systemd: true, env: [{ name: "NGINX_ENV", value: "\t spaced \n" }] },
       });
-      expect(linux.statusCode).toBe(200);
+      expect(linux.statusCode).toBe(201);
       const [link] = await ownerDb.selectFrom("quick_deploy_links").selectAll().where("fleet_id", "=", fleet.id).execute();
       const opened = openValues(
         settings.quickDeploy.keyRing,
@@ -861,7 +885,7 @@ describe("the public fleets, groups and install routes", () => {
           const { user: account } = await addServiceAccount(ownerDb, { organizationId: world.org.id });
           const { token } = await addApiToken(ownerDb, { organizationId: world.org.id, serviceAccountUserId: account.id, access: "write" });
           const first = await call("POST", ROUTE.install, token, { fleetId: world.fleet.id, payload, on: limited });
-          expect(first.statusCode).toBe(200);
+          expect(first.statusCode).toBe(201);
           const linksBefore = (await ownerDb.selectFrom("quick_deploy_links").select("id").where("fleet_id", "=", world.fleet.id).execute()).length;
           const auditsBefore = (await revealAudits(world.org.id)).length;
           const second = await call("POST", ROUTE.install, token, { fleetId: world.fleet.id, payload, on: limited });
@@ -901,7 +925,7 @@ describe("the public fleets, groups and install routes", () => {
       expectRefusal(await call("POST", ROUTE.install, org.write, { fleetId: kubernetes.fleet.id, payload: { platform: "kubernetes" } }), 409, "public_install_links_disabled");
       expect(await ownerDb.selectFrom("quick_deploy_links").select("id").execute()).toHaveLength(0);
       expect(await revealAudits(org.id)).toHaveLength(0);
-      expect((await call("POST", ROUTE.install, org.write, { fleetId: fleet.id, payload: { platform: "docker" } })).statusCode).toBe(200);
+      expect((await call("POST", ROUTE.install, org.write, { fleetId: fleet.id, payload: { platform: "docker" } })).statusCode).toBe(201);
     });
 
     it("refuses a platform that doesn't suit the fleet 422, several Kubernetes groups with none named 422 with their ids, another organization's fleet and an unknown group 404, a variable the version doesn't read 400", async () => {
@@ -924,7 +948,7 @@ describe("the public fleets, groups and install routes", () => {
         fleetId: kubernetes.fleet.id,
         payload: { platform: "kubernetes", groupId: gateway.json<GroupBody>().id.toUpperCase() },
       });
-      expect(named.statusCode).toBe(200);
+      expect(named.statusCode).toBe(201);
       expect(named.json<InstallBody>().groupName).toBe("traces");
 
       expectRefusal(await call("POST", ROUTE.install, other.write, { fleetId: fleet.id, payload: { platform: "docker" } }), 404, "fleet_not_found");
@@ -937,7 +961,6 @@ describe("the public fleets, groups and install routes", () => {
       expectRefusal(notOffered, 400, "invalid_request");
       // The service's refusal at the variable's index, never its name (`{ path, message }`).
       expect(detailsOf(notOffered)).toEqual([{ path: ["env", 1, "name"], message: "Not a variable this group's published version reads." }]);
-      expectRefusal(await call("POST", ROUTE.install, org.write, { fleetId: fleet.id, payload: { platform: "linux" } }), 400, "invalid_request");
       expectRefusal(await call("POST", ROUTE.install, org.write, { fleetId: fleet.id, payload: { platform: "docker", arch: "amd64" } }), 400, "invalid_request");
       expectRefusal(await call("POST", ROUTE.install, org.write, { fleetId: fleet.id, payload: { platform: "windows" } }), 400, "invalid_request");
       expectRefusal(await call("POST", ROUTE.install, org.write, { fleetId: fleet.id, payload: { platform: "docker", displayName: "it's" } }), 400, "invalid_request");

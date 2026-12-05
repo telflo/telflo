@@ -64,7 +64,7 @@ with its headers.
 |---|---|
 | none (the open routes) | `GET /health`, `GET /openapi.json`, `GET /docs/` (the reference page; `/docs` answers `301` to it); `POST /validate/anonymous` |
 | read | `GET /whoami`, `GET /orgs`; `GET /configurations`, `/configurations/{configurationId}`, its `/versions` and `/versions/{versionNumber}`; `GET …/versions/{versionNumber}/validation-pipelines`; `POST /validate`; `POST /ottl/lint`; `GET /fleets`, `/fleets/{fleetId}/groups`, `/fleets/{fleetId}/groups/{groupId}`; `GET /flows`, `/flows/{slug}`; `GET /test-runs/{runId}` and its `/output` |
-| write | `POST /configurations`, `PATCH /configurations/{configurationId}`; `POST …/versions` (validates first unless `?validate=false`), `PATCH …/versions/{versionNumber}` (`?validate=true` validates first), `POST …/versions/{versionNumber}/publish`; `PUT …/validation-pipelines/{pipeline}` (the name may hold `/`); `POST /fleets`, `POST /fleets/{fleetId}/groups`, `PATCH /fleets/{fleetId}/groups/{groupId}`, `POST /fleets/{fleetId}/install`; `POST /test-runs` |
+| write | `POST /configurations`, `PATCH /configurations/{configurationId}`; `POST …/versions` (validates first unless `?validate=false`), `PATCH …/versions/{versionNumber}` (`?validate=true` validates first), `POST …/versions/{versionNumber}/publish`; `PUT …/validation-pipelines/{pipeline}` (the name may hold `/`); `POST /fleets`, `POST /fleets/{fleetId}/groups`, `PATCH /fleets/{fleetId}/groups/{groupId}`, `POST /fleets/{fleetId}/install-commands` (Linux's `arch`, `rootPath` and `systemd` default to the install dialog's); `POST /test-runs` |
 
 **The anonymous validate:** `POST /api/public/v1/validate/anonymous`
 validates a text with no token and no organization, for `telflo validate`

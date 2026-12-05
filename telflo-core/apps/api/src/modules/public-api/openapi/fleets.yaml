@@ -1,7 +1,7 @@
-# Fleets, their collector groups and install. Assembled by document.ts.
-# Fleet types are the platform's (`server`, `kubernetes-supervisor`); a
-# fleet's collectors are in collector groups; install's env is a list of
-# {name, value}.
+# Fleets, their collector groups and install commands. Assembled by
+# document.ts. Fleet types are the platform's (`server`,
+# `kubernetes-supervisor`); a fleet's collectors are in collector groups; an
+# install command's env is a list of {name, value}.
 paths:
   /fleets:
     get:
@@ -54,7 +54,7 @@ paths:
         Creates a fleet, its Default group and its two enrollment tokens. The
         reply names the rotate token and its expiry, and holds NO bearer:
         reveal a fleet's tokens in Telflo, or ask `POST
-        /fleets/{fleetId}/install` for a ready command. A label another of the
+        /fleets/{fleetId}/install-commands` for a ready command. A label another of the
         organization's fleets has answers 409 `fleet_label_taken`. Counts
         toward the caller's limit of replies that carry a bearer (10 a
         minute), as a create in Telflo does.
@@ -96,12 +96,12 @@ paths:
           $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/FleetsUnavailable"
-  /fleets/{fleetId}/install:
+  /fleets/{fleetId}/install-commands:
     parameters:
       - $ref: "#/components/parameters/FleetId"
     post:
-      operationId: installCollector
-      summary: Get a ready command that installs a collector
+      operationId: createInstallCommand
+      summary: Make a ready command that installs a collector
       description: >-
         The command Telflo's install dialogs show for the same choices, ready
         to run: `docker` (a `docker run`) or `linux` (an All In One Quick
@@ -111,6 +111,8 @@ paths:
         for a kubernetes-supervisor fleet. `groupId` left out is a server
         fleet's Default group or a kubernetes-supervisor fleet's only group.
         Only the variables the group's published version reads can be set.
+        A linux install's `arch`, `rootPath` and `systemd` left out are the
+        dialog's defaults: `amd64`, `/etc/otelcol` and `true`.
 
 
         The command is a SECRET: it holds the fleet's enrollment token
@@ -131,8 +133,10 @@ paths:
             schema:
               $ref: "#/components/schemas/InstallRequest"
       responses:
-        "200":
-          description: The command, built for the group.
+        "201":
+          description: >-
+            The command, built for the group. No `Location`: the command is
+            made each time and can't be read back.
           headers:
             Cache-Control:
               schema:
@@ -596,7 +600,7 @@ components:
     LinuxInstallRequest:
       type: object
       additionalProperties: false
-      required: [platform, arch, rootPath, systemd]
+      required: [platform]
       properties:
         platform:
           type: string
@@ -606,19 +610,25 @@ components:
         displayName:
           $ref: "#/components/schemas/InstallDisplayName"
         arch:
+          description: The host's architecture; left out, `amd64`.
           type: string
           enum: [amd64, arm64]
+          default: amd64
         rootPath:
           description: >-
             The absolute directory the supervisor and the collector install
-            into (`/etc/otelcol` in Telflo's dialog): letters, digits, dots,
+            into; left out, `/etc/otelcol`, as in Telflo's dialog: letters, digits, dots,
             dashes, underscores and `/`, at most 200 characters, no `.` or
             `..` segment, not the root; a trailing `/` is removed.
           type: string
           pattern: '^(?!.*(?:^|/)\.{1,2}(?:/|$))(?=/[A-Za-z0-9._/-]{0,198}[A-Za-z0-9._-]/*$)/[A-Za-z0-9._/-]*$'
+          default: /etc/otelcol
         systemd:
-          description: Install and start the telflo-supervisor systemd service (else run the supervisor in the foreground).
+          description: >-
+            Install and start the telflo-supervisor systemd service (else run
+            the supervisor in the foreground); left out, `true`.
           type: boolean
+          default: true
         env:
           $ref: "#/components/schemas/InstallEnv"
     KubernetesInstallRequest:

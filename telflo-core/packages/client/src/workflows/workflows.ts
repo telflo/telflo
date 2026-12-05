@@ -12,6 +12,14 @@ import {
   type VersionRules,
 } from "./configurations.js";
 import { collectorOf, type CollectorOfInput, type CollectorPin } from "./collector.js";
+import {
+  assignVersion,
+  createGroup,
+  type AssignedVersion,
+  type AssignVersionInput,
+  type CreatedGroup,
+  type CreateGroupInput,
+} from "./fleets.js";
 
 /*
  * The workflows the Telflo CLI and MCP server share: a client's choices
@@ -34,8 +42,12 @@ export interface WorkflowDependencies {
   sleep?: Sleep | undefined;
 }
 
-/** The shared workflows, so far: the configurations' (configurations.ts) and the collector's (collector.ts). */
+/** The shared workflows, so far: the configurations' (configurations.ts), the collector's (collector.ts) and the fleets' (fleets.ts). */
 export interface Workflows {
+  /** A group of a fleet assigned a configuration's version: the group named or picked, the version given or the highest published. */
+  assignVersion(input: AssignVersionInput): Promise<AssignedVersion>;
+  /** A new group of a fleet, serving a configuration's version: the one given, or the highest published. */
+  createGroup(input: CreateGroupInput): Promise<CreatedGroup>;
   /** The collector a version is pinned to: the one given, or the latest. */
   collectorOf(input: CollectorOfInput): Promise<CollectorPin>;
   /** A version with its YAML: the one given, or the latest. */
@@ -50,6 +62,8 @@ export interface Workflows {
 export function createWorkflows(deps: WorkflowDependencies): Workflows {
   const { api } = deps;
   return {
+    assignVersion: (input) => assignVersion(api, input),
+    createGroup: (input) => createGroup(api, input),
     collectorOf: (input) => collectorOf(api, input),
     pullVersion: (input) => pullVersion(api, input),
     pushVersion: (input) => pushVersion(api, input),

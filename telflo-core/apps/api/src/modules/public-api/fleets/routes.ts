@@ -19,12 +19,12 @@ import type { PublicApiArea } from "../area.js";
 import { toPublicGroup } from "./groups.js";
 
 /*
- * The public surface's fleets, their collector groups and install,
+ * The public surface's fleets, their collector groups and install commands,
  * registered into the `/api/public/v1` plugin (routes.ts), so each runs the
  * token check, the per-token limit and its access check first. Each goes
  * through the fleets service, the one instance the browser's routes share,
  * as the token's user in its organization (`apiActorOf`), with its limits:
- * a fleet's create and install spend the person's bearer budget. Ids are
+ * a fleet's create and an install command spend the person's bearer budget. Ids are
  * plain strings, put through `canonicalIdOf` by the service, so a malformed
  * one is the resource's 404. Its OpenAPI fragment is `openapi/fleets.yaml`.
  *
@@ -34,7 +34,7 @@ import { toPublicGroup } from "./groups.js";
  * (`versionIdOf`, which only a configuration the token's user can see
  * answers).
  *
- * Secrets: a fleet's create answers no bearer. Install's reply is a bearer
+ * Secrets: a fleet's create answers no bearer. An install command's reply is a bearer
  * reply: its `command` holds the bearer, a quick-deploy link's secret or a
  * Helm values link's, so it is `no-store`, never logged (the request log
  * keeps no public query and no body), never audited (the reveal's row holds
@@ -112,21 +112,23 @@ export const registerFleetPublicRoutes: PublicApiArea = (api, { deps }) => {
     },
   );
 
-  // A ready install command: the service builds it with the shared builders.
+  // A ready install command, made each time: the service builds it with the
+  // shared builders, Linux's fields left out being the dialog's defaults (the
+  // contract fills them). No Location: the command is a secret, never read back.
   typed.post(
-    "/fleets/:fleetId/install",
+    "/fleets/:fleetId/install-commands",
     {
       config: { access: "write" },
       schema: {
         params: FleetParamsSchema,
         body: PublicInstallRequestSchema,
-        response: { 200: PublicInstallReplySchema, ...writeErrorResponses },
+        response: { 201: PublicInstallReplySchema, ...writeErrorResponses },
       },
     },
     async (request, reply) => {
       const actor = apiActorOf(request);
       const answer = await service.installCommand(actor, actor.context.organizationId, request.params.fleetId, request.body);
-      return reply.header("cache-control", NO_STORE).send(answer);
+      return reply.status(201).header("cache-control", NO_STORE).send(answer);
     },
   );
 

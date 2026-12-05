@@ -18,8 +18,10 @@ release's images, Helm chart and Compose install are on its
   server are built on it. Its first workflows pull a configuration's
   version, push a text as a draft's new text or as the next version
   (validated, and published if asked), read a version's validation
-  rules, and find the collector a version is pinned to, to validate or test
-  a local file on it.
+  rules, find the collector a version is pinned to, to validate or test a
+  local file on it, and create a fleet's group or assign it a version (the
+  highest published when none is named; without a group, the one serving
+  the configuration, or a new fleet's Default group).
 - Public API: concurrent edits of configurations and versions. Every reply
   of one configuration or one version carries an `ETag`, and their writes
   (`PATCH` of a configuration or a version, and a version's publish) take
@@ -43,6 +45,11 @@ release's images, Helm chart and Compose install are on its
   errors, saving nothing. `?validate=false` stores it as given, as before.
 - Public API: publishing a version answers the version, not the
   configuration.
+- Public API: `POST /fleets/{id}/install` is now
+  `POST /fleets/{id}/install-commands`, answering `201`. A Linux install's
+  `arch`, `rootPath` and `systemd` are optional, defaulting to the install
+  dialog's `amd64`, `/etc/otelcol` and a systemd service. The old path
+  answers `404`.
 - Publishing a version that is already published succeeds, in the editor
   as on the public API: it answers the version as it was published, with
   nothing sent or written again. Before, the editor's Publish refused it

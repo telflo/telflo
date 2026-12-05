@@ -108,8 +108,8 @@ export interface FleetsApi {
   /** Every page of `list`. */
   listAll(): Promise<ItemOf<"listFleets">[]>;
   create(body: BodyOf<"createFleet">): Promise<ReplyOf<"createFleet">>;
-  /** The install command: its reply holds the fleet's credentials. */
-  install(fleetId: string, body: BodyOf<"installCollector">): Promise<ReplyOf<"installCollector">>;
+  /** A ready install command, made each time: its reply holds the fleet's credentials. */
+  createInstallCommand(fleetId: string, body: BodyOf<"createInstallCommand">): Promise<ReplyOf<"createInstallCommand">>;
   listGroups(fleetId: string): Promise<ReplyOf<"listCollectorGroups">>;
   createGroup(fleetId: string, body: BodyOf<"createCollectorGroup">): Promise<ReplyOf<"createCollectorGroup">>;
   getGroup(fleetId: string, groupId: string): Promise<ReplyOf<"getCollectorGroup">>;
@@ -166,7 +166,7 @@ export const TELFLO_API_OPERATIONS = {
   lintOttl: ["ottl", "lint"],
   listFleets: ["fleets", "list"],
   createFleet: ["fleets", "create"],
-  installCollector: ["fleets", "install"],
+  createInstallCommand: ["fleets", "createInstallCommand"],
   listCollectorGroups: ["fleets", "listGroups"],
   createCollectorGroup: ["fleets", "createGroup"],
   getCollectorGroup: ["fleets", "getGroup"],
@@ -384,12 +384,12 @@ export function createTelfloApi(options: TelfloApiOptions): TelfloApi {
     async create(body) {
       return json(client.POST("/fleets", { body, headers: await headersFor("createFleet") }));
     },
-    async install(fleetId, body) {
+    async createInstallCommand(fleetId, body) {
       return json(
-        client.POST("/fleets/{fleetId}/install", {
+        client.POST("/fleets/{fleetId}/install-commands", {
           params: { path: { fleetId } },
           body,
-          headers: await headersFor("installCollector"),
+          headers: await headersFor("createInstallCommand"),
         }),
       );
     },
