@@ -1466,7 +1466,7 @@ describe("publishing a version", () => {
                 keyword: "custom",
                 instancePath: "/yaml",
                 schemaPath: "#/yaml/custom",
-                params: { issue: { code: "custom", path: ["yaml"], message: TOO_LONG } },
+                params: {},
                 message: TOO_LONG,
               },
             ],

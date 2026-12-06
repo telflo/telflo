@@ -18,9 +18,10 @@ export const CONFIGURATION_NAME_MAXIMUM_LENGTH = 200;
 export const CONFIGURATION_DESCRIPTION_MAXIMUM_LENGTH = 500;
 
 /**
- * The limit on a version's YAML: 256 Ki. It counts UTF-16 code units,
- * as a JavaScript string's length and the editor do; the table's check
- * counts code points, which are never more, so this is the stricter.
+ * The limit on a version's YAML: 256 Ki. It counts code points, as zod's
+ * `max`, the table's check (char_length) and the OpenAPI document's
+ * maxLength do; the editor counts UTF-16 units, which are never fewer, so
+ * it is the stricter.
  */
 export const CONFIGURATION_YAML_MAXIMUM_LENGTH = 262_144;
 
@@ -73,7 +74,7 @@ export type UpdateConfigurationRequest = z.infer<typeof UpdateConfigurationReque
 /** Who created a configuration. A soft-deleted account keeps its email here. */
 export const ConfigurationCreatorSchema = z
   .object({
-    userId: z.string().uuid(),
+    userId: z.uuid(),
     email: z.string(),
   })
   .strict();
@@ -89,11 +90,11 @@ export type ConfigurationCreator = z.infer<typeof ConfigurationCreatorSchema>;
  */
 export const ConfigurationSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     name: z.string(),
     description: z.string(),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
     createdBy: ConfigurationCreatorSchema.nullable(),
     published: z.boolean(),
     collectorDistribution: z.string(),
@@ -189,13 +190,13 @@ export const ConfigurationVersionLabelSchema = z
  */
 export const ConfigurationVersionSummarySchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     versionNumber: z.number().int().min(1),
     label: z.string().nullable(),
     createdBy: ConfigurationCreatorSchema.nullable(),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime(),
-    publishedAt: z.string().datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+    publishedAt: z.iso.datetime().nullable(),
     publishedBy: ConfigurationCreatorSchema.nullable(),
     collectorVersion: z.string(),
     collectorVersionDeprecated: z.boolean(),
@@ -212,7 +213,7 @@ export type ConfigurationVersionSummary = z.infer<typeof ConfigurationVersionSum
  * makes a configuration unopenable, and the editor reads what it can.
  */
 export const ConfigurationVersionSchema = ConfigurationVersionSummarySchema.extend({
-  configurationId: z.string().uuid(),
+  configurationId: z.uuid(),
   yamlContent: z.string(),
   nodes: z.array(z.unknown()),
   edges: z.array(z.unknown()),
@@ -278,10 +279,10 @@ export type ConfigurationVersionsQuery = z.input<typeof ConfigurationVersionsQue
  */
 export const ConfigurationVersionListItemSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     versionNumber: z.number().int().min(1),
     label: z.string().nullable(),
-    publishedAt: z.string().datetime().nullable(),
+    publishedAt: z.iso.datetime().nullable(),
   })
   .strict();
 
@@ -376,7 +377,8 @@ export const GRAPH_POSITION_MAXIMUM = 1_000_000;
 export const GRAPH_SIZE_MAXIMUM = 100_000;
 
 /**
- * The text fields' lengths, in UTF-16 units. A component's type (at most
+ * The text fields' lengths, in code points (zod's `max`; the editor's writer
+ * counts UTF-16 units, never fewer, so what it stores fits). A component's type (at most
  * 100) and instance name (at most 200) fit, and so does every label and
  * `sharedConfigId` derived from them: a label is the palette's
  * label or the type, then " (<instance>)"; a `sharedConfigId` is
@@ -422,7 +424,7 @@ function oneOf<const Values extends readonly string[]>(values: Values, message: 
   return z.custom<Values[number]>((value) => allowed.has(value), { message });
 }
 
-/** Text Postgres can store in jsonb, within `maximum` UTF-16 units. */
+/** Text Postgres can store in jsonb, within `maximum` code points. */
 function storableText(maximum: number) {
   return z
     .string()
@@ -430,9 +432,9 @@ function storableText(maximum: number) {
     .refine((text) => !hasUnstorableCharacter(text), "The graph can't contain U+0000 or a lone surrogate.");
 }
 
-/** A finite number within ±`maximum`: JSON has no infinity, and `1e400` parses to one. */
+/** A finite number within ±`maximum`: JSON has no infinity, and `1e400` parses to one (zod's number refuses it). */
 function finiteWithin(minimum: number, maximum: number) {
-  return z.number().finite().min(minimum).max(maximum);
+  return z.number().min(minimum).max(maximum);
 }
 
 /**
@@ -574,7 +576,7 @@ export const GraphNodeSchema = z
   .superRefine((node, context) => {
     if (node.type !== "pipelineGroup" && node.data.componentType !== node.type) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["data", "componentType"],
         message: "A component's componentType is its type.",
       });
@@ -611,7 +613,7 @@ export const GraphPipelineSchema = z
 export type GraphPipeline = z.infer<typeof GraphPipelineSchema>;
 
 /** A column: at most `maximum` items, and at most 1 MiB of JSON in UTF-8 bytes. */
-function graphColumn<Item extends z.ZodTypeAny>(item: Item, maximum: number) {
+function graphColumn<Item extends z.ZodType>(item: Item, maximum: number) {
   return z
     .array(item)
     .max(maximum)
@@ -625,7 +627,7 @@ function graphColumn<Item extends z.ZodTypeAny>(item: Item, maximum: number) {
       }
       if (bytes > GRAPH_COLUMN_MAXIMUM_BYTES) {
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: `The column's JSON is over ${GRAPH_COLUMN_MAXIMUM_BYTES} bytes.`,
         });
       }
@@ -769,7 +771,7 @@ export type SelectConfigurationVersionRequest = z.infer<typeof SelectConfigurati
  * publishes what is saved. Strict: an unknown field is 400 `invalid_request`.
  */
 export const PublishConfigurationVersionRequestSchema = z
-  .object({ expectedUpdatedAt: z.string().datetime({ precision: 3 }).optional() })
+  .object({ expectedUpdatedAt: z.iso.datetime({ precision: 3 }).optional() })
   .strict();
 
 export type PublishConfigurationVersionRequest = z.infer<typeof PublishConfigurationVersionRequestSchema>;

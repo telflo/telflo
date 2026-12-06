@@ -136,13 +136,13 @@ export type UpdateLibraryFileRequest = z.infer<typeof UpdateLibraryFileRequestSc
 /** A library file, as the list shows it. The timestamps are ISO 8601, from the API's clock. */
 export const LibraryFileSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     name: z.string().max(LIBRARY_FILE_NAME_MAXIMUM_LENGTH),
     description: z.string().max(LIBRARY_FILE_DESCRIPTION_MAXIMUM_LENGTH),
     fileName: z.string().max(LIBRARY_FILE_FILE_NAME_MAXIMUM_LENGTH),
     sizeBytes: z.number().int().min(0).max(LIBRARY_FILE_MAXIMUM_BYTES),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
   })
   .strict();
 

@@ -515,7 +515,7 @@ function pages<T>(items: T[], name: string, most: number) {
 const ERROR_CODES = (contract.Error?.properties?.error?.properties?.code?.enum ?? []) as string[];
 
 /** Each mirror, the file's schema it mirrors, and its fixtures. */
-const MIRRORS: [string, z.ZodTypeAny, () => unknown[]][] = [
+const MIRRORS: [string, z.ZodType, () => unknown[]][] = [
   ["OrganizationIdReply", schemas.organizationIdReplySchema, () => [{ organizationId: id() }]],
   ["Organization", schemas.organizationSchema, () => [text(400), "a"].map((name) => ({ organizationId: id(), name, createdAt: AT, updatedAt: AT }))],
   ["Collector", schemas.collectorSchema, collectors],
@@ -618,14 +618,14 @@ const MIRRORS: [string, z.ZodTypeAny, () => unknown[]][] = [
 ];
 
 /** The zod issues' paths and messages: fixtures hold nothing private. */
-function describeIssues(result: z.SafeParseReturnType<unknown, unknown>): string {
-  return result.success ? "" : result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ");
+function describeIssues(result: z.ZodSafeParseResult<unknown>): string {
+  return result.success ? "" : result.error.issues.map((issue) => `${issue.path.map(String).join(".")}: ${issue.message}`).join("; ");
 }
 
 describe("no mirror is stricter than openapi.yaml", () => {
   it("covers every schema schemas.ts exports, each against the file's schema of its name", () => {
-    const exported = (Object.values(schemas) as unknown[]).filter((value): value is z.ZodTypeAny => value instanceof z.ZodType);
-    const mirrored = new Set<z.ZodTypeAny>(MIRRORS.map(([, schema]) => schema));
+    const exported = (Object.values(schemas) as unknown[]).filter((value): value is z.ZodType => value instanceof z.ZodType);
+    const mirrored = new Set<z.ZodType>(MIRRORS.map(([, schema]) => schema));
 
     expect(exported.filter((schema) => !mirrored.has(schema))).toEqual([]);
     for (const [name] of MIRRORS) expect(contract[name], name).toBeDefined();

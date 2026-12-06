@@ -66,7 +66,7 @@ export const CollectorVersionOfferSchema = z
     version: z.string(),
     label: z.string(),
     description: z.string().nullable(),
-    releasedAt: z.string().date(),
+    releasedAt: z.iso.date(),
     isDefault: z.boolean(),
     supportedComponents: CollectorSupportedComponentsSchema.nullable(),
   })

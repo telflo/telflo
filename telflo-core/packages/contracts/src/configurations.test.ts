@@ -996,9 +996,9 @@ describe("SaveConfigurationVersionRequestSchema", () => {
     expect(yamlOf(text).success).toBe(!unstorable);
   });
 
-  it("counts the limit in UTF-16 units, so a non-BMP character counts twice", () => {
-    expect(yamlOf("🚀".repeat(131_072)).success).toBe(true);
-    expect(yamlOf(`${"🚀".repeat(131_072)}a`).success).toBe(false);
+  it("counts the limit in code points, as the table's check and the OpenAPI document's maxLength do: a non-BMP character counts once", () => {
+    expect(yamlOf("🚀".repeat(262_144)).success).toBe(true);
+    expect(yamlOf(`${"🚀".repeat(262_144)}a`).success).toBe(false);
   });
 });
 

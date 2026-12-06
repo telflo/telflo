@@ -117,7 +117,7 @@ export type UpdateTestTemplateRequest = z.infer<typeof UpdateTestTemplateRequest
  */
 export const TestTemplateSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     name: z.string().max(TEST_TEMPLATE_NAME_MAXIMUM_LENGTH),
     description: z.string().max(TEST_TEMPLATE_DESCRIPTION_MAXIMUM_LENGTH),
     receiverType: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
@@ -125,8 +125,8 @@ export const TestTemplateSchema = z
     fileName: z.string().max(TEST_FILE_NAME_MAXIMUM_LENGTH),
     contentType: z.string().max(TEST_FILE_CONTENT_TYPE_MAXIMUM_LENGTH),
     sizeBytes: z.number().int().min(0).max(TEST_FILE_MAXIMUM_BYTES),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
   })
   .strict();
 

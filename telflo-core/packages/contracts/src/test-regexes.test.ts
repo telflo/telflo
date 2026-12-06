@@ -33,9 +33,9 @@ const NOW = "2026-10-11T10:00:00.000Z";
 const GO_SPACES = "\t\n\v\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000";
 
 /** A path and message per issue, for a refusal's assertions. */
-function issuesOf(result: { success: boolean; error?: { issues: Array<{ path: Array<string | number>; message: string }> } }) {
+function issuesOf(result: { success: boolean; error?: { issues: ReadonlyArray<{ path: readonly PropertyKey[]; message: string }> } | undefined }) {
   expect(result.success).toBe(false);
-  return (result.error?.issues ?? []).map((issue) => ({ path: issue.path.join("."), message: issue.message }));
+  return (result.error?.issues ?? []).map((issue) => ({ path: issue.path.map(String).join("."), message: issue.message }));
 }
 
 const valid = { name: "Email Address", category: "PII / GDPR", description: "Matches email addresses", regex: "[a-z]+@[a-z]+" };
@@ -119,13 +119,13 @@ describe("a create (CreateTestRegexRequestSchema)", () => {
   it.each<[string, Record<string, unknown>, string, string]>([
     ["a blank name", { name: "  " }, "name", "The name can't be empty."],
     ["a name of Unicode's whitespace only", { name: "\u0085\u3000\ufeff" }, "name", "The name can't be empty."],
-    ["a 201-character name", { name: "n".repeat(201) }, "name", "String must contain at most 200 character(s)"],
+    ["a 201-character name", { name: "n".repeat(201) }, "name", "Too big: expected string to have <=200 characters"],
     ["a name with U+0000", { name: "a\u0000" }, "name", "The name can't contain U+0000 or a lone surrogate."],
     ["a blank category", { category: "" }, "category", "The category can't be empty."],
     ["a category of Unicode's whitespace only", { category: "\u00a0\u0085" }, "category", "The category can't be empty."],
-    ["a 101-character category", { category: "c".repeat(101) }, "category", "String must contain at most 100 character(s)"],
+    ["a 101-character category", { category: "c".repeat(101) }, "category", "Too big: expected string to have <=100 characters"],
     ["a category with a lone surrogate", { category: "a\ud800" }, "category", "The category can't contain U+0000 or a lone surrogate."],
-    ["a 2,001-character description", { description: "d".repeat(2_001) }, "description", "String must contain at most 2000 character(s)"],
+    ["a 2,001-character description", { description: "d".repeat(2_001) }, "description", "Too big: expected string to have <=2000 characters"],
     ["a description with U+0000", { description: "a\u0000b" }, "description", "The description can't contain U+0000 or a lone surrogate."],
     ["an empty regex", { regex: "" }, "regex", "The regex is empty."],
     ["a regex of Unicode's whitespace only", { regex: "\u0085\u3000 " }, "regex", "The regex is empty."],

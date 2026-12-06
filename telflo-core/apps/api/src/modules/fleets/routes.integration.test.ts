@@ -942,7 +942,7 @@ describe("the fleet routes", () => {
       const contracts = await send(admin, "POST", rotate, { graceEndsAt: tomorrow() });
       expectRefusal(contracts, 400, "invalid_request");
       expect(detailPaths(contracts)).toEqual(["/expiresAt"]);
-      type Detail = { params: { issue: Record<string, unknown> } } & Record<string, unknown>;
+      type Detail = { params: Record<string, unknown> } & Record<string, unknown>;
       const [theirs] = contracts.json<{ error: { details: Detail[] } }>().error.details;
       const [ours] = afterExpiry.json<{ error: { details: Detail[] } }>().error.details;
       expect(Object.keys(ours as Detail).sort()).toEqual(Object.keys(theirs as Detail).sort());
@@ -950,10 +950,11 @@ describe("the fleet routes", () => {
         keyword: "custom",
         instancePath: "/graceEndsAt",
         schemaPath: "#/graceEndsAt/custom",
-        params: { issue: { code: "custom", path: ["graceEndsAt"], message: "Must not be after expiresAt." } },
+        params: {},
         message: "Must not be after expiresAt.",
       });
-      for (const key of ["code", "path", "message"]) expect(theirs?.params.issue).toHaveProperty(key);
+      // The contract's: the zod issue's own fields beside its code, path and message (its expected type here).
+      expect(theirs?.params).toMatchObject({ expected: expect.any(String) });
       expect(calls).toEqual([]);
     });
   });

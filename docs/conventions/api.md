@@ -196,7 +196,10 @@ text.
   the 401 too (the surface's guards, `docs/conventions/security.md`).
 - **A schema's 400** (`invalid_request`) names each issue's place and Zod's
   code only, `details: [{ path, code }]`: never the value sent, and an
-  unknown key as `"<unknown>"`. A route's own 400s (a signal or a
+  unknown key as `"<unknown>"`. The codes are zod 4's, listed in
+  `common.yaml`'s `RequestValidationIssueCode`; `errors.ts` holds its list
+  to zod's at compile time and a test holds it to the document, so a zod
+  upgrade can't change them unseen. A route's own 400s (a signal or a
   distribution that doesn't match, the fleets' own refusals, a list's bad
   cursor) carry `[{ path, message }]` in fixed words. So a public
   `400 invalid_request` has one of two detail shapes: `{ path, code }` or

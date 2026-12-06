@@ -28,7 +28,7 @@ function text(min: number, max: number) {
 }
 
 /** Replies give times in UTC with milliseconds (openapi.yaml). */
-const instant = z.string().datetime({ precision: 3 });
+const instant = z.iso.datetime({ precision: 3 });
 
 const configurationSchema = z.object({ id: uuid, name: text(1, 200) });
 
@@ -203,7 +203,7 @@ export const collectorGroupSchema = z.object({
   assignedPublicationId: uuid.nullable(),
   // CollectorGroupAnnotations: an object, or null; the file bounds its
   // canonical form's bytes in prose. The client's own data, passed through.
-  annotations: z.record(z.unknown()).nullable(),
+  annotations: z.record(z.string(), z.unknown()).nullable(),
   // The variable group its collectors' text is filled in with.
   variableGroupId: uuid.nullable(),
   createdAt: instant,

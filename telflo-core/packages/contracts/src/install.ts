@@ -142,7 +142,7 @@ export function installDisplayNameProblem(raw: string): string | null {
 function checked(problemOf: (value: string) => string | null) {
   return z.string().superRefine((value, context) => {
     const problem = problemOf(value);
-    if (problem !== null) context.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+    if (problem !== null) context.addIssue({ code: "custom", message: problem });
   });
 }
 
@@ -183,11 +183,11 @@ export function bundleRequestIssues(
   context: z.RefinementCtx,
 ): void {
   if (request.method === "own-binary" && request.executablePath === undefined) {
-    context.addIssue({ code: z.ZodIssueCode.custom, message: "Type the path to otelcol-contrib.", path: ["executablePath"] });
+    context.addIssue({ code: "custom", message: "Type the path to otelcol-contrib.", path: ["executablePath"] });
   }
   if (request.method === "all-in-one" && request.executablePath !== undefined) {
     context.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       message: "All In One installs its own collector: no executable path.",
       path: ["executablePath"],
     });
@@ -195,7 +195,7 @@ export function bundleRequestIssues(
   const seen = new Set<string>();
   for (const [index, variable] of request.env.entries()) {
     if (seen.has(variable.name)) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "Each variable once.", path: ["env", index, "name"] });
+      context.addIssue({ code: "custom", message: "Each variable once.", path: ["env", index, "name"] });
     }
     seen.add(variable.name);
   }
@@ -242,7 +242,7 @@ export const InstallFactsSchema = z
       .refine((names) => new Set(names).size === names.length),
     mounts: z.array(DockerMountSchema),
     mountsReadable: z.boolean(),
-    groupId: z.string().uuid(),
+    groupId: z.uuid(),
   })
   .strict();
 

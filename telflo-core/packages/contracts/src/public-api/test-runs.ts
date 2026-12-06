@@ -104,7 +104,7 @@ export const PublicQueueTestRunRequestSchema = z
   .strict()
   .superRefine((request, context) => {
     const issue = (message: string, path: string) =>
-      context.addIssue({ code: z.ZodIssueCode.custom, message, path: [path] });
+      context.addIssue({ code: "custom", message, path: [path] });
     const namesVersion = request.configurationId !== undefined || request.versionNumber !== undefined;
     const isVersion = request.configurationId !== undefined && request.versionNumber !== undefined;
     if (request.yaml !== undefined ? namesVersion : !isVersion) {
@@ -122,7 +122,7 @@ export const PublicQueueTestRunRequestSchema = z
 export type PublicQueueTestRunRequest = z.input<typeof PublicQueueTestRunRequestSchema>;
 
 /** `POST /test-runs` (202): the run's id; poll `GET /test-runs/{runId}`. */
-export const PublicQueuedTestRunSchema = z.object({ id: z.string().uuid(), status: z.literal("queued") }).strict();
+export const PublicQueuedTestRunSchema = z.object({ id: z.uuid(), status: z.literal("queued") }).strict();
 
 export type PublicQueuedTestRun = z.infer<typeof PublicQueuedTestRunSchema>;
 
@@ -154,7 +154,7 @@ export type PublicValidationRuleResult = z.infer<typeof PublicValidationRuleResu
  */
 export const PublicTestRunSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     status: z.enum(TEST_RUN_STATUSES),
     success: z.boolean().nullable(),
     signal: z.enum(TEST_RUN_SIGNALS),
@@ -166,7 +166,7 @@ export const PublicTestRunSchema = z
     mutations: z.array(TestRunMutationSchema).nullable(),
     compatibility: z.array(TestRunCompatibilityIssueSchema).nullable(),
     errorMessage: z.string().nullable(),
-    createdAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
   })
   .strict();
 

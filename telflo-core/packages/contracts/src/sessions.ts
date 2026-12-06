@@ -21,7 +21,7 @@ export type CreateSessionRequest = z.infer<typeof CreateSessionRequestSchema>;
 
 export const SessionUserSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     email: z.string(),
   })
   .strict();
@@ -41,10 +41,10 @@ export type CreateSessionResponse = z.infer<typeof CreateSessionResponseSchema>;
  */
 export const ActiveOrganizationSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     name: z.string(),
     type: OrganizationTypeSchema,
-    logoId: z.string().uuid().nullable(),
+    logoId: z.uuid().nullable(),
     role: OrganizationRoleSchema,
   })
   .strict();
@@ -97,7 +97,7 @@ export type CurrentUserResponse = z.infer<typeof CurrentUserResponseSchema>;
  * `PUT /api/v1/auth/sessions/current/organization`: makes another of the
  * user's organizations the session's active one.
  */
-export const SwitchOrganizationRequestSchema = z.object({ organizationId: z.string().uuid() }).strict();
+export const SwitchOrganizationRequestSchema = z.object({ organizationId: z.uuid() }).strict();
 
 export type SwitchOrganizationRequest = z.infer<typeof SwitchOrganizationRequestSchema>;
 

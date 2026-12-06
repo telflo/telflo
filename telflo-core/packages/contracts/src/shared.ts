@@ -19,9 +19,5 @@ export const CurrentPasswordSchema = z.string().min(1).max(PASSWORD_MAXIMUM_LENG
 /** RFC 5321 caps an address at 254 characters. */
 const EMAIL_MAXIMUM_LENGTH = 254;
 
-export const emailSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .email()
-  .max(EMAIL_MAXIMUM_LENGTH);
+// Trimmed and lowercased first, then checked as an address.
+export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(EMAIL_MAXIMUM_LENGTH));

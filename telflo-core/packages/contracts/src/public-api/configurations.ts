@@ -50,11 +50,11 @@ const PublicConfigurationYamlSchema = z
  */
 export const PublicConfigurationSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     name: z.string(),
     description: z.string(),
-    organizationId: z.string().uuid(),
-    updatedAt: z.string().datetime(),
+    organizationId: z.uuid(),
+    updatedAt: z.iso.datetime(),
     latestVersionNumber: z.number().int().min(1),
     latestPublishedVersionNumber: z.number().int().min(1).nullable(),
   })
@@ -134,14 +134,14 @@ export type PublicConfigurationVersionStatus = (typeof PUBLIC_CONFIGURATION_VERS
  */
 export const PublicConfigurationVersionSummarySchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     versionNumber: z.number().int().min(1),
     status: z.enum(PUBLIC_CONFIGURATION_VERSION_STATUSES),
     label: z.string().nullable(),
     distribution: z.string(),
     collectorVersion: z.string(),
-    createdAt: z.string().datetime(),
-    publishedAt: z.string().datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    publishedAt: z.iso.datetime().nullable(),
   })
   .strict();
 
@@ -149,7 +149,7 @@ export type PublicConfigurationVersionSummary = z.infer<typeof PublicConfigurati
 
 /** One version (its read, append and PATCH): the summary, its configuration's id and its YAML. */
 export const PublicConfigurationVersionSchema = PublicConfigurationVersionSummarySchema.extend({
-  configurationId: z.string().uuid(),
+  configurationId: z.uuid(),
   yaml: z.string(),
 }).strict();
 

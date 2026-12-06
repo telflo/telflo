@@ -708,7 +708,7 @@ export interface components {
         Error: {
             error: {
                 code: string;
-                /** @description More about the refusal, when there is more to say. A 400 `invalid_request` carries one of two shapes, each entry with `path`, the field's keys and indexes. From request validation, `[{ path, code }]`, one per issue: `code` Zod's issue code (`"<unknown>"` in `path` for an unrecognized key or a segment that isn't one of the schema's keys); never a received value or a message. From a route's own check (a bad `cursor`, a field the resource refuses), `[{ path, message }]`: `message` fixed words, never a value the request sent. Other codes keep their own details (a rule's `ruleIndex`, a validation's `errors`). */
+                /** @description More about the refusal, when there is more to say. A 400 `invalid_request` carries one of two shapes, each entry with `path`, the field's keys and indexes. From request validation, `[{ path, code }]`, one per issue: `code` one of RequestValidationIssueCode (`"<unknown>"` in `path` for an unrecognized key or a segment that isn't one of the schema's keys); never a received value or a message. From a route's own check (a bad `cursor`, a field the resource refuses), `[{ path, message }]`: `message` fixed words, never a value the request sent. Other codes keep their own details (a rule's `ruleIndex`, a validation's `errors`). */
                 details?: unknown;
                 message: string;
             };
@@ -1025,6 +1025,11 @@ export interface components {
              */
             signal: "traces" | "metrics" | "logs";
         };
+        /**
+         * @description What a request-validation issue in a 400 `invalid_request`'s details found: the type is wrong (`invalid_type`), a value isn't one of those allowed (`invalid_value`), a text's format is wrong (`invalid_format`), a number, a text or a list is too small or too big (`too_small`, `too_big`), a number isn't a multiple (`not_multiple_of`), a key isn't one the object takes (`unrecognized_keys`), no alternative matched (`invalid_union`), a map's key or element is wrong (`invalid_key`, `invalid_element`), or a check of the API's own failed (`custom`).
+         * @enum {string}
+         */
+        RequestValidationIssueCode: "custom" | "invalid_element" | "invalid_format" | "invalid_key" | "invalid_type" | "invalid_union" | "invalid_value" | "not_multiple_of" | "too_big" | "too_small" | "unrecognized_keys";
         ServiceAccountWhoAmI: {
             /** @enum {string} */
             access: "read" | "write";

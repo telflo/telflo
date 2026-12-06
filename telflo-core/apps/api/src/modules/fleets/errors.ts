@@ -95,16 +95,16 @@ export function configurationVersionNotPublished(): AppError {
  * One entry of a 400's `details`, naming the request's field at `path` (a
  * top-level field's name, or the segments of a nested one), in the shape
  * the contract's own 400s give (fastify-type-provider-zod's: each zod issue
- * as {keyword, instancePath, schemaPath, params: {issue}, message}, the
- * instance path "/" and the segments joined by "/"), so a client reads both
- * alike. The message is the platform's own words, never a value
+ * as {keyword, instancePath, schemaPath, params, message}, the instance path
+ * "/" and the segments joined by "/", params the issue's other fields, none
+ * for a custom one), so a client reads both alike. The message is the platform's own words, never a value
  * of the request's.
  */
 export interface InvalidRequestDetail {
   keyword: "custom";
   instancePath: string;
   schemaPath: string;
-  params: { issue: { code: "custom"; path: (string | number)[]; message: string } };
+  params: Record<string, never>;
   message: string;
 }
 
@@ -115,7 +115,7 @@ export function fieldDetail(path: string | readonly (string | number)[], message
     keyword: "custom",
     instancePath: `/${joined}`,
     schemaPath: `#/${joined}/custom`,
-    params: { issue: { code: "custom", path: segments, message } },
+    params: {},
     message,
   };
 }

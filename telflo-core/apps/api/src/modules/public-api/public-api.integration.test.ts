@@ -296,12 +296,12 @@ describe("the public surface's plugin", () => {
         [
           "an enum field",
           server.inject({ method: "POST", url: "/api/public/v1/fleets", headers, payload: JSON.stringify({ label: "edge", type: MARKER }) }),
-          [{ path: ["type"], code: "invalid_enum_value" }],
+          [{ path: ["type"], code: "invalid_value" }],
         ],
         [
           "a pasted token in an enum field",
           server.inject({ method: "POST", url: "/api/public/v1/fleets", headers, payload: JSON.stringify({ label: "edge", type: pasted }) }),
-          [{ path: ["type"], code: "invalid_enum_value" }],
+          [{ path: ["type"], code: "invalid_value" }],
         ],
         [
           "an unknown key",
@@ -316,12 +316,12 @@ describe("the public surface's plugin", () => {
         [
           "a query enum",
           server.inject({ method: "PATCH", url: `${version}/1?validate=${MARKER}`, headers, payload: JSON.stringify({ yaml: "receivers: {}" }) }),
-          [{ path: ["validate"], code: "invalid_enum_value" }],
+          [{ path: ["validate"], code: "invalid_value" }],
         ],
         [
           "a path parameter",
           server.inject({ method: "GET", url: `${version}/${MARKER}`, headers: { authorization: `Bearer ${token}` } }),
-          [{ path: ["versionNumber"], code: "invalid_string" }],
+          [{ path: ["versionNumber"], code: "invalid_format" }],
         ],
       ];
       for (const [label, pending, details] of cases) {

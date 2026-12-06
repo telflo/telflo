@@ -214,7 +214,7 @@ export type UpdateFlowRequest = z.input<typeof UpdateFlowRequestSchema>;
  */
 export const FlowSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     slug: z.string(),
     name: z.string(),
     summary: z.string(),
@@ -230,8 +230,8 @@ export const FlowSchema = z
     sourceUrl: z.string().nullable(),
     published: z.boolean(),
     sortOrder: z.number().int(),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
   })
   .strict();
 
@@ -249,7 +249,7 @@ export const FlowCardSchema = z
     signals: z.array(z.enum(FLOW_SIGNALS)),
     tags: z.array(z.string()),
     authorName: z.string().nullable(),
-    updatedAt: z.string().datetime(),
+    updatedAt: z.iso.datetime(),
   })
   .strict();
 

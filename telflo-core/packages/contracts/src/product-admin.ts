@@ -50,7 +50,7 @@ export const FEEDBACK_REPLY_MAXIMUM_LENGTH = 5000;
 export const FEEDBACK_DEFAULT_REPLY =
   "Thank you for your feedback. We sincerely appreciate you taking the time to help us improve.";
 
-const uuid = z.string().uuid();
+const uuid = z.uuid();
 
 /**
  * Trimmed text of 1 to `maximum` characters with nothing Postgres can't
@@ -107,7 +107,7 @@ export const AdminUserSchema = z
   .object({
     id: uuid,
     email: z.string(),
-    createdAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
     isProductAdmin: z.boolean(),
     block: AdminUserBlockSchema.nullable(),
   })
@@ -150,7 +150,7 @@ export const UserFeedbackItemSchema = z
     id: uuid,
     email: z.string(),
     text: z.string(),
-    createdAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
     authorDeleted: z.boolean(),
   })
   .strict();

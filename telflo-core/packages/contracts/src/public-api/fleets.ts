@@ -36,8 +36,8 @@ import {
  * holds any.
  */
 
-const uuid = z.string().uuid();
-const instant = z.string().datetime();
+const uuid = z.uuid();
+const instant = z.iso.datetime();
 
 // ---------------------------------------------------------------------------
 // Fleets (routes 17 and 18).
@@ -201,13 +201,13 @@ export const PublicUpdateCollectorGroupRequestSchema = z
   .strict()
   .superRefine((value, context) => {
     if (Object.values(value).every((field) => field === undefined)) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "Give at least one field." });
+      context.addIssue({ code: "custom", message: "Give at least one field." });
     }
     if (typeof value.configurationId === "string" && value.versionNumber === undefined) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "Give the version's number with its configuration.", path: ["versionNumber"] });
+      context.addIssue({ code: "custom", message: "Give the version's number with its configuration.", path: ["versionNumber"] });
     }
     if (value.configurationId === null && value.versionNumber !== undefined) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "No version's number when clearing the assignment.", path: ["versionNumber"] });
+      context.addIssue({ code: "custom", message: "No version's number when clearing the assignment.", path: ["versionNumber"] });
     }
   });
 
@@ -253,7 +253,7 @@ const InstallEnvSchema = z
           .transform((value) => value.trim())
           .superRefine((value, context) => {
             const problem = installEnvValueProblem(value);
-            if (problem !== null) context.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+            if (problem !== null) context.addIssue({ code: "custom", message: problem });
           }),
       })
       .strict(),
@@ -266,7 +266,7 @@ const InstallDisplayNameSchema = z
   .max(1000)
   .superRefine((value, context) => {
     const problem = installDisplayNameProblem(value);
-    if (problem !== null) context.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+    if (problem !== null) context.addIssue({ code: "custom", message: problem });
   })
   .transform((value) => value.trim());
 
@@ -274,7 +274,7 @@ const InstallDisplayNameSchema = z
 function eachVariableOnce(request: { env?: readonly { name: string }[] | undefined }, context: z.RefinementCtx): void {
   const seen = new Set<string>();
   for (const [index, variable] of (request.env ?? []).entries()) {
-    if (seen.has(variable.name)) context.addIssue({ code: z.ZodIssueCode.custom, message: "Each variable once.", path: ["env", index, "name"] });
+    if (seen.has(variable.name)) context.addIssue({ code: "custom", message: "Each variable once.", path: ["env", index, "name"] });
     seen.add(variable.name);
   }
 }

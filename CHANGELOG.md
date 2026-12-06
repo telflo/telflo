@@ -67,6 +67,17 @@ release's images, Helm chart and Compose install are on its
   `arch`, `rootPath` and `systemd` are optional, defaulting to the install
   dialog's `amd64`, `/etc/otelcol` and a systemd service. The old path
   answers `404`.
+- Public API: a request the schema refuses (`400 invalid_request`) names
+  each issue's code from zod 4, the codes now listed in the OpenAPI
+  document (`RequestValidationIssueCode`). Three are renamed:
+  `invalid_string` is `invalid_format`, and `invalid_enum_value` and
+  `invalid_literal` are `invalid_value`. A text's length limit counts code
+  points, as the database's checks and the document's `maxLength` do: a
+  character outside the Basic Multilingual Plane (an emoji, say) counts
+  once, where it counted twice.
+- The API, `@telflo/contracts` and the db package are on zod 4, and the
+  API on `fastify-type-provider-zod` 7. The browser's validation details
+  keep zod's issues, in zod 4's words.
 - The `telflo` CLI (0.3.1) makes every request through `@telflo/client`,
   so it and the MCP server act alike. Its commands change with the API:
   - `config push` takes `--version <n>` (that draft's text replaced) or

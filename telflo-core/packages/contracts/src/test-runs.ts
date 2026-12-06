@@ -186,7 +186,7 @@ export const TestFileNameSchema = z
 /** A test file, as its owner's list shows it. Its names and description are private text. */
 export const TestFileSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     displayName: z.string().max(TEST_FILE_DISPLAY_NAME_MAXIMUM_LENGTH),
     fileName: z.string().max(TEST_FILE_NAME_MAXIMUM_LENGTH),
     description: z.string().max(TEST_FILE_DESCRIPTION_MAXIMUM_LENGTH),
@@ -194,7 +194,7 @@ export const TestFileSchema = z
     sizeBytes: z.number().int().min(0).max(TEST_FILE_MAXIMUM_BYTES),
     /** The bytes' SHA-256, lower-case hex. */
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
-    createdAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
   })
   .strict();
 
@@ -308,7 +308,7 @@ export function isPipelineOfSignal(pipeline: string, signal: string): boolean {
  */
 export const QueueDefinitionTestRunRequestSchema = z
   .object({
-    definitionId: z.string().uuid(),
+    definitionId: z.uuid(),
     yaml: TestRunYamlSchema,
     collectorVersion: CollectorVersionNumberSchema,
   })
@@ -326,9 +326,9 @@ export type QueueDefinitionTestRunRequest = z.infer<typeof QueueDefinitionTestRu
  */
 export const QueueOneOffTestRunRequestSchema = z
   .object({
-    inputFileId: z.string().uuid().optional(),
-    sourceRunId: z.string().uuid().optional(),
-    templateId: z.string().uuid().optional(),
+    inputFileId: z.uuid().optional(),
+    sourceRunId: z.uuid().optional(),
+    templateId: z.uuid().optional(),
     pipeline: TestRunPipelineSchema,
     signal: z.enum(TEST_RUN_SIGNALS),
     durationSeconds: TestRunDurationSecondsSchema,
@@ -381,22 +381,22 @@ const TEST_RUN_BREADCRUMB_NAME_MAXIMUM_LENGTH = 200;
  */
 export const TestRunSummarySchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     status: z.enum(TEST_RUN_STATUSES),
-    queuedAt: z.string().datetime(),
-    startedAt: z.string().datetime().nullable(),
-    finishedAt: z.string().datetime().nullable(),
+    queuedAt: z.iso.datetime(),
+    startedAt: z.iso.datetime().nullable(),
+    finishedAt: z.iso.datetime().nullable(),
     ahead: z.number().int().min(0).nullable(),
     pipeline: z.string().max(TEST_RUN_PIPELINE_MAXIMUM_LENGTH),
     signal: z.enum(TEST_RUN_SIGNALS),
     durationSeconds: TestRunDurationSecondsSchema,
     collectorVersion: z.string().max(64),
-    queuedByUserId: z.string().uuid().nullable(),
+    queuedByUserId: z.uuid().nullable(),
     inputName: z.string().max(TEST_FILE_NAME_MAXIMUM_LENGTH),
     errorCode: TestRunErrorCodeSchema.nullable(),
-    suiteId: z.string().uuid().nullable(),
+    suiteId: z.uuid().nullable(),
     suiteName: z.string().max(TEST_RUN_BREADCRUMB_NAME_MAXIMUM_LENGTH).nullable(),
-    definitionId: z.string().uuid().nullable(),
+    definitionId: z.uuid().nullable(),
     definitionName: z.string().max(TEST_RUN_BREADCRUMB_NAME_MAXIMUM_LENGTH).nullable(),
   })
   .strict();
@@ -414,7 +414,7 @@ export const TestRunMutationSchema = z
     id: z.string().regex(/^[RF]-[0-9]{3}$/),
     severity: z.enum(["info", "caution", "warn"]),
     message: atMostCodePoints(TEST_RUN_FINDING_MESSAGE_MAXIMUM_LENGTH),
-    details: z.record(z.unknown()),
+    details: z.record(z.string(), z.unknown()),
   })
   .strict();
 
@@ -427,7 +427,7 @@ export const TestRunCompatibilityIssueSchema = z
     severity: z.enum(["refuse", "advisory"]),
     component: atMostCodePoints(TEST_RUN_FINDING_COMPONENT_MAXIMUM_LENGTH),
     message: atMostCodePoints(TEST_RUN_FINDING_MESSAGE_MAXIMUM_LENGTH),
-    details: z.record(z.unknown()),
+    details: z.record(z.string(), z.unknown()),
   })
   .strict();
 
@@ -466,9 +466,9 @@ export type TestRunTimings = z.infer<typeof TestRunTimingsSchema>;
  * failed, one the evaluator couldn't check). Configuration text.
  */
 export const TestRunDetailSchema = TestRunSummarySchema.extend({
-  configurationId: z.string().uuid(),
-  versionId: z.string().uuid(),
-  sourceRunId: z.string().uuid().nullable(),
+  configurationId: z.uuid(),
+  versionId: z.uuid(),
+  sourceRunId: z.uuid().nullable(),
   yaml: z.string().max(TEST_RUN_YAML_MAXIMUM_LENGTH),
   collectorDistribution: z.string().max(64),
   inputSizeBytes: z.number().int().min(0).max(TEST_FILE_MAXIMUM_BYTES),

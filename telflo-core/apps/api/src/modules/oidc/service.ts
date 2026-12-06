@@ -214,7 +214,7 @@ const SCOPE = "openid email profile";
 const DEFAULT_REDIRECT = "/app";
 
 /** As registration reads an address (contracts' emailSchema): trimmed, lowercased, at most 254 characters. */
-const providerEmailSchema = z.string().trim().toLowerCase().email().max(254);
+const providerEmailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 
 /**
  * Printable ASCII only. Lowercasing folds some other characters onto ASCII

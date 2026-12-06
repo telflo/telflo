@@ -56,11 +56,11 @@ const base64Bytes = z
   .transform((text, context) => {
     const bytes = Buffer.from(text, "base64");
     if (bytes.toString("base64") !== text) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "isn't standard base64" });
+      context.addIssue({ code: "custom", message: "isn't standard base64" });
       return z.NEVER;
     }
     if (bytes.byteLength > MAX_TESTER_FILE_BYTES) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "is larger than 10 MiB decoded" });
+      context.addIssue({ code: "custom", message: "is larger than 10 MiB decoded" });
       return z.NEVER;
     }
     return bytes;
@@ -77,7 +77,7 @@ export const mutationSchema = z.object({
   id: z.string().regex(/^[RF]-[0-9]{3}$/),
   severity: z.enum(["info", "caution", "warn"]),
   message: z.string(),
-  details: z.record(z.unknown()),
+  details: z.record(z.string(), z.unknown()),
 });
 
 /** openapi.yaml's CompatibilityIssue. */
@@ -86,7 +86,7 @@ export const compatibilityIssueSchema = z.object({
   severity: z.enum(["refuse", "advisory"]),
   component: z.string(),
   message: z.string(),
-  details: z.record(z.unknown()),
+  details: z.record(z.string(), z.unknown()),
 });
 
 /**
