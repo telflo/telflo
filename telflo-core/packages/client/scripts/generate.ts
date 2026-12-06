@@ -28,7 +28,8 @@ const HEADER = `/*
 
 async function generated(): Promise<string> {
   const document = assemblePublicApiDocument();
-  const ast = await openapiTS(document as unknown as Parameters<typeof openapiTS>[0], { alphabetize: true });
+  // defaultNonNullable off: a field with a default is one a request may leave out (Linux's arch, a run's durationSeconds).
+  const ast = await openapiTS(document as unknown as Parameters<typeof openapiTS>[0], { alphabetize: true, defaultNonNullable: false });
   return HEADER + astToString(ast);
 }
 

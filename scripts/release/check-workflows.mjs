@@ -104,9 +104,9 @@
 //                        other job needs.version.outputs.commit; collector.yml: github.sha;
 //                        finalize.yml: github.sha (fetch-depth 0: the tag's ancestry)
 //   expression-in-run    no `${{` inside a run: (values come through env:)
-//   run-form             every run: is one line: `bash <tracked script> <args>`, `npm ci` (in
-//                        telflo-core), `mkdir -p "$RUNNER_TEMP/<name>"`, or the
-//                        opamp-server clone; no shell
+//   run-form             every run: is one line: `bash <tracked script> <args>`, `npm ci` or
+//                        `npm run build -w @telflo/cli` (in telflo-core), `mkdir -p
+//                        "$RUNNER_TEMP/<name>"`, or the opamp-server clone; no shell
 //                        operator, no substitution, no `shell:`
 //   run-script           the script a run: names exists in the repository
 //   opamp-clone          the clone is the public repository at vendor/opamp-server/PIN's tag
@@ -677,7 +677,7 @@ function checkRun(file, job, index, step) {
     }
     return script + " " + words.slice(2).join(" ");
   }
-  if (line === "npm ci") {
+  if (line === "npm ci" || line === "npm run build -w @telflo/cli") {
     if (wd !== "telflo-core") problem(file, "run-form", `${where}: ${line} runs in telflo-core (working-directory)`);
     return null;
   }

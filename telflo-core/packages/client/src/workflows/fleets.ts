@@ -2,7 +2,7 @@ import type { ReplyOf, TelfloApi } from "../api/telflo-api.js";
 import { AmbiguousGroup, NoGroupServes, NothingPublished } from "./errors.js";
 
 /*
- * The fleets' workflows, the old CLI's `telflo deploy` split in two: a new
+ * The fleets' workflows, the CLI's former `telflo deploy` split in two: a new
  * group serving a configuration's version (`createGroup`, `group create`),
  * or an existing group's assignment changed (`assignVersion`, `group
  * assign`). Each sends the version given, else the configuration's highest

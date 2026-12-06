@@ -14,9 +14,9 @@ release's images, Helm chart and Compose install are on its
 - `@telflo/client` (`telflo-core/packages/client`), not yet published: a
   typed client of the public API, with one method per operation of its
   OpenAPI document and types generated from it, the test spec format, and
-  the workflows a CLI and the MCP server will share. The new CLI and MCP
-  server are built on it. Its first workflows pull a configuration's
-  version, push a text as a draft's new text or as the next version
+  the workflows the CLI and the MCP server share. The `telflo` CLI is
+  built on it, and the MCP server will be. Its first workflows pull a
+  configuration's version, push a text as a draft's new text or as the next version
   (validated, and published if asked), read a version's validation
   rules, find the collector a version is pinned to, to validate or test a
   local file on it, create a fleet's group or assign it a version (the
@@ -34,7 +34,9 @@ release's images, Helm chart and Compose install are on its
   `?status=published` lists only the drafts or only the published versions.
 - Public API: each of a test run's `validationResults` names its rule:
   `name`, the rule's name when the run was queued (`""` for an unnamed
-  rule), and `position`, its place in the run from 1.
+  rule), and `position`, its place in the run from 1. The OpenAPI
+  document now describes each result's `detail` by its `kind`, with its
+  counts.
 - Public API: `GET /fleets/{id}` reads one fleet, as the list answers it.
   Creating a fleet or a collector group answers its `Location`, and
   queuing a test run answers the run's (the path to poll).
@@ -65,19 +67,28 @@ release's images, Helm chart and Compose install are on its
   `arch`, `rootPath` and `systemd` are optional, defaulting to the install
   dialog's `amd64`, `/etc/otelcol` and a systemd service. The old path
   answers `404`.
+- The `telflo` CLI (0.3.1) makes every request through `@telflo/client`,
+  so it and the MCP server act alike. Its commands change with the API:
+  - `config push` takes `--version <n>` (that draft's text replaced) or
+    `--new` (the next version), one of them; `--label` goes with `--new`.
+  - `telflo deploy` is replaced by `telflo group create` (a new group) and
+    `telflo group assign` (a group sent a version: the one named, else the
+    one serving the configuration, else a new fleet's Default group), and
+    `telflo fleet groups <id>` by `telflo group list --fleet <id>`.
+  - `config get --json` no longer holds the latest YAML (`config pull`
+    gives it), `config list` has no collector column, and `config publish`
+    names the configuration by its id.
+  - A fleet install sends Linux's `--arch`, `--root-path` and
+    `--no-systemd` only when given: the server's defaults are the same.
+  - The limits it checked itself (a label's length, how many OTTL
+    expressions one lint takes, and how long each is) are the API's: its
+    refusal says so.
 - Publishing a version that is already published succeeds, in the editor
   as on the public API: it answers the version as it was published, with
   nothing sent or written again. Before, the editor's Publish refused it
   with "Version N is already published." It still does when the version
   was published from a save the editor didn't show, and two publishes of
   one version at once now both succeed.
-
-### Removed
-
-- The `telflo` CLI (`telflo-core/apps/cli`) leaves this repository for a
-  project of its own, built on `@telflo/client`. Its last version here is
-  at commit afd2339. The stack smoke and the kind smoke check the
-  anonymous validate route directly instead of through the CLI.
 
 ## 0.2.6 - 2026-12-02
 

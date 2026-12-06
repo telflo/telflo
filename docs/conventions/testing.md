@@ -652,12 +652,54 @@ the collectors' 30 s heartbeat (`OPAMP_HEARTBEAT_INTERVAL_SECONDS`' default)
 the block takes about four minutes, most of it the unused variable's three
 polls.
 
-**The smoke's anonymous validate** (`POST
-/api/public/v1/validate/anonymous`, no token) follows the route-14 413: in
-saas a valid text answers valid and an invalid one invalid with its
-errors; in oss the route is off, `404 not_found`. The OK line's
-`$anonymous_validate_steps` names what ran. (The `telflo` CLI's own steps
-left with the CLI: `scripts/smoke-test-stack.sh` at commit afd2339.)
+**The smoke's CLI steps** drive the `telflo` CLI through the gateway. The
+gates run the smoke from a `git archive` copy with no build, so the CLI is
+the one `TELFLO_SMOKE_CLI` names (the full suite sets it to the package
+check's install of the tarball,
+`<keep>/lib/node_modules/@telflo/cli/dist/index.js`); by default it is the
+checkout's own `telflo-core/apps/cli/dist/index.js` (`npm run build -w
+@telflo/cli` first), run with `node`. Before any step the smoke checks it is
+there and prints its `-V`, or fails at once in fixed words. The steps sit in
+the public API section, after the route-14 413 and before the per-token
+limit, so that section's search of the logs for its personal token covers
+the CLI's calls. Every CLI run has `HOME` and `TELFLO_CLI_CONFIG_DIR` (0700)
+in the work folder and `XDG_CONFIG_HOME`, `TELFLO_TOKEN`, `TELFLO_SERVER`,
+`TELFLO_ORG` and `TELFLO_CONFIG_DIR` unset (`cli_env`), its standard input
+`printf`'s pipe for `login` and `/dev/null` for every other run, its stdout
+and stderr in 0600 files read only by `jq`, `grep` and `cmp`. In order:
+- `login` from standard input with the public API section's personal token
+  (`printf`, a builtin, into a pipe: never argv), `--server` the gateway,
+  `--org` the group organization: exit 0, "Logged in … as <the token's name>
+  (…)", the credentials file 0600 in a 0700 folder;
+- `whoami` and `org list` (`--json`): the person's write token from the
+  file, the group organization current;
+- `config create` (a draft v1), `config push` (the draft updated in place,
+  validated), `config publish` (v1) and `config pull -o` (the pushed text,
+  `cmp` byte for byte);
+- `validate --config` (valid, on the pin), then with an empty second config
+  folder and `TELFLO_SERVER` the gateway: the anonymous route (valid, exit
+  0; an invalid text exit 4 with its errors; nothing written there);
+- `ottl lint --context log` (a valid condition exit 0, a broken one exit 4);
+- `test --spec --config` (a spec with a sample file and two OTTL rules) in
+  the real tester: `succeeded`, both rules passed;
+- `fleet create --json` (exactly the route's five keys: no bearer), `fleet
+  groups` (the Default group), `deploy --group` (the Default group serves
+  v1: an install needs a group serving a version, or 409
+  `collector_group_unassigned`), and `fleet install --platform docker`
+  (exit 0; its stdout checked by `grep -q '^docker run'` only, never
+  printed);
+- `logout` (the file removed), then `whoami` exit 3.
+
+Then, counts only: no `tf_`, `tqd_` or `tll_` in the CLI's outputs but
+install's stdout, the personal token in none of them, and every non-blank
+line of install's stdout (`grep -cF -f`) in none of the other outputs nor
+the API's and the gateway's logs; install's stdout is removed. A failure
+prints the exit code and the CLI's own fixed words (its JSON error,
+`tf_`/`tqd_`/`tll_` redacted), never an install's output. The session is
+refreshed after the steps (the per-token step mints its token and the
+revoke goes through it). The configuration and the fleet go with the group
+organization's delete; the credentials file with the work folder. The OK
+line's `$cli_steps` names what ran.
 
 **The smoke's product-administration steps** run only on a throwaway stack,
 as the earlier product-admin and library steps do, after the library's: the
@@ -1378,8 +1420,8 @@ and the API reference page; registration refused, `telflo-admin bootstrap`
 in the API's pod, the password set, a sign-in as a product admin with no
 Terms, a teammate invited through Mailpit; a configuration validated, run
 in the tester and published; a collector from
-`charts/supervisor-collector` following version 2; the anonymous
-validate refused (`404 not_found`); a forged `X-Forwarded-For` not trusted; the web
+`charts/supervisor-collector` following version 2; the CLI's anonymous
+`validate` refused; a forged `X-Forwarded-For` not trusted; the web
 server's log free of a double-encoded path; 60 s without traffic adding no
 log line to any pod; every pod's log and Helm's release record free of the
 secrets; `helm uninstall`, both claims kept, then deleted.
@@ -1387,7 +1429,8 @@ secrets; `helm uninstall`, both claims kept, then deleted.
 **What it needs:** Docker with compose, kubectl, helm, node, jq, curl,
 openssl and python3; kind and its node image as above; telflo-core's
 `node_modules` (the contracts' builders write the collector's values);
-the images it loads already in the engine (its header
+a built CLI (`npm run build -w @telflo/cli` in `telflo-core`, or `--cli
+<dist/index.js>`); the images it loads already in the engine (its header
 lists them); 10.5 GB free in Docker's disk (check it first: `docker run
 --rm alpine df -h /`); and internet access: step 13's control checks that
 a pod with no policy reaches the outside (a TCP connection to
@@ -1523,6 +1566,13 @@ A change is not complete until all of these pass:
   with its compose plugin, and python3 (no daemon, registry or network),
   and fails closed without either; without the docker CLI the test prints
   SKIP for the cases that need Compose's reading and runs the rest
+- The CLI's build and package check: `npm run build -w @telflo/cli` (in
+  `telflo-core`) and `bash scripts/check-cli-package.sh` (the `npm pack`
+  tarball holds only `package.json`, `README.md`, `LICENSE`, `dist/**` and
+  `skills/**`, keeps `"private": true` and `Apache-2.0`, imports nothing
+  from `@telflo/`, installs alone and offline into a prefix of its own,
+  and its `telflo -V` and `--help` run; `--keep <dir>` keeps the install
+  for the smoke; `docs/conventions/cli.md`)
 - The platform chart's and its scripts' tests (static gates): `bash
   charts/telflo/tests/render-tests.sh`, `bash
   scripts/check-chart-cloud-neutral.sh`, `bash
@@ -1580,7 +1630,9 @@ test, the license check and its test, `wait-for-http`'s test, the
 collector image's entrypoint and build-script tests, the chart's render
 tests, the two publish scripts' tests, the opamp-server's pin check and
 its test, `npm run typecheck`, the web's typecheck, `npm run lint`, the
-web's build, `client-generated` (`npm run
+web's build, `cli-build` (`npm run build -w @telflo/cli`), `cli-package`
+(`bash scripts/check-cli-package.sh --keep <folder>`, the install the
+smoke's `TELFLO_SMOKE_CLI` then names), `client-generated` (`npm run
 check:generated -w @telflo/client`: the client's types generated from the
 OpenAPI fragments are current), `client-build` (`npm run build -w
 @telflo/client`), `scripts/check-gateway-logs.sh`,
@@ -1602,8 +1654,8 @@ scripts/gates/static.sh --work <new folder>` runs them one at a time — its
 fixed list (the gates above, in this order: naming, licenses, the
 collector image's entrypoint and build-script tests, the
 supervisor-collector chart's render tests, the pin check, typecheck root
-and web, lint, the web's build, `client-generated`, `client-build`, the
-gateway's log check, the platform chart's render tests, the cloud-neutral check, the
+and web, lint, the web's build, `cli-build`, `cli-package`, the gateway's
+log check, the platform chart's render tests, the cloud-neutral check, the
 analytics-key check), then every `scripts/**/*.test.sh` and
 `scripts/release/check-*.sh` it finds, sorted, so a new check or self-test
 joins in the commit that adds it (`--list` prints them all) — each gate's

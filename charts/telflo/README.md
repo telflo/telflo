@@ -496,7 +496,7 @@ and an upgrade, the policies, the databases' refusals, registration
 refused and the first admin made by `telflo-admin bootstrap` (its printed
 set-password link, a sign-in landing in its organization, a teammate
 invited), a configuration validated, tested and published, a collector
-following it, the anonymous validate refused, and the uninstall. Its
+following it, the CLI's anonymous validate refused, and the uninstall. Its
 kubeconfig is a file of its own, and it never changes your current
 kubectl context.
 
@@ -510,7 +510,8 @@ Its options:
 
 It needs Docker, kind (`scripts/release/tools.sh fetch`, the pinned
 release, never installed system-wide), kubectl, helm, node, jq, curl,
-openssl and python3; telflo-core's `node_modules`; 10.5 GB free in
+openssl and python3; telflo-core's `node_modules` and a built CLI
+(`npm run build -w @telflo/cli` in `telflo-core`); 10.5 GB free in
 Docker's disk; and internet access: its NetworkPolicy step checks that a
 pod with no policy reaches the outside, so it fails offline by design
 (Postgres is pulled inside the node, by the chart's digest). These images

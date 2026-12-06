@@ -339,14 +339,92 @@ components:
         advisory:
           type: [string, "null"]
         detail:
+          description: >-
+            Why the rule failed, by `kind`, with its counts; null when it
+            passed or failed on its own (`error`). The matches, misses and
+            samples quote the run's output.
           oneOf:
             - type: "null"
             - type: object
-              required: [kind]
+              description: A contains rule found nothing in what it searched.
+              required: [kind, source, searchedCharacters]
               properties:
                 kind:
                   type: string
-                  enum: [no_match, unexpected_match, record_mismatch, distinct_mismatch]
+                  enum: [no_match]
+                source:
+                  type: string
+                  enum: [output, stderr]
+                searchedCharacters:
+                  type: integer
+                  minimum: 0
+            - type: object
+              description: A not-contains rule found its text, up to five matches, and how many there were (counted to 100,000).
+              required: [kind, source, totalMatchCount, moreMatches, matches]
+              properties:
+                kind:
+                  type: string
+                  enum: [unexpected_match]
+                source:
+                  type: string
+                  enum: [output, stderr]
+                totalMatchCount:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000
+                moreMatches:
+                  type: boolean
+                matches:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: object
+                    additionalProperties: true
+            - type: object
+              description: An OTTL rule's records didn't hold as its quantifier asks, up to five of them.
+              required: [kind, context, totalCount, matchedCount, missCount, misses]
+              properties:
+                kind:
+                  type: string
+                  enum: [record_mismatch]
+                context:
+                  type: string
+                totalCount:
+                  type: integer
+                  minimum: 0
+                matchedCount:
+                  type: integer
+                  minimum: 0
+                missCount:
+                  type: integer
+                  minimum: 0
+                misses:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: object
+                    additionalProperties: true
+            - type: object
+              description: A distinct rule's count of distinct values failed its comparison, up to five of them.
+              required: [kind, totalCount, matchedCount, distinctCount, samples]
+              properties:
+                kind:
+                  type: string
+                  enum: [distinct_mismatch]
+                totalCount:
+                  type: integer
+                  minimum: 0
+                matchedCount:
+                  type: integer
+                  minimum: 0
+                distinctCount:
+                  type: integer
+                  minimum: 0
+                samples:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
     TestRunMutation:
       description: A sandbox mutation (R-*) or a fixture-shape advisory (F-*).
       type: object

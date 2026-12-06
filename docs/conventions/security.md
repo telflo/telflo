@@ -3329,13 +3329,9 @@ the API answers it the one 401.
 
 ## The telflo CLI
 
-The CLI is a client of the public API above with no access of its own. It
-left this repo for a project of its own: the paths below are under
-`telflo-core/apps/cli` at commit afd2339 (`git show afd2339:<path>`), its
-last version here, unless they name `apps/web` or `apps/api`. These rules
-carry over to it; the `/cli-auth` page's half of the handoff stays here,
-its browser tests on a copy of the CLI's listener
-(`telflo-core/e2e/support/login-listener.ts`).
+The CLI is `telflo-core/apps/cli` (`docs/conventions/cli.md`), a client of
+the public API above with no access of its own; paths below are under it
+unless they name `apps/web` or `apps/api`.
 
 **A token never goes on argv.** `telflo login` reads it at a hidden prompt
 (`src/prompt.ts`: raw mode, nothing echoed, the terminal restored on
@@ -3351,10 +3347,11 @@ the CLI acts with.
 
 **Nothing prints a token**, not even its prefix (`whoami` names the token by
 its name). There is no verbose or debug mode: nothing prints a request, a
-header or a reply's body. Errors are fixed words (`src/output.ts`,
-`src/api.ts`): the envelope's `message` (the API's own fixed words), or the
-CLI's by status for anything else (the gateway's HTML `413`, `502` and
-`504`, "Unexpected reply (HTTP n)."); a network error names the origin only.
+header or a reply's body. Errors are fixed words (`src/output.ts`, and
+`@telflo/client`'s errors): the envelope's `message` (the API's own fixed
+words), or the client's by status for anything else (the gateway's HTML
+`413`, `502` and `504`, "Unexpected reply (HTTP n)."); a network error
+names the origin only.
 Every error message, commander's usage errors included, goes through
 `withoutTokens` (a `tf_` value replaced), and a server's string on the
 terminal loses its C0 and C1 control characters and DEL (`terminalText`), so

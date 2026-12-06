@@ -1,8 +1,6 @@
 /*
  * The CLI's side of `/cli-auth`: a one-shot HTTP listener on `127.0.0.1` that
- * takes the token the page hands over. A copy of the telflo CLI's own
- * (`telflo-core/apps/cli/src/login-listener.ts` at commit afd2339, before the
- * CLI left this repo for telflo-cli), kept for `/cli-auth`'s browser tests.
+ * takes the token the page hands over.
  *
  * - It binds `127.0.0.1` on a free port and serves one path, `/callback`.
  * - It accepts only `POST /callback` with `Origin` equal to the server's
@@ -29,7 +27,7 @@
  *   `close()`, or five minutes.
  *
  * It never logs, and never says why a request was refused. It imports only
- * node's built-ins.
+ * node's built-ins: the browser tests import it.
  */
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";

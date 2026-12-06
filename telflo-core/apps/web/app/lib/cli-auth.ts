@@ -66,7 +66,7 @@ export const HANDOFF_WAIT_MS = 60_000;
 /** What the page posts to the listener: the token, or Cancel's answer. */
 export type ListenerAnswer = { state: string; token: string } | { state: string; error: "denied" };
 
-/** What the proof's HMAC signs before the challenge: the CLI's own (PROOF_CONTEXT in e2e/support/login-listener.ts, a copy of the CLI's). */
+/** What the proof's HMAC signs before the challenge: the CLI's own (apps/cli/src/login-listener.ts, PROOF_CONTEXT). */
 export const PROOF_CONTEXT = "telflo cli-auth listener proof\n";
 
 /**

@@ -139,7 +139,7 @@ function queueBody(
     ...(collector.collectorVersion !== undefined && { collectorVersion: collector.collectorVersion }),
     ...(collector.distribution !== undefined && { distribution: collector.distribution }),
     ...(source.kind === "version" ? { configurationId: source.configurationId, versionNumber: source.versionNumber } : { yaml }),
-    // The generated type marks the defaulted fields required, and its source and rules unions can't follow spreads.
+    // The generated source and rules unions can't follow spreads.
   } as BodyOf<"queueTestRun">;
 }
 

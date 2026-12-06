@@ -55,7 +55,7 @@ surface's check.
 
 ## The public surface
 
-`/api/public/v1/*` is the API's own, for the CLI, the MCP server, CI jobs and servers, in
+`/api/public/v1/*` is the API's own, for the CLI, CI jobs and servers, in
 the platform's format: the paths, camelCase fields, the error envelope and
 `{ items, nextCursor }` lists are the platform's. The gateway routes it
 with its headers.
@@ -220,8 +220,8 @@ route, an access that differs, or a reply that doesn't validate against it.
 
 `docs/conventions/security.md`, "Service accounts and API tokens", has the
 token's format, storage and check, personal tokens, and the surface's
-guards; "The telflo CLI" has the CLI's side. The CLI is moving to a
-project of its own, on `@telflo/client` (`telflo-core/packages/client`).
+guards; "The telflo CLI" has the CLI's side. The CLI itself is
+`telflo-core/apps/cli` (`docs/conventions/cli.md`).
 
 **Where the rules and the workflows live:** a rule (what is allowed, a
 default, a limit, who may see what) is in one API service, which the

@@ -1,0 +1,13 @@
+{
+  "extends": "@telflo/tsconfig/base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": true,
+    "types": ["node"],
+    // `@telflo/source`: the workspace's @telflo/client from its source, unbuilt; the build bundles it into dist/.
+    "customConditions": ["@telflo/source"]
+  },
+  "include": ["src/**/*", "tests/**/*"],
+  "references": [{ "path": "../../packages/db" }, { "path": "../api" }, { "path": "../../packages/contracts" }]
+}

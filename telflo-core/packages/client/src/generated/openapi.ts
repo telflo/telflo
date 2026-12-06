@@ -855,7 +855,7 @@ export interface components {
              * @default amd64
              * @enum {string}
              */
-            arch: "amd64" | "arm64";
+            arch?: "amd64" | "arm64";
             displayName?: components["schemas"]["InstallDisplayName"];
             env?: components["schemas"]["InstallEnv"];
             groupId?: components["schemas"]["InstallGroupId"];
@@ -865,12 +865,12 @@ export interface components {
              * @description The absolute directory the supervisor and the collector install into; left out, `/etc/otelcol`, as in Telflo's dialog: letters, digits, dots, dashes, underscores and `/`, at most 200 characters, no `.` or `..` segment, not the root; a trailing `/` is removed.
              * @default /etc/otelcol
              */
-            rootPath: string;
+            rootPath?: string;
             /**
              * @description Install and start the telflo-supervisor systemd service (else run the supervisor in the foreground); left out, `true`.
              * @default true
              */
-            systemd: boolean;
+            systemd?: boolean;
         };
         /** @description The shape of every list. `nextCursor` is null on the last page; a list that isn't paginated answers every item and a null cursor. */
         ListPage: {
@@ -958,7 +958,7 @@ export interface components {
             /** @description Only `otelcol-contrib` is offered today. */
             distribution?: string;
             /** @default 5 */
-            durationSeconds: number;
+            durationSeconds?: number;
             /** @description A key of the YAML's `service.pipelines`, its first part `signal`; 1 to 200 characters. */
             pipeline: string;
             /** @description The rules for this run only, in order; never saved. */
@@ -971,7 +971,7 @@ export interface components {
              * @description Run the version's saved validation pipeline for `pipeline` (a version's run only).
              * @default false
              */
-            useSavedRules: boolean;
+            useSavedRules?: boolean;
             versionNumber?: number;
             /** @description The configuration to run: 1 to 262,144 UTF-16 code units, no control character but tab, line feed and carriage return, no lone surrogate. */
             yaml?: string;
@@ -1083,9 +1083,40 @@ export interface components {
         /** @description One rule's result, in the rules' order, named from the run's own copy of its rules (taken when it was queued, so a rule renamed since keeps the name it ran under). A rule with an `error` failed on its own; `detail` says why a rule failed, by `kind`; `advisory` why a pass may mislead. */
         TestRunValidationResult: {
             advisory: string | null;
+            /** @description Why the rule failed, by `kind`, with its counts; null when it passed or failed on its own (`error`). The matches, misses and samples quote the run's output. */
             detail: null | {
                 /** @enum {string} */
-                kind: "no_match" | "unexpected_match" | "record_mismatch" | "distinct_mismatch";
+                kind: "no_match";
+                searchedCharacters: number;
+                /** @enum {string} */
+                source: "output" | "stderr";
+            } | {
+                /** @enum {string} */
+                kind: "unexpected_match";
+                matches: {
+                    [key: string]: unknown;
+                }[];
+                moreMatches: boolean;
+                /** @enum {string} */
+                source: "output" | "stderr";
+                totalMatchCount: number;
+            } | {
+                context: string;
+                /** @enum {string} */
+                kind: "record_mismatch";
+                matchedCount: number;
+                missCount: number;
+                misses: {
+                    [key: string]: unknown;
+                }[];
+                totalCount: number;
+            } | {
+                distinctCount: number;
+                /** @enum {string} */
+                kind: "distinct_mismatch";
+                matchedCount: number;
+                samples: string[];
+                totalCount: number;
             };
             error: string | null;
             /**

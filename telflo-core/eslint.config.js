@@ -45,8 +45,10 @@ export default tseslint.config(
     // context, but is for tests alone, so production code may not import it
     // either. Tests, test support itself and the browser tests may import
     // both.
+    // The CLI's integration harness (apps/cli/tests/) is test support too:
+    // it imports the API's, and is never built or packed.
     files: ["apps/**/*.{ts,tsx}", "packages/**/*.{ts,tsx}"],
-    ignores: ["**/*.test.{ts,tsx}", "**/testing/**", "**/testing.ts", "**/test-database.ts"],
+    ignores: ["**/*.test.{ts,tsx}", "**/testing/**", "**/testing.ts", "**/test-database.ts", "apps/cli/tests/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -59,6 +61,31 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+  {
+    // The CLI ships alone: an `npm pack` tarball installs with no workspace
+    // beside it. Its build bundles @telflo/client into dist/, so that is the
+    // one workspace it may import values from; from any other, `import type`
+    // only: the inline `import { type X }` leaves `import {} from …` under
+    // verbatimModuleSyntax, a runtime import. scripts/check-cli-package.sh
+    // searches the built dist/ too. Tests may import the workspaces.
+    files: ["apps/cli/**/*.ts"],
+    ignores: ["**/*.test.ts", "apps/cli/tests/**"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@telflo/*", "!@telflo/client"],
+              allowTypeImports: true,
+              message: "The CLI ships alone: import type from a workspace package, never a value (@telflo/client, which its build bundles, aside).",
+            },
+          ],
+        },
+      ],
+      "@typescript-eslint/no-import-type-side-effects": "error",
     },
   },
   {
