@@ -31,8 +31,8 @@ and each block is one command.
   (`src/choices.ts`); the limits are the API's to check.
 - **The layout:** `src/index.ts` (the bin, three lines), `src/program.ts`
   (the root command, `--json`, `-V`), `src/client.ts` (the client for a
-  login), `src/server.ts`, `src/credentials.ts`, `src/context.ts` (the
-  login a command runs with), `src/output.ts` (exit codes, each client
+  login), `src/context.ts` (the client for the login a command runs
+  with), `src/output.ts` (exit codes, each client
   error's ending, `emit`, `printTable`, `terminalText`, `withoutTokens`),
   `src/login-listener.ts` and `src/login-browser.ts` (the browser login),
   `src/commands/*.ts` (one area each: they call the client and print),
@@ -47,6 +47,17 @@ and each block is one command.
   `dist/index.js`, one ESM file holding the client and `openapi-fetch`,
   with `commander` and `yaml` left out, and writes the bundled packages'
   licenses to `dist/THIRD-PARTY-NOTICES.txt`.
+
+- **The login is `@telflo/login`'s** (`packages/login`, private, read
+  from its source and bundled as the client is), shared with the MCP
+  server so both find and check a login alike: `credentials.ts` (the
+  credentials file), `server.ts` (the origin and HTTPS rules), `ids.ts`
+  (an id's canonical form) and `login.ts` (`resolveLogin`: `TELFLO_TOKEN`,
+  `TELFLO_SERVER` and `TELFLO_ORG`, else the stored login;
+  `organizationOf`: the organization a person's token acts in). It throws
+  `LoginError` with a kind (`usage`, `auth` or `failure`), which
+  `output.ts` maps to exit 2, 3 and 1. Its tests are the vitest project
+  `login`, with a temporary config folder per file as the CLI's.
 
 ## Build and run from the checkout
 
@@ -83,7 +94,9 @@ or probe of the default names a loopback stand-in with `--server`.
 ## Test
 
 The CLI's tests are the vitest project `cli`. Its integration tests run
-the real API in process (`tests/harness.ts`: `buildServer` on the test
+the real API in process (`tests/api-harness.ts`, which the MCP server's
+integration tests share, and `tests/harness.ts`, which adds `runCli`:
+`buildServer` on the test
 database, listening on `127.0.0.1:0`, the client on real `fetch`, tokens
 made by the API's own helpers), so they need the test database as every
 API integration test does (`docs/conventions/testing.md`, "Local setup").
@@ -123,6 +136,9 @@ module).
 ```bash
 bash ../scripts/check-cli-package.sh
 ```
+
+(`--workspace mcp` checks the MCP server's package the same way:
+`docs/conventions/mcp.md`.)
 
 It packs `@telflo/cli` (`npm pack`, which builds it) with a temporary HOME,
 npm config and `TELFLO_CLI_CONFIG_DIR`, then checks:
@@ -205,4 +221,5 @@ The checklist, for a publish:
    that checkout, after the dry run: one version, never pushed again (a
    fix is a new version). Then `npm view telflo` shows it.
 
-The MCP server shares `@telflo/client` with the CLI, not this package.
+The MCP server (`apps/mcp`, `docs/conventions/mcp.md`) shares
+`@telflo/client` and `@telflo/login` with the CLI, not this package.

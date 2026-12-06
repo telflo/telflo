@@ -16,7 +16,7 @@
 
 import { createTelfloApi, createWorkflows, type Sleep, type TelfloApi, type TelfloApiOptions, type Workflows } from "@telflo/client";
 import { EXIT, ExitError, writeNote } from "./output.js";
-import { serverOrigin } from "./server.js";
+import { serverOrigin } from "@telflo/login";
 import { VERSION } from "./version.js";
 
 export const RATE_LIMIT_WAIT_LINE = (seconds: number): string => `Rate limited: retrying in ${seconds} s.`;

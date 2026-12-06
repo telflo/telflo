@@ -1,4 +1,4 @@
 {
   "include": [],
-  "references": [{ "path": "packages/db" }, { "path": "apps/api" }, { "path": "apps/cli" }, { "path": "packages/contracts" }, { "path": "packages/client" }, { "path": "e2e" }]
+  "references": [{ "path": "packages/db" }, { "path": "apps/api" }, { "path": "apps/cli" }, { "path": "apps/mcp" }, { "path": "packages/contracts" }, { "path": "packages/client" }, { "path": "packages/login" }, { "path": "e2e" }]
 }

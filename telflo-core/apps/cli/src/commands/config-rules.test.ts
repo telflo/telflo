@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ValidationPipeline } from "@telflo/client";
 import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials } from "../credentials.js";
+import { deleteCredentials, saveCredentials } from "@telflo/login";
 import { describeRule, NO_PIPELINES_MESSAGE } from "./config-rules.js";
 
 /* telflo config rules: the client's rulesOf, against a fake TelfloApi. */

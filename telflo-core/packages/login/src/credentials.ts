@@ -33,7 +33,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { canonicalIdOf } from "./ids.js";
-import { EXIT, ExitError } from "./output.js";
+import { LoginError } from "./errors.js";
 import { serverOrigin } from "./server.js";
 
 /** A `tf_` token: the prefix and 43 base64url characters (32 random bytes). */
@@ -115,7 +115,7 @@ function assertFolderPrivate(dir: string): void {
   } catch {
     return;
   }
-  if ((mode & FOLDER_WRITABLE_BITS) !== 0) throw new ExitError(FOLDER_SHARED_MESSAGE(dir), EXIT.AUTH);
+  if ((mode & FOLDER_WRITABLE_BITS) !== 0) throw new LoginError(FOLDER_SHARED_MESSAGE(dir), "auth");
 }
 
 function isCredentials(value: unknown): value is Credentials {
@@ -137,7 +137,7 @@ function isCredentials(value: unknown): value is Credentials {
 }
 
 /**
- * The stored login, or null when there is no file. Throws an ExitError
+ * The stored login, or null when there is no file. Throws a LoginError
  * (exit 3) for a file or folder others can reach, before reading anything,
  * and for a file of another version or shape.
  */
@@ -151,21 +151,21 @@ export function loadCredentials(env: NodeJS.ProcessEnv = process.env): Credentia
     descriptor = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new ExitError(NOT_OURS_MESSAGE(path), EXIT.AUTH);
+    throw new LoginError(NOT_OURS_MESSAGE(path), "auth");
   }
   try {
     assertFolderPrivate(dir);
     const stats = fstatSync(descriptor);
-    if (!stats.isFile()) throw new ExitError(NOT_OURS_MESSAGE(path), EXIT.AUTH);
-    if (checksModes() && (stats.mode & FILE_SHARED_BITS) !== 0) throw new ExitError(FILE_SHARED_MESSAGE(path, stats.mode), EXIT.AUTH);
+    if (!stats.isFile()) throw new LoginError(NOT_OURS_MESSAGE(path), "auth");
+    if (checksModes() && (stats.mode & FILE_SHARED_BITS) !== 0) throw new LoginError(FILE_SHARED_MESSAGE(path, stats.mode), "auth");
     const text = readFileSync(descriptor, "utf8");
     let parsed: unknown;
     try {
       parsed = JSON.parse(text) as unknown;
     } catch {
-      throw new ExitError(NOT_OURS_MESSAGE(path), EXIT.AUTH);
+      throw new LoginError(NOT_OURS_MESSAGE(path), "auth");
     }
-    if (!isCredentials(parsed)) throw new ExitError(NOT_OURS_MESSAGE(path), EXIT.AUTH);
+    if (!isCredentials(parsed)) throw new LoginError(NOT_OURS_MESSAGE(path), "auth");
     return parsed;
   } finally {
     closeSync(descriptor);
@@ -187,7 +187,7 @@ export function storedServer(env: NodeJS.ProcessEnv = process.env): string | und
 
 /** Writes the file atomically, mode 0600 in a 0700 folder. */
 export function saveCredentials(credentials: Credentials, env: NodeJS.ProcessEnv = process.env): void {
-  if (!isCredentials(credentials)) throw new ExitError("The CLI refused to store an incomplete login.", EXIT.API);
+  if (!isCredentials(credentials)) throw new LoginError("The CLI refused to store an incomplete login.", "failure");
   const dir = configDir(env);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   assertFolderPrivate(dir);
@@ -225,7 +225,7 @@ export function deleteCredentials(env: NodeJS.ProcessEnv = process.env): boolean
   } catch {
     return false;
   }
-  if (!stats.isFile()) throw new ExitError(NOT_A_FILE_MESSAGE(path), EXIT.AUTH);
+  if (!stats.isFile()) throw new LoginError(NOT_A_FILE_MESSAGE(path), "auth");
   unlinkSync(path);
   return true;
 }

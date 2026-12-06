@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { useFakeApi } from "../../tests/fake-api.js";
 import { runCli } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials } from "../credentials.js";
+import { deleteCredentials, saveCredentials } from "@telflo/login";
 
 /*
  * The invariant: every command checks its arguments and options (ids,

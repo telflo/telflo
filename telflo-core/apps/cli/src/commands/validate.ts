@@ -16,8 +16,8 @@
 import type { Command } from "commander";
 import { TelfloApiError, type BodyOf, type ReplyOf } from "@telflo/client";
 import type { Client } from "../client.js";
-import { anonymousClient, clientFor, resolveLogin } from "../context.js";
-import { requireId } from "../ids.js";
+import { anonymousClient, clientFor } from "../context.js";
+import { resolveLogin, requireId } from "@telflo/login";
 import { readInput } from "../input.js";
 import { COLLECTOR_REFUSED_CODES, describePin, renderValidationErrors, rewordedError } from "../ops/validate.js";
 import { emit, EXIT, ExitError, isJsonMode, terminalText, writeErr } from "../output.js";

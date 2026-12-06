@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials } from "../credentials.js";
+import { deleteCredentials, saveCredentials } from "@telflo/login";
 import { NO_GROUP_SERVES_MESSAGE, NOT_PUBLISHED_MESSAGE, SEVERAL_SERVING_MESSAGE } from "../output.js";
 import { NO_GROUPS_MESSAGE, NODE_ROLE_ON_CREATE_MESSAGE } from "./group.js";
 

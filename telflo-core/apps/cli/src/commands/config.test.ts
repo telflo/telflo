@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { TelfloTransportError } from "@telflo/client";
 import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials, type TokenKind } from "../credentials.js";
+import { deleteCredentials, saveCredentials, type TokenKind } from "@telflo/login";
 import { PUSH_CHANGED_MESSAGE } from "../ops/configurations.js";
 import { READ_ONLY_TOKEN_MESSAGE, SAVED_NOT_PUBLISHED_MESSAGE } from "../output.js";
 import {

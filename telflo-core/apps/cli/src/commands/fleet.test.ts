@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BodyOf } from "@telflo/client";
 import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials } from "../credentials.js";
+import { deleteCredentials, saveCredentials } from "@telflo/login";
 import { NO_GROUP_MESSAGE } from "../ops/fleets.js";
 import { NO_FLEETS_MESSAGE } from "./fleet.js";
 

@@ -19,13 +19,11 @@
 import type { Command } from "commander";
 import type { ReplyOf } from "@telflo/client";
 import { createClient, type Client } from "../client.js";
-import { deleteCredentials, saveCredentials, storedServer, TOKEN_PATTERN, type TokenKind } from "../credentials.js";
-import { clientFor, organizationFromEnvironment, requireLogin } from "../context.js";
-import { requireId } from "../ids.js";
+import { deleteCredentials, saveCredentials, storedServer, TOKEN_PATTERN, type TokenKind, organizationFromEnvironment, requireLogin, requireId, namedServer, NO_SERVER_MESSAGE, serverOrigin } from "@telflo/login";
+import { clientFor } from "../context.js";
 import { browserLoginToken } from "../login-browser.js";
 import { emit, EXIT, ExitError, terminalText, writeErr, writeNote } from "../output.js";
 import { ask, readHidden, readLine, stdinIsTerminal } from "../prompt.js";
-import { namedServer, NO_SERVER_MESSAGE, serverOrigin } from "../server.js";
 
 type WhoAmI = ReplyOf<"getWhoAmI">;
 type Organization = ReplyOf<"listOrganizations">["items"][number];

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TelfloApiError, type BodyOf, type TestRun } from "@telflo/client";
 import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials } from "../credentials.js";
+import { deleteCredentials, saveCredentials } from "@telflo/login";
 import { READ_ONLY_TOKEN_MESSAGE } from "../output.js";
 import { setTestRunClock } from "../ops/test-runs.js";
 import {

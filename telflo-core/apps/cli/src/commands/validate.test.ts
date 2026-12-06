@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials, type TokenKind } from "../credentials.js";
-import { NO_SERVER_MESSAGE } from "../server.js";
+import { deleteCredentials, saveCredentials, type TokenKind, NO_SERVER_MESSAGE } from "@telflo/login";
 import { CONFIG_NEEDS_LOGIN_MESSAGE, SIGN_IN_TO_VALIDATE_MESSAGE, VALIDATION_FAILED_MESSAGE } from "./validate.js";
 
 /*

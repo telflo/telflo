@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalIdOf, requireId } from "./ids.js";
-import { ExitError } from "./output.js";
+import { LoginError } from "./errors.js";
 
 /* canonicalIdOf: the API's semantics. */
 
@@ -27,9 +27,9 @@ describe("requireId", () => {
       requireId("tf_not-an-id", "organization");
       throw new Error("accepted");
     } catch (error) {
-      expect(error).toBeInstanceOf(ExitError);
-      expect((error as ExitError).exitCode).toBe(2);
-      expect((error as ExitError).message).toBe("The organization must be an id (a UUID).");
+      expect(error).toBeInstanceOf(LoginError);
+      expect((error as LoginError).kind).toBe("usage");
+      expect((error as LoginError).message).toBe("The organization must be an id (a UUID).");
     }
   });
 });

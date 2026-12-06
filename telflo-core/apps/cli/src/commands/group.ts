@@ -17,7 +17,7 @@
 import { InvalidArgumentError, Option, type Command } from "commander";
 import type { AssignedVersion, CreatedGroup, KubernetesRole, PublishedVersionChoice } from "@telflo/client";
 import { requireClient } from "../context.js";
-import { requireId } from "../ids.js";
+import { requireId } from "@telflo/login";
 import { KUBERNETES_ROLES } from "../ops/fleets.js";
 import { emit, EXIT, ExitError, printTable, terminalText } from "../output.js";
 

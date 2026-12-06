@@ -12,14 +12,14 @@ or an AI coding agent. It talks to a Telflo server's public API
 
 ## Install
 
-This version (0.3.0) isn't on npm yet: it is installed from its package
-file (`telflo-cli-0.3.0.tgz`, made with `npm pack`). Install it into a
+This version (0.3.1) isn't on npm yet: it is installed from its package
+file (`telflo-cli-0.3.1.tgz`, made with `npm pack`). Install it into a
 folder of its own, so it can't clash with another `telflo` on your PATH:
 
 ```bash
-npm install -g --prefix ~/.local/telflo-cli ./telflo-cli-0.3.0.tgz
+npm install -g --prefix ~/.local/telflo-cli ./telflo-cli-0.3.1.tgz
 export PATH="$HOME/.local/telflo-cli/bin:$PATH"   # in your shell's profile, to keep it
-telflo -V                                          # 0.3.0
+telflo -V                                          # 0.3.1
 ```
 
 `telflo -V` (or `--cli-version`) prints the CLI's version. Remove it with

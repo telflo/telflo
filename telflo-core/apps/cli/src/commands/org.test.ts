@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useFakeApi } from "../../tests/fake-api.js";
 import { runCli } from "../../tests/run-cli.js";
-import { deleteCredentials, loadCredentials, saveCredentials, type TokenKind } from "../credentials.js";
+import { deleteCredentials, loadCredentials, saveCredentials, type TokenKind } from "@telflo/login";
 import { ORG_USE_NOT_ONE_OF_THEM_MESSAGE, ORG_USE_SERVICE_ACCOUNT_MESSAGE, ORG_USE_WITH_ENVIRONMENT_TOKEN_MESSAGE } from "./org.js";
 
 /* telflo org list and telflo org use, against a fake TelfloApi. */

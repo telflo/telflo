@@ -10,7 +10,7 @@
 import type { Command } from "commander";
 import type { ValidationPipeline } from "@telflo/client";
 import { requireClient } from "../context.js";
-import { requireId } from "../ids.js";
+import { requireId } from "@telflo/login";
 import { emit, printTable } from "../output.js";
 import { cell, positiveInteger } from "./test.js";
 

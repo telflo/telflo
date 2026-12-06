@@ -106,7 +106,7 @@ describe("installRequestOf (the install command's body)", () => {
       expect(() => installRequestOf(options)).toThrow(LINUX_ONLY_MESSAGE);
     }
     expect(() => installRequestOf({ platform: "kubernetes", displayName: "x" })).toThrow(DISPLAY_NAME_PLATFORM_MESSAGE);
-    expect(() => installRequestOf({ platform: "docker", group: "default" })).toThrow(expect.objectContaining({ exitCode: EXIT.USAGE }));
+    expect(() => installRequestOf({ platform: "docker", group: "default" })).toThrow(expect.objectContaining({ kind: "usage" }));
   });
 });
 

@@ -5,7 +5,7 @@
  * before it's compared or sent.
  */
 
-import { EXIT, ExitError } from "./output.js";
+import { LoginError } from "./errors.js";
 
 /** A UUID in its canonical, hyphenated form, in either case. */
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,6 +18,6 @@ export function canonicalIdOf(id: string): string | undefined {
 /** The id canonicalized, or a usage error (exit 2) naming what it was meant to be: never the text typed. */
 export function requireId(id: string, what: string): string {
   const canonical = canonicalIdOf(id.trim());
-  if (canonical === undefined) throw new ExitError(`The ${what} must be an id (a UUID).`, EXIT.USAGE);
+  if (canonical === undefined) throw new LoginError(`The ${what} must be an id (a UUID).`, "usage");
   return canonical;
 }

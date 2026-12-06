@@ -42,9 +42,12 @@ WORKDIR /app
 COPY telflo-core/package.json telflo-core/package-lock.json ./
 COPY telflo-core/apps/api/package.json apps/api/
 COPY telflo-core/apps/cli/package.json apps/cli/
+COPY telflo-core/apps/mcp/package.json apps/mcp/
 COPY telflo-core/apps/web/package.json apps/web/
+COPY telflo-core/packages/client/package.json packages/client/
 COPY telflo-core/packages/contracts/package.json packages/contracts/
 COPY telflo-core/packages/db/package.json packages/db/
+COPY telflo-core/packages/login/package.json packages/login/
 COPY telflo-core/packages/tsconfig/package.json packages/tsconfig/
 
 # ---- deps: every workspace's dependencies, for the build stages only ---------

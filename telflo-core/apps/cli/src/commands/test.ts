@@ -31,7 +31,7 @@ import { dirname, resolve } from "node:path";
 import { InvalidArgumentError, type Command } from "commander";
 import { parseTestSpec, specRuleRefusal, TelfloApiError, type RunTestsInput, type SavedRules, type TestRun } from "@telflo/client";
 import { requireClient } from "../context.js";
-import { requireId } from "../ids.js";
+import { requireId } from "@telflo/login";
 import { readInput } from "../input.js";
 import { assertTestTargetUsage, testRunClock } from "../ops/test-runs.js";
 import { COLLECTOR_REFUSED_CODES, describePin } from "../ops/validate.js";

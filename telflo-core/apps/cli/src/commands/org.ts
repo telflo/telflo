@@ -7,9 +7,8 @@
  */
 
 import type { Command } from "commander";
-import { saveCredentials } from "../credentials.js";
-import { clientFor, requireLogin } from "../context.js";
-import { requireId } from "../ids.js";
+import { saveCredentials, requireLogin, requireId } from "@telflo/login";
+import { clientFor } from "../context.js";
 import { emit, EXIT, ExitError, printTable, terminalText } from "../output.js";
 
 export const ORG_USE_WITH_ENVIRONMENT_TOKEN_MESSAGE =

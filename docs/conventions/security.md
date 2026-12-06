@@ -3360,7 +3360,8 @@ needs no stripping. The data a command was asked for (a pulled YAML, a run's
 output, the install command) stays byte for byte. Replies are read with a
 size cap.
 
-**The credentials file** (`src/credentials.ts`):
+**The credentials file** (`telflo-core/packages/login/src/credentials.ts`,
+`@telflo/login`, which the MCP server shares):
 `$TELFLO_CLI_CONFIG_DIR/credentials.json`, else
 `$XDG_CONFIG_HOME/telflo/credentials.json`, else
 `~/.config/telflo/credentials.json`; JSON `{ version: 1, server, token,
@@ -3381,9 +3382,11 @@ kind, tokenName, organizationId }` (no expiry: `/whoami` carries none).
   or is revoked: the Account page (a personal token) or Settings › Service
   Accounts. No OS keychain.
 
-**The server and the origin rule** (`src/server.ts`, `src/context.ts`):
-`--server` (on `login` only), else `TELFLO_SERVER`, else the stored server,
-else `https://telflo.com`.
+**The server and the origin rule** (`telflo-core/packages/login/src/server.ts`
+and `login.ts`):
+`--server` (on `login` only), else `TELFLO_SERVER`, else the stored server;
+there is no default server (with none, `telflo login` at a terminal asks
+for it, and anything else is a usage error).
 - It is reduced to an origin; a path, query, fragment or user part is
   refused with fixed words (the typed text is never echoed: a user part
   could hold a password).
@@ -3393,7 +3396,7 @@ else `https://telflo.com`.
 - **A token goes only to the origin it was entered for.** The stored token
   is sent only to the stored server: `TELFLO_SERVER` naming another origin
   is refused (exit 3, "run telflo login --server …"). `TELFLO_TOKEN` pairs
-  with `TELFLO_SERVER` or the default, never the stored server.
+  with `TELFLO_SERVER` only, never the stored server.
 - **No redirect is followed** (`redirect: "manual"`): a 3xx is fixed words
   with its status, so the `Authorization` header never goes to another
   location.
@@ -3559,6 +3562,56 @@ at a loopback stand-in. The e2e spec (`e2e/cli-auth.e2e.ts`, under
 token's SHA-256 into the page. The stack smoke's CLI steps search its
 outputs and the API's and gateway's logs with counts only
 (`docs/conventions/testing.md`).
+
+## The telflo MCP server
+
+The MCP server is `telflo-core/apps/mcp` (`docs/conventions/mcp.md`), a
+client of the public API through `@telflo/client`, with no access of its
+own; it acts with one login, read once when it starts. Paths below are
+under it.
+
+**Stdio only.** It serves its host over standard input and output and
+listens on no port, so only the process that started it can call it.
+
+**The login is the CLI's** (`@telflo/login`, "The telflo CLI" above):
+`TELFLO_TOKEN` with `TELFLO_SERVER` (and `TELFLO_ORG` for a person's
+token), else the CLI's credentials file, with the same file checks, the
+HTTPS rule, a token sent only to its own origin, no redirect followed, and
+the same timeouts and 429 retries. It never writes the credentials file
+and never asks for a token. With no usable login it still starts, and
+every tool answers the login's problem in fixed words (`src/session.ts`).
+
+**Nothing is logged.** stdout carries the protocol only, and nothing is
+written to stderr while it serves: no banner, no request, no reply (a
+tool's failure is its result, never thrown).
+
+**A tool's result lands in the model's context and the host's
+transcript**, so:
+- **No tool returns an install command** (it holds the fleet's bearer, or
+  a link's secret): the instructions send the person to `telflo fleet
+  install`. No tool reads or returns a token, a fleet's bearer or a
+  service account's secret.
+- **Errors are fixed words** (`src/errors.ts`): the API's own `message`,
+  code and status, the client's words for a transport failure, or the
+  server's own for the workflows' outcomes; anything else is "Something
+  went wrong in the Telflo MCP server." (`internal_error`), never the
+  error's own message or a reply's body. Every error's text and structure
+  go through `withoutTokens`.
+- **No file is read**: a test spec's sample is its `sample_text` only,
+  never a path, so a tool can't be steered into reading the machine's
+  files.
+- Configuration text, a run's output and the validator's errors are
+  returned as asked: they are the person's own data.
+
+**Writes are the token's to allow.** A read token's write answers "This
+token is read-only: it can't make changes." Each tool's annotations say
+whether it writes (`readOnlyHint`, `destructiveHint: false`,
+`idempotentHint`), so a host can ask before a write; nothing here deletes.
+
+**Tests** run against a fake `TelfloApi` or the real API in process with
+the stand-in services, never a developer's login: each file has a
+temporary config folder and the `TELFLO_*` variables blanked
+(`packages/login/src/testing/setup.ts`).
 
 ## The file store's credentials
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ExitError } from "./output.js";
+import { LoginError } from "./errors.js";
 import {
   chooseServer,
   namedServer,
@@ -12,11 +12,11 @@ import {
 
 /* The server rule: an origin only, HTTPS except loopback. */
 
-function refusalOf(input: string): ExitError {
+function refusalOf(input: string): LoginError {
   try {
     serverOrigin(input);
   } catch (error) {
-    if (error instanceof ExitError) return error;
+    if (error instanceof LoginError) return error;
     throw error;
   }
   throw new Error("the server was accepted");
@@ -51,7 +51,7 @@ describe("serverOrigin", () => {
   ])("refuses plain http to %s, which isn't this machine", (input) => {
     const error = refusalOf(input);
     expect(error.message).toBe(SERVER_NOT_HTTPS_MESSAGE);
-    expect(error.exitCode).toBe(2);
+    expect(error.kind).toBe("usage");
   });
 
   it.each([
@@ -96,9 +96,9 @@ describe("chooseServer", () => {
       } catch (error) {
         refusal = error;
       }
-      expect(refusal).toBeInstanceOf(ExitError);
-      expect((refusal as ExitError).exitCode).toBe(2);
-      expect((refusal as ExitError).message).toBe(NO_SERVER_MESSAGE);
+      expect(refusal).toBeInstanceOf(LoginError);
+      expect((refusal as LoginError).kind).toBe("usage");
+      expect((refusal as LoginError).message).toBe(NO_SERVER_MESSAGE);
     }
     expect(NO_SERVER_MESSAGE.includes("--server <url>") && NO_SERVER_MESSAGE.includes("TELFLO_SERVER")).toBe(true);
   });

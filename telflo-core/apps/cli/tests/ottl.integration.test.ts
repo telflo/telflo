@@ -3,7 +3,7 @@ import { truncateAll } from "@telflo/db/testing";
 import { fakeOttlEvaluatorMarker } from "../../api/src/testing/fake-ottl-evaluator.js";
 import { UNCALLED_TESTING } from "../../api/src/testing/otelcol-testing.js";
 import { useFakeOttlEvaluator } from "../../api/src/testing/ottl-evaluator.js";
-import { deleteCredentials } from "../src/credentials.js";
+import { deleteCredentials } from "@telflo/login";
 import { LINT_FAILED_MESSAGE, YAML_INVALID_MESSAGE } from "../src/commands/ottl.js";
 import { runCli, serviceAccountWithToken, useApiServer, type CliRun } from "./harness.js";
 

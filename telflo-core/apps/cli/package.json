@@ -27,6 +27,7 @@
   "devDependencies": {
     "@telflo/client": "*",
     "@telflo/contracts": "*",
+    "@telflo/login": "*",
     "@telflo/tsconfig": "*",
     "@types/node": "*",
     "esbuild": "0.21.5"

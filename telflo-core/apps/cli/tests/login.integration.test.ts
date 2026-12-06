@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { truncateAll } from "@telflo/db/testing";
 import { createTelfloApi } from "@telflo/client";
-import { clientFor, requireLogin } from "../src/context.js";
-import { deleteCredentials, loadCredentials } from "../src/credentials.js";
+import { clientFor } from "../src/context.js";
+import { requireLogin, deleteCredentials, loadCredentials } from "@telflo/login";
 import { addGroupOrganization, personWithToken, runCli, serviceAccountWithToken, useApiServer } from "./harness.js";
 
 /*

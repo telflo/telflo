@@ -10,7 +10,7 @@
  * password).
  */
 
-import { EXIT, ExitError } from "./output.js";
+import { LoginError } from "./errors.js";
 
 export const SERVER_NOT_A_URL_MESSAGE = "The server must be a URL such as https://telflo.example.com.";
 export const SERVER_NOT_AN_ORIGIN_MESSAGE =
@@ -27,7 +27,7 @@ function isLoopbackHost(hostname: string): boolean {
 
 /**
  * The server's origin (`https://host[:port]`, default ports dropped), or
- * an ExitError (exit 2) in fixed words.
+ * a LoginError (`usage`) in fixed words.
  */
 export function serverOrigin(input: string): string {
   const text = input.trim();
@@ -35,9 +35,9 @@ export function serverOrigin(input: string): string {
   try {
     url = new URL(text);
   } catch {
-    throw new ExitError(SERVER_NOT_A_URL_MESSAGE, EXIT.USAGE);
+    throw new LoginError(SERVER_NOT_A_URL_MESSAGE, "usage");
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new ExitError(SERVER_NOT_A_URL_MESSAGE, EXIT.USAGE);
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new LoginError(SERVER_NOT_A_URL_MESSAGE, "usage");
   // The parser drops an empty `?` or `#`, so the text is checked as typed too.
   if (
     url.username !== "" ||
@@ -47,9 +47,9 @@ export function serverOrigin(input: string): string {
     (url.pathname !== "/" && url.pathname !== "") ||
     /[?#@]/.test(text.slice(url.protocol.length + 2))
   ) {
-    throw new ExitError(SERVER_NOT_AN_ORIGIN_MESSAGE, EXIT.USAGE);
+    throw new LoginError(SERVER_NOT_AN_ORIGIN_MESSAGE, "usage");
   }
-  if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) throw new ExitError(SERVER_NOT_HTTPS_MESSAGE, EXIT.USAGE);
+  if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) throw new LoginError(SERVER_NOT_HTTPS_MESSAGE, "usage");
   return url.origin;
 }
 
@@ -74,6 +74,6 @@ export function namedServer(flag: string | undefined, env: NodeJS.ProcessEnv, st
 /** The server for a command, as `namedServer` answers it; none is exit 2 (`NO_SERVER_MESSAGE`). */
 export function chooseServer(flag: string | undefined, env: NodeJS.ProcessEnv, stored: string | undefined): string {
   const server = namedServer(flag, env, stored);
-  if (server === undefined) throw new ExitError(NO_SERVER_MESSAGE, EXIT.USAGE);
+  if (server === undefined) throw new LoginError(NO_SERVER_MESSAGE, "usage");
   return server;
 }

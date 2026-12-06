@@ -11,7 +11,7 @@
 #      chart's render tests, the opamp-server's pin check, typecheck (root,
 #      web), lint, the web's build, cli-build, cli-package (`--keep
 #      <work>/cli`: the install the stack smoke's TELFLO_SMOKE_CLI names),
-#      client-generated (the client's generated types current), client-build,
+#      mcp-build, mcp-package (the MCP server's tarball), client-generated (the client's generated types current), client-build,
 #      the gateway's log check, the platform chart's render tests, the
 #      cloud-neutral check, the analytics-key check;
 #   2. every scripts/**/*.test.sh it finds, sorted, then every
@@ -77,7 +77,7 @@ fi
 # The platform chart's folder.
 platform_chart=charts/telflo
 
-FIXED="naming licenses collector-entrypoint collector-build-script supervisor-chart-render opamp-server-pin typecheck typecheck-web lint web-build cli-build cli-package client-generated client-build gateway-logs platform-chart-render chart-cloud-neutral analytics-key"
+FIXED="naming licenses collector-entrypoint collector-build-script supervisor-chart-render opamp-server-pin typecheck typecheck-web lint web-build cli-build cli-package mcp-build mcp-package client-generated client-build gateway-logs platform-chart-render chart-cloud-neutral analytics-key"
 
 # gate <name>: sets G_DIR (relative to the tree) and G_CMD for a fixed gate.
 gate() {
@@ -95,6 +95,8 @@ gate() {
     web-build) G_DIR=telflo-core/apps/web; G_CMD=(npm run build) ;;
     cli-build) G_DIR=telflo-core; G_CMD=(npm run build -w @telflo/cli) ;;
     cli-package) G_CMD=(bash scripts/check-cli-package.sh --keep "${work:-<work>}/cli") ;;
+    mcp-build) G_DIR=telflo-core; G_CMD=(npm run build -w @telflo/mcp) ;;
+    mcp-package) G_CMD=(bash scripts/check-cli-package.sh --workspace mcp) ;;
     client-generated) G_DIR=telflo-core; G_CMD=(npm run check:generated -w @telflo/client) ;;
     client-build) G_DIR=telflo-core; G_CMD=(npm run build -w @telflo/client) ;;
     gateway-logs) G_CMD=(bash scripts/check-gateway-logs.sh) ;;

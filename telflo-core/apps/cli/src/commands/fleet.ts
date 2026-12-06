@@ -13,7 +13,7 @@
 import { Option, type Command } from "commander";
 import type { Client } from "../client.js";
 import { requireClient } from "../context.js";
-import { requireId } from "../ids.js";
+import { requireId } from "@telflo/login";
 import {
   createFleetRequestOf,
   FLEET_TOKEN_EXPIRIES,

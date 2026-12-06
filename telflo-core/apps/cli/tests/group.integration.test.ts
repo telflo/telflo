@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addApiToken, addConfiguration, addConfigurationVersion, addServiceAccount, truncateAll } from "@telflo/db/testing";
 import { sha256Hex } from "../../api/src/opamp-server/client.js";
-import { deleteCredentials } from "../src/credentials.js";
+import { deleteCredentials } from "@telflo/login";
 import { SEVERAL_SERVING_MESSAGE } from "../src/output.js";
 import { runCli, serviceAccountWithToken, useApiServer } from "./harness.js";
 

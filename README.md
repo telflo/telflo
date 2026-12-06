@@ -50,8 +50,9 @@ it out to your whole fleet from one place.
   per collector.
 - **Collector installs.** Ready-to-run installs for Docker, Linux and
   Kubernetes, from the browser.
-- **API and CLI.** A public API and the
-  [`telflo` CLI](telflo-core/apps/cli/README.md) for scripts and CI.
+- **API, CLI and MCP server.** A public API, the
+  [`telflo` CLI](telflo-core/apps/cli/README.md) for scripts and CI, and
+  an [MCP server](telflo-core/apps/mcp/README.md) for AI assistants.
 - **Vendor agnostic.** Plain OpenTelemetry YAML for any backend the
   collector supports. Telemetry goes straight from your collectors to your
   backends, never through Telflo.

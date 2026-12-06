@@ -1572,7 +1572,11 @@ A change is not complete until all of these pass:
   `skills/**`, keeps `"private": true` and `Apache-2.0`, imports nothing
   from `@telflo/`, installs alone and offline into a prefix of its own,
   and its `telflo -V` and `--help` run; `--keep <dir>` keeps the install
-  for the smoke; `docs/conventions/cli.md`)
+  for the smoke; `docs/conventions/cli.md`); the MCP server's the same:
+  `npm run build -w @telflo/mcp` and `bash scripts/check-cli-package.sh
+  --workspace mcp` (`package.json`, `README.md`, `LICENSE` and `dist/**`,
+  no dependency, and its `telflo-mcp --version` runs;
+  `docs/conventions/mcp.md`)
 - The platform chart's and its scripts' tests (static gates): `bash
   charts/telflo/tests/render-tests.sh`, `bash
   scripts/check-chart-cloud-neutral.sh`, `bash
@@ -1632,7 +1636,9 @@ tests, the two publish scripts' tests, the opamp-server's pin check and
 its test, `npm run typecheck`, the web's typecheck, `npm run lint`, the
 web's build, `cli-build` (`npm run build -w @telflo/cli`), `cli-package`
 (`bash scripts/check-cli-package.sh --keep <folder>`, the install the
-smoke's `TELFLO_SMOKE_CLI` then names), `client-generated` (`npm run
+smoke's `TELFLO_SMOKE_CLI` then names), `mcp-build` (`npm run build -w
+@telflo/mcp`), `mcp-package` (`bash scripts/check-cli-package.sh
+--workspace mcp`), `client-generated` (`npm run
 check:generated -w @telflo/client`: the client's types generated from the
 OpenAPI fragments are current), `client-build` (`npm run build -w
 @telflo/client`), `scripts/check-gateway-logs.sh`,
@@ -1654,7 +1660,8 @@ scripts/gates/static.sh --work <new folder>` runs them one at a time — its
 fixed list (the gates above, in this order: naming, licenses, the
 collector image's entrypoint and build-script tests, the
 supervisor-collector chart's render tests, the pin check, typecheck root
-and web, lint, the web's build, `cli-build`, `cli-package`, the gateway's
+and web, lint, the web's build, `cli-build`, `cli-package`, `mcp-build`,
+`mcp-package`, the gateway's
 log check, the platform chart's render tests, the cloud-neutral check, the
 analytics-key check), then every `scripts/**/*.test.sh` and
 `scripts/release/check-*.sh` it finds, sorted, so a new check or self-test

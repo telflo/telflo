@@ -9,9 +9,8 @@ import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { handOff, parametersOf } from "../../tests/listener-request.js";
 import { fakeStdin, runCli } from "../../tests/run-cli.js";
 import { openBrowser } from "../browser.js";
-import { deleteCredentials, loadCredentials, saveCredentials } from "../credentials.js";
+import { deleteCredentials, loadCredentials, saveCredentials, NO_SERVER_MESSAGE, SERVER_NOT_HTTPS_MESSAGE } from "@telflo/login";
 import { BROWSER_PASTE_PROMPT, BROWSER_WORDS } from "../login-browser.js";
-import { NO_SERVER_MESSAGE, SERVER_NOT_HTTPS_MESSAGE } from "../server.js";
 import {
   ENVIRONMENT_TOKEN_SHADOWS_MESSAGE,
   ENVIRONMENT_TOKEN_STILL_SET_MESSAGE,

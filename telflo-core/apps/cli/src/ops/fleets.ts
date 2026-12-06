@@ -19,7 +19,7 @@
 
 import { TelfloApiError, type BodyOf, type KubernetesRole } from "@telflo/client";
 import { everyOf } from "../choices.js";
-import { canonicalIdOf, requireId } from "../ids.js";
+import { canonicalIdOf, requireId } from "@telflo/login";
 import { endingOf, EXIT, ExitError } from "../output.js";
 
 type CreateFleetRequest = BodyOf<"createFleet">;

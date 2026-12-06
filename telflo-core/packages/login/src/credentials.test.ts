@@ -17,7 +17,7 @@ import {
   storedServer,
   type Credentials,
 } from "./credentials.js";
-import { ExitError } from "./output.js";
+import { LoginError } from "./errors.js";
 
 /*
  * The credentials file: its folder, its modes, its refusals. Every file is in
@@ -43,11 +43,11 @@ function credentials(overrides: Partial<Credentials> = {}): Credentials {
   };
 }
 
-function refusalOf(action: () => unknown): ExitError {
+function refusalOf(action: () => unknown): LoginError {
   try {
     action();
   } catch (error) {
-    if (error instanceof ExitError) return error;
+    if (error instanceof LoginError) return error;
     throw error;
   }
   throw new Error("nothing was refused");
@@ -112,7 +112,7 @@ describe("saving", () => {
   });
 
   it("refuses to store an incomplete login", () => {
-    expect(() => saveCredentials({ ...credentials(), token: "tf_short" }, env)).toThrow(ExitError);
+    expect(() => saveCredentials({ ...credentials(), token: "tf_short" }, env)).toThrow(LoginError);
     expect(existsSync(dir)).toBe(false);
   });
 
@@ -140,7 +140,7 @@ describe("loading", () => {
     expect(error.message).toBe(FILE_SHARED_MESSAGE(path, 0o640));
     expect(error.message.includes("can be read by other users")).toBe(true);
     expect(error.message.includes(`chmod 600 ${path}`)).toBe(true);
-    expect(error.exitCode).toBe(3);
+    expect(error.kind).toBe("auth");
     expect(storedServer(env)).toBeUndefined();
   });
 
@@ -192,8 +192,7 @@ describe("loading", () => {
           "}",
         ].join("\n"),
       );
-      // `@telflo/source`: credentials.ts reaches @telflo/client (through output.ts), read from its source as the tests do.
-      const child = spawnSync(process.execPath, ["--conditions=@telflo/source", "--import", "tsx", script, dir], {
+      const child = spawnSync(process.execPath, ["--import", "tsx", script, dir], {
         cwd: fileURLToPath(new URL("../../../", import.meta.url)),
         encoding: "utf8",
         timeout: 8000,
@@ -227,7 +226,7 @@ describe("loading", () => {
     writeFileSync(join(dir, "credentials.json"), JSON.stringify(record), { mode: 0o600 });
     const error = refusalOf(() => loadCredentials(env));
     expect(error.message).toBe(`The credentials file ${join(dir, "credentials.json")} isn't one this CLI can read: run telflo login.`);
-    expect(error.exitCode).toBe(3);
+    expect(error.kind).toBe("auth");
   });
 
   it.each([["not JSON"], ["[1,2]"], ["null"]])("refuses the text %s", (text) => {
@@ -248,13 +247,13 @@ describe("deleting", () => {
   it.runIf(posix)("refuses a folder or a dangling symbolic link in the file's place (exit 3), leaving it", () => {
     mkdirSync(join(dir, "credentials.json"), { recursive: true });
     const folder = refusalOf(() => deleteCredentials(env));
-    expect(folder.exitCode).toBe(3);
+    expect(folder.kind).toBe("auth");
     expect(folder.message).toBe(NOT_A_FILE_MESSAGE(join(dir, "credentials.json")));
     expect(folder.message).toBe(`The credentials file ${join(dir, "credentials.json")} isn't a file this CLI wrote: remove it yourself.`);
     expect(statSync(join(dir, "credentials.json")).isDirectory()).toBe(true);
     rmSync(join(dir, "credentials.json"), { recursive: true });
     symlinkSync(join(root, "nowhere.json"), join(dir, "credentials.json"));
-    expect(refusalOf(() => deleteCredentials(env)).exitCode).toBe(3);
+    expect(refusalOf(() => deleteCredentials(env)).kind).toBe("auth");
     expect(lstatSync(join(dir, "credentials.json")).isSymbolicLink()).toBe(true);
   });
 

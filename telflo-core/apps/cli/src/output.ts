@@ -20,6 +20,7 @@ import {
   TelfloTransportError,
   TestSpecError,
 } from "@telflo/client";
+import { LoginError, type LoginErrorKind } from "@telflo/login";
 
 export const EXIT = { OK: 0, API: 1, USAGE: 2, AUTH: 3, FAILED: 4 } as const;
 
@@ -238,13 +239,17 @@ export const NO_GROUP_SERVES_MESSAGE = (fleetId: string): string =>
 /** A version saved, then its publish refused (`config push --publish`). */
 export const SAVED_NOT_PUBLISHED_MESSAGE = (versionNumber: number, message: string): string => `Saved v${versionNumber}, but couldn't publish it: ${message}`;
 
+/** A refused login's exit code: how it was asked 2, the login itself 3, the CLI's own fault 1. */
+const LOGIN_EXIT_CODES: Readonly<Record<LoginErrorKind, ExitCode>> = { usage: EXIT.USAGE, auth: EXIT.AUTH, failure: EXIT.API };
+
 /** The transport's failures that keep a code of their own in `--json`; a redirect or an unusable reply is an API error. */
 const TRANSPORT_CODES: ReadonlySet<string> = new Set(["timeout", "unreachable", "reply_too_large"]);
 
 /**
  * How an error ends the CLI.
  *
- * - An ExitError keeps its own code.
+ * - An ExitError keeps its own code; a refused login (LoginError) exits 2
+ *   for how it was asked, 3 for the login itself.
  * - The API's refusal (TelfloApiError): 401 and 403 exit 3 (a 401 adds "Run
  *   telflo login."; `insufficient_access` says the token is read-only),
  *   every other refusal 1.
@@ -275,6 +280,10 @@ export function endingOf(error: unknown): Ending {
   if (error instanceof TelfloTransportError) {
     if (TRANSPORT_CODES.has(error.kind)) return { message: error.message, exitCode: EXIT.API, code: error.kind, status: null };
     return { message: error.message, exitCode: EXIT.API, code: EXIT_NAMES[EXIT.API], status: error.status ?? null };
+  }
+  if (error instanceof LoginError) {
+    const exitCode = LOGIN_EXIT_CODES[error.kind];
+    return { message: error.message, exitCode, code: EXIT_NAMES[exitCode], status: null };
   }
   if (error instanceof TelfloArgumentError) return { message: error.message, exitCode: EXIT.USAGE, code: EXIT_NAMES[EXIT.USAGE], status: null };
   if (error instanceof TestSpecError) {

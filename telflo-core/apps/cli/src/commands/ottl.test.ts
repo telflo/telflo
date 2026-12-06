@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials } from "../credentials.js";
+import { deleteCredentials, saveCredentials } from "@telflo/login";
 import { EXPR_NEEDS_CONTEXT_MESSAGE, NO_INPUT_MESSAGE, NOTHING_TO_LINT_MESSAGE } from "../ops/ottl.js";
 import { LINT_FAILED_MESSAGE, YAML_INVALID_MESSAGE } from "./ottl.js";
 

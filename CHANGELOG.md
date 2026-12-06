@@ -24,6 +24,18 @@ release's images, Helm chart and Compose install are on its
   the configuration, or a new fleet's Default group), and run a test spec
   on a text or a stored version (its rules, saved first, or the version's
   saved ones) and wait for the run to end.
+- The Telflo MCP server (`telflo-core/apps/mcp`, `telflo-mcp` 0.1.0),
+  not yet published: Telflo's configurations, validation, OTTL lint,
+  pipeline tests, flows and fleets as 20 tools for an AI assistant such as
+  Claude Code or Claude Desktop, over stdio. It acts with the `telflo`
+  CLI's login (`telflo login`) or `TELFLO_TOKEN`, `TELFLO_SERVER` and
+  `TELFLO_ORG`, through `@telflo/client`, so it and the CLI act alike. No
+  tool returns an install command (it holds the fleet's credentials):
+  that stays `telflo fleet install`. It installs from its package file,
+  with no dependencies to download (its README).
+- `@telflo/login` (`telflo-core/packages/login`), private: the CLI's
+  login (the credentials file, the server and HTTPS rules, the
+  environment's token), shared by the CLI and the MCP server.
 - Public API: concurrent edits of configurations and versions. Every reply
   of one configuration or one version carries an `ETag`, and their writes
   (`PATCH` of a configuration or a version, and a version's publish) take

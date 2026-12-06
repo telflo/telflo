@@ -17,7 +17,7 @@ import { writeFileSync } from "node:fs";
 import type { Command } from "commander";
 import type { ConfigurationsApi } from "@telflo/client";
 import { requireClient } from "../context.js";
-import { requireId } from "../ids.js";
+import { requireId } from "@telflo/login";
 import { readInput } from "../input.js";
 import { parseVersionNumber, pushRefusalOf } from "../ops/configurations.js";
 import { describePin, renderValidationErrors } from "../ops/validate.js";

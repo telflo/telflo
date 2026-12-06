@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { truncateAll } from "@telflo/db/testing";
 import { useFakeOtelcolValidator } from "../../api/src/testing/otelcol-validator.js";
-import { deleteCredentials } from "../src/credentials.js";
+import { deleteCredentials } from "@telflo/login";
 import { CONFIG_NEEDS_LOGIN_MESSAGE, VALIDATION_FAILED_MESSAGE } from "../src/commands/validate.js";
 import { runCli, serviceAccountWithToken, useApiServer, type CliRun } from "./harness.js";
 

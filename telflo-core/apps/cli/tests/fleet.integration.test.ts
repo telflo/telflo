@@ -5,7 +5,7 @@ import { addApiToken, addConfiguration, addConfigurationVersion, addServiceAccou
 import { sha256Hex, type OpampServerClient } from "../../api/src/opamp-server/client.js";
 import { loadSettings } from "../../api/src/settings.js";
 import { createTelfloApi } from "@telflo/client";
-import { deleteCredentials } from "../src/credentials.js";
+import { deleteCredentials } from "@telflo/login";
 import { NO_GROUP_MESSAGE } from "../src/ops/fleets.js";
 import { addGroupOrganization, personWithToken, runCli, serviceAccountWithToken, useApiServer, type CliRun } from "./harness.js";
 
