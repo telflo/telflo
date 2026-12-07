@@ -107,8 +107,9 @@ The CLI's check (`docs/conventions/cli.md`), for this package: the tarball
 holds only `package.json`, `README.md`, `LICENSE` and `dist/**`; its
 manifest keeps `"private": true`, `Apache-2.0` and `bin.telflo-mcp`, with
 no dependency at all; no `dist/**/*.js` imports `@telflo/`; it installs
-alone, offline, into a prefix of its own, and the installed
-`telflo-mcp --version` prints the package's version. The full suite's
+alone, offline, into a prefix of its own, the installed
+`telflo-mcp --version` prints the package's version, and so does
+`dist/index.js` copied alone into an empty folder. The full suite's
 static gates run `mcp-build` and `mcp-package` after the CLI's.
 
 ## Releasing
@@ -116,5 +117,6 @@ static gates run `mcp-build` and `mcp-package` after the CLI's.
 Nothing is published. As for the CLI, **each publish happens only on the
 maintainers' explicit yes**, no agent writes to a registry, and
 `"private": true` stays until the maintainers say otherwise. A version
-bump changes `version` in `apps/mcp/package.json`; `--version` and the
-server's `serverInfo.version` read it.
+bump changes `version` in `apps/mcp/package.json`; the build writes it
+into `dist/index.js`, where `--version` and the server's
+`serverInfo.version` read it.

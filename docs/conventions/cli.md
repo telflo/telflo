@@ -13,8 +13,9 @@ and each block is one command.
   (the root package is already `telflo`), version `0.3.1`, `"private":
   true`, `"license": "Apache-2.0"` (as the repository, with its own
   copy of `LICENSE` so the tarball carries it), ESM, Node 22 or newer, the
-  bin `telflo` (`dist/index.js`). Its runtime dependencies are `commander`
-  and `yaml`, pinned; nothing else.
+  bin `telflo` (`dist/index.js`). It declares no runtime dependency:
+  `commander` and `yaml` are pinned dev dependencies, bundled into
+  `dist/index.js` with everything else it runs.
 - **It reaches the API through `@telflo/client`** (`packages/client`),
   never its own requests: each command calls a workflow or one `TelfloApi`
   method (`src/client.ts` makes them for a login, with the CLI's
@@ -44,9 +45,13 @@ and each block is one command.
   packed).
 - **The build:** `tsconfig.json` is the typecheck (NodeNext, no emit,
   `src/` and `tests/`); `scripts/build.mjs` (esbuild) builds
-  `dist/index.js`, one ESM file holding the client and `openapi-fetch`,
-  with `commander` and `yaml` left out, and writes the bundled packages'
-  licenses to `dist/THIRD-PARTY-NOTICES.txt`.
+  `dist/index.js`, one ESM file holding the client, the login,
+  `openapi-fetch`, `commander` and `yaml` (with a `createRequire` banner,
+  since a bundled CommonJS package calls `require`), its version written
+  in (`define`), and writes the bundled packages' licenses to
+  `dist/THIRD-PARTY-NOTICES.txt`. The file needs nothing beside it: copied
+  alone, `node telflo.js` runs (only `skills install` needs the package's
+  `skills/` folder, and says so without it).
 
 - **The login is `@telflo/login`'s** (`packages/login`, private, read
   from its source and bundled as the client is), shared with the MCP
@@ -145,14 +150,13 @@ npm config and `TELFLO_CLI_CONFIG_DIR`, then checks:
 - the tarball holds only `package.json`, `README.md`, `LICENSE`, `dist/**`
   and `skills/**` (no declarations, maps, build info or tests);
 - its manifest keeps `"private": true`, `Apache-2.0` and `bin.telflo`, and
-  names no `@telflo/` runtime dependency; no `dist/**/*.js` imports
-  `@telflo/`;
-- it installs alone, `-g --offline` into a prefix of its own, from a cache
-  holding only its two dependencies (`npm cache add` reads the public
-  registry, unless `--cache <dir>` names a cache that holds them), and its
-  `node_modules` holds those two only;
+  declares no runtime dependency; no `dist/**/*.js` imports `@telflo/`;
+- it installs alone, `-g --offline` into a prefix of its own, with an empty
+  npm cache, and its `node_modules` holds nothing;
 - the installed `telflo -V` prints the package's version and `--help`
-  exits 0, with an empty environment but `PATH`.
+  exits 0, with an empty environment but `PATH`;
+- `dist/index.js` copied alone into an empty folder prints the same
+  version.
 
 `--keep <dir>` installs into `<dir>` (empty or new) and keeps it: the stack
 smoke's `TELFLO_SMOKE_CLI` is then `<dir>/lib/node_modules/@telflo/cli/dist/index.js`.
@@ -205,11 +209,14 @@ The checklist, for a publish:
    because the workspace root is `telflo`), `"private": true` removed, in
    a reviewed commit.
 3. **The version:** bump `version` in `apps/cli/package.json` (npm never
-   takes a version twice, even after an unpublish). `telflo -V` reads
-   `package.json` at run time; `src/version.test.ts` checks the two agree
-   and pins the number, so it changes with the bump.
-4. **The default server:** `https://telflo.com` must answer the platform's
-   `/api/public/v1/whoami`, and `/cli-auth` must be live there.
+   takes a version twice, even after an unpublish). The build writes
+   `package.json`'s version into `dist/index.js`, which `telflo -V`
+   prints; `src/version.test.ts` checks the source reads the same and
+   pins the number, so it changes with the bump.
+4. **The hosted server:** the CLI has no default server, but
+   `https://telflo.com` is the one most people will name: it must answer
+   the platform's `/api/public/v1/whoami`, and `/cli-auth` must be live
+   there.
 5. **The gates:** from a clean checkout of `main`, the cli project's tests
    with its coverage, typecheck, lint, the naming check, the license
    check, and `bash ../scripts/check-cli-package.sh`; the stack smoke with

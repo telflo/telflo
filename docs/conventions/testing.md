@@ -1570,8 +1570,9 @@ A change is not complete until all of these pass:
   `telflo-core`) and `bash scripts/check-cli-package.sh` (the `npm pack`
   tarball holds only `package.json`, `README.md`, `LICENSE`, `dist/**` and
   `skills/**`, keeps `"private": true` and `Apache-2.0`, imports nothing
-  from `@telflo/`, installs alone and offline into a prefix of its own,
-  and its `telflo -V` and `--help` run; `--keep <dir>` keeps the install
+  from `@telflo/`, declares no dependency, installs alone and offline
+  into a prefix of its own, its `telflo -V` and `--help` run, and its
+  `dist/index.js` runs copied alone; `--keep <dir>` keeps the install
   for the smoke; `docs/conventions/cli.md`); the MCP server's the same:
   `npm run build -w @telflo/mcp` and `bash scripts/check-cli-package.sh
   --workspace mcp` (`package.json`, `README.md`, `LICENSE` and `dist/**`,

@@ -22,8 +22,10 @@ export PATH="$HOME/.local/telflo-cli/bin:$PATH"   # in your shell's profile, to 
 telflo -V                                          # 0.3.1
 ```
 
-`telflo -V` (or `--cli-version`) prints the CLI's version. Remove it with
-`rm -rf ~/.local/telflo-cli`.
+The package has no dependencies to download: everything the CLI runs is
+in its one file, `dist/index.js`, so the install works offline. `telflo
+-V` (or `--cli-version`) prints the CLI's version. Remove it with `rm -rf
+~/.local/telflo-cli`.
 
 ## Log in
 

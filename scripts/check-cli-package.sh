@@ -6,26 +6,29 @@
 #   bash scripts/check-cli-package.sh [--workspace cli|mcp] [--keep <dir>] [--cache <dir>]
 #
 # --workspace: which package (default cli). The MCP server's tarball holds
-#   package.json, README.md, LICENSE and dist/** only, has no dependency
-#   at all, and its bin is telflo-mcp, checked with --version alone (with
-#   no argument it serves over stdio).
+#   package.json, README.md, LICENSE and dist/** only, and its bin is
+#   telflo-mcp, checked with --version alone (with no argument it serves
+#   over stdio).
 #
 # 1. `npm pack -w @telflo/<workspace>` (its prepack builds dist/) into a temporary
 #    folder, with a temporary HOME, npm config and TELFLO_CLI_CONFIG_DIR:
 #    nothing reads or writes the user's own.
 # 2. The tarball holds only package.json, README.md, LICENSE, dist/** and
-#    skills/** (the CLI's); its manifest keeps "private": true and "Apache-2.0"; no
-#    dist/**/*.js imports anything from `@telflo/` (a workspace package isn't
-#    installed beside a tarball).
-# 3. The package's runtime dependencies (the CLI's two) are put in the temporary npm cache
-#    (`npm cache add`, at the versions its package.json pins: a read of the
-#    public registry, unless --cache names a cache that already holds them),
-#    then the tarball is installed `-g --offline` into a temporary prefix:
-#    any other dependency would fail the install. Its node_modules holds
-#    those two only.
+#    skills/** (the CLI's); its manifest keeps "private": true and
+#    "Apache-2.0" and declares no dependency at all (each package bundles
+#    everything it runs into dist/index.js); no dist/**/*.js imports
+#    anything from `@telflo/` (a workspace package isn't installed beside a
+#    tarball).
+# 3. The tarball is installed `-g --offline` into a temporary prefix with
+#    an empty npm cache: any dependency would fail the install. Its
+#    node_modules holds nothing. (Were a dependency declared, it would be
+#    cached first with `npm cache add`, a read of the public registry
+#    unless --cache names a cache that already holds it.)
 # 4. The installed `telflo -V` prints the package's version and `--help`
 #    exits 0 (the MCP server: `telflo-mcp --version`), with an empty
 #    environment but PATH.
+# 5. dist/index.js copied alone into an empty folder prints the same
+#    version: the bundle needs nothing beside it.
 #
 # --keep <dir>: install into <dir> (an empty or new folder) and keep it; the
 #   stack smoke's TELFLO_SMOKE_CLI is then <dir>/lib/node_modules/@telflo/cli/dist/index.js.
@@ -138,11 +141,11 @@ node -e '
   if (manifest.license !== "Apache-2.0") problems.push("the license is not Apache-2.0");
   if (manifest.bin?.[process.argv[2]] !== "dist/index.js") problems.push("bin." + process.argv[2] + " is not dist/index.js");
   for (const name of Object.keys(manifest.dependencies ?? {})) {
-    if (name.startsWith("@telflo/")) problems.push("a workspace runtime dependency: " + name);
+    problems.push((name.startsWith("@telflo/") ? "a workspace runtime dependency: " : "a runtime dependency (bundle it): ") + name);
   }
   if (problems.length > 0) { console.error(problems.join("; ")); process.exit(1); }
 ' "$manifest" "$bin" || fail "the packed manifest"
-echo "check-cli-package: the manifest keeps \"private\": true and Apache-2.0"
+echo "check-cli-package: the manifest keeps \"private\": true and Apache-2.0, and declares no dependency"
 
 if grep -rlE --include='*.js' "(from|import)[[:space:]]*\(?[[:space:]]*[\"']@telflo/|require\([[:space:]]*[\"']@telflo/" "$work/unpacked/package/dist" >"$work/imports.txt"; then
   cat "$work/imports.txt" >&2
@@ -193,6 +196,15 @@ if [ "$workspace" = "cli" ]; then
 else
   echo "check-cli-package: the installed $bin $version_flag prints $version"
 fi
+
+# The bundle alone: dist/index.js copied into an empty folder, nothing beside it, still runs
+# (its version is written in at build time; it reads no package.json).
+mkdir "$work/alone"
+cp "$work/unpacked/package/dist/index.js" "$work/alone/$bin.js"
+alone=$(env -i PATH="$node_dir:/usr/bin:/bin" HOME="$work/home" TELFLO_CLI_CONFIG_DIR="$work/config" node "$work/alone/$bin.js" "$version_flag" </dev/null) ||
+  fail "dist/index.js alone: $version_flag failed"
+[ "$alone" = "$version" ] || fail "dist/index.js alone printed $alone, not $version"
+echo "check-cli-package: dist/index.js alone, in an empty folder, prints $version"
 
 if [ -n "$keep" ]; then
   echo "check-cli-package: kept the install: $installed/dist/index.js"

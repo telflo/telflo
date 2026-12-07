@@ -99,6 +99,10 @@ release's images, Helm chart and Compose install are on its
   - `config rules <id>` is `config rules show <id>`, and `config rules
     save <id> --version <n> --spec <file>` saves a test spec's rules to a
     version without running them (`test --save` saves, then runs).
+  - The CLI is one self-contained file: `commander` and `yaml` are bundled
+    into `dist/index.js` with everything else, so its package declares no
+    dependency and installs offline, and the file runs even copied out of
+    its package. The MCP server's file runs alone too.
   - `telflo deploy` is replaced by `telflo group create --version <n>` (a
     new group) and `telflo group assign --group <id> --version <n>` (a
     group sent a published version), and `telflo fleet groups <id>` by
