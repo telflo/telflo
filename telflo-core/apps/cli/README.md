@@ -103,9 +103,11 @@ export TELFLO_ORG=<organization-id>         # a personal token only
 `TELFLO_SERVER`, never to a stored login's server; without
 `TELFLO_SERVER` every command stops with a usage error (exit 2). A
 service account's token acts in its own organization (`TELFLO_ORG` is
-refused with it); a personal one needs `TELFLO_ORG`. Give read tokens to
-jobs that only validate and test, write tokens to those that push and
-deploy.
+refused with it); a personal one needs `TELFLO_ORG`. A read token can
+list, pull, validate, lint OTTL and read test results; everything else
+needs a write token, including starting a test run. Give read tokens to
+jobs that only validate and lint, and write tokens to those that test,
+push or assign versions.
 
 ### Log out
 
