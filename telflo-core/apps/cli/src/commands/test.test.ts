@@ -22,7 +22,9 @@ import {
   RULES_FAILED_MESSAGE,
   RUN_FAILED_MESSAGE,
   SAVE_AND_SAVED_MESSAGE,
+  SAVE_NEEDS_VERSION_NUMBER_MESSAGE,
   SAVED_NEEDS_VERSION_MESSAGE,
+  TESTING_VERSION_LINE,
 } from "./test.js";
 
 /*
@@ -320,6 +322,8 @@ describe("telflo test on a stored version (--config)", () => {
       versionNumber: 3,
     });
     expect(result.stderr.includes("Testing on")).toBe(false);
+    expect(result.stderr.startsWith(`${TESTING_VERSION_LINE(CONFIGURATION, 3, "latest")}\n`)).toBe(true);
+    expect(TESTING_VERSION_LINE(CONFIGURATION, 3, "latest")).toBe(`Testing configuration ${CONFIGURATION} v3 (the latest).`);
   });
 
   it("-f with --config runs the text on the configuration's pin, the flags first, and says so", async () => {
@@ -352,6 +356,7 @@ describe("telflo test on a stored version (--config)", () => {
     expect("rules" in queued()).toBe(false);
     const lines = result.stdout.split("\n");
     expect(lines[0]).toBe("Saved 2 rules to the logs/in validation pipeline of version 3 (replaced 1 API-owned, kept 1).");
+    expect(result.stderr.startsWith(`Testing configuration ${CONFIGURATION} v3.\n`)).toBe(true);
     expect(lines[4]?.startsWith("1  total")).toBe(true);
     expect(lines[5]?.startsWith("2  a person's rule")).toBe(true);
 
@@ -399,6 +404,7 @@ describe("telflo test's refusals", () => {
   it.each([
     [["--save", "--saved", "--config", CONFIGURATION], SAVE_AND_SAVED_MESSAGE],
     [["--save", "-f", "x.yaml", "--config", CONFIGURATION], SAVED_NEEDS_VERSION_MESSAGE],
+    [["--save", "--config", CONFIGURATION], SAVE_NEEDS_VERSION_NUMBER_MESSAGE],
     [["--saved", "-f", "x.yaml"], SAVED_NEEDS_VERSION_MESSAGE],
     [[], "Give -f <file>, --config <id>, or both"],
     [["-f", "x.yaml", "--version", "2"], "--version needs --config <id>."],

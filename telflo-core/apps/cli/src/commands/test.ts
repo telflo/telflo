@@ -8,8 +8,10 @@
  *   own refusal of a rule (400 `invalid_request` at `rules.N…`, or
  *   `validation_rule_invalid` with its `ruleIndex`) is named the same way
  *   (specRuleRefusal).
- * - `--save` replaces the version's API-owned rules on the spec's pipeline,
- *   then runs the saved rules; `--saved` runs them as they are. Each result
+ * - `--save` replaces the API-owned rules on the spec's pipeline of the
+ *   version `--version` names (required: it writes), then runs the saved
+ *   rules; `--saved` runs them as they are. A run on a stored version says
+ *   which on stderr, the latest when `--version` is left out. Each result
  *   carries its rule's name and place, from the run's own copy of its
  *   rules; an unnamed rule is `rule N`.
  * - `succeeded` exits 0; `failed` and `validation_failed` exit 4; a run
@@ -41,6 +43,10 @@ type RuleResult = NonNullable<TestRun["validationResults"]>[number];
 
 export const SAVE_AND_SAVED_MESSAGE = "Give at most one of --save and --saved.";
 export const SAVED_NEEDS_VERSION_MESSAGE = "--save and --saved need a stored version (--config), not -f.";
+export const SAVE_NEEDS_VERSION_NUMBER_MESSAGE = "--save writes the rules to a version: name it with --version <n>.";
+/** The stored version a run tests, said before it waits. */
+export const TESTING_VERSION_LINE = (configurationId: string, versionNumber: number, chosen: "given" | "latest"): string =>
+  `Testing configuration ${configurationId} v${versionNumber}${chosen === "latest" ? " (the latest)" : ""}.`;
 export const ONE_STDIN_MESSAGE = "Only one of --spec and -f can read stdin (-).";
 export const RUN_FAILED_MESSAGE = "The test run failed.";
 export const RULES_FAILED_MESSAGE = "The test run's rules didn't all pass.";
@@ -187,6 +193,7 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
   const saved = options.saved === true;
   if (save && saved) throw new ExitError(SAVE_AND_SAVED_MESSAGE, EXIT.USAGE);
   if ((save || saved) && options.file !== undefined) throw new ExitError(SAVED_NEEDS_VERSION_MESSAGE, EXIT.USAGE);
+  if (save && options.version === undefined) throw new ExitError(SAVE_NEEDS_VERSION_NUMBER_MESSAGE, EXIT.USAGE);
   if (options.spec === "-" && options.file === "-") throw new ExitError(ONE_STDIN_MESSAGE, EXIT.USAGE);
 
   const specText = await readInput(options.spec);
@@ -217,6 +224,9 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
         `Testing on ${cell(describePin({ collectorVersion: collectorVersion ?? "", distribution: distribution ?? "" }))} ` +
           `(the pin of configuration ${pinnedFrom.configurationId} v${pinnedFrom.versionNumber}).`,
       );
+    }
+    if (started.source.kind === "version") {
+      writeErr(TESTING_VERSION_LINE(started.source.configurationId, started.source.versionNumber, started.source.chosen));
     }
     if (started.saved !== undefined && started.source.kind === "version") {
       writeOut(
@@ -262,7 +272,7 @@ export function registerTestCommand(program: Command): void {
     .option("--version <n>", "the version to test (with --config; default the latest)", positiveInteger("--version"))
     .option("--collector-version <version>", "the collector version to run on (over the spec's and the pin's)")
     .option("--distribution <distribution>", "the collector distribution to run on (over the spec's and the pin's)")
-    .option("--save", "save the spec's rules as the version's validation rules for its pipeline, then run them")
+    .option("--save", "save the spec's rules as the version's validation rules for its pipeline, then run them (needs --version)")
     .option("--saved", "run the version's saved validation rules instead of the spec's")
     .option("--output <file>", "save the run's output to a file")
     .option("--timeout <seconds>", "how long to wait for the run (default its duration and 120 s)", positiveInteger("--timeout"))

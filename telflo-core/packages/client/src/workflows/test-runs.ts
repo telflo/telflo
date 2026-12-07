@@ -3,6 +3,7 @@ import { defaultSleep, type Sleep } from "../api/transport.js";
 import type { TestSpec } from "../spec/test-spec.js";
 import { collectorOf } from "./collector.js";
 import { chooseVersion, type VersionChoice } from "./configurations.js";
+import { TelfloArgumentError } from "../api/errors.js";
 import { RunTimedOut } from "./errors.js";
 
 /*
@@ -18,7 +19,8 @@ import { RunTimedOut } from "./errors.js";
  *   then the server's.
  * - The rules (6.10, 6.11): the spec's ("inline"); saved as the version's
  *   API-owned rules for the spec's pipeline, then run ("save"); or the
- *   version's saved rules as they are ("saved").
+ *   version's saved rules as they are ("saved"). "save" writes, so it needs
+ *   the version named (11.1): never the latest by default.
  * - Waiting (6.15-6.17): a poll at once, then every second for ten polls
  *   and every five after (inside the 60 requests a minute per token), until
  *   an ended status or the deadline (RunTimedOut). Time is injected.
@@ -93,6 +95,8 @@ export interface StartedRun {
 
 /** Saved rules need a stored version: a caller's mistake, refused before any call. */
 export const SAVED_RULES_NEED_VERSION_MESSAGE = "Saved rules need a configuration's version, not a text.";
+/** Saving rules writes to a version, so the caller names it: refused before any call. */
+export const SAVE_NEEDS_VERSION_NUMBER_MESSAGE = "Saving rules needs the version's number: name the version they are saved to.";
 
 type SavedRulesSignal = BodyOf<"replaceValidationPipelineRules">["signal"];
 
@@ -154,6 +158,7 @@ export async function runTests(
 ): Promise<StartedRun> {
   const rules: RulesChoice = input.rules ?? "inline";
   if (rules !== "inline" && input.source.yaml !== undefined) throw new TypeError(SAVED_RULES_NEED_VERSION_MESSAGE);
+  if (rules === "save" && input.source.version === undefined) throw new TelfloArgumentError(SAVE_NEEDS_VERSION_NUMBER_MESSAGE);
   const { spec } = input;
   const { source, collector } = await resolveTarget(api, input);
   let saved: SavedRules | undefined;

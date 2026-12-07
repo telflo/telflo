@@ -94,6 +94,9 @@ release's images, Helm chart and Compose install are on its
   so it and the MCP server act alike. Its commands change with the API:
   - `config push` takes `--version <n>` (that draft's text replaced) or
     `--new` (the next version), one of them; `--label` goes with `--new`.
+  - `test --save` needs `--version <n>`: the rules are saved only to a
+    version named, never the latest by default. A run on a stored version
+    says which one it tests.
   - `telflo deploy` is replaced by `telflo group create` (a new group) and
     `telflo group assign` (a group sent a version: the one named, else the
     one serving the configuration, else a new fleet's Default group), and

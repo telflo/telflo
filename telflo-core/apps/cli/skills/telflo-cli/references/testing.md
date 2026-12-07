@@ -77,8 +77,10 @@ configuration version, one set per YAML pipeline. A plain `telflo test`
 leaves it alone (the run shows under the runs only). Two flags connect the
 two; both need a stored version (`--config`), never `-f`:
 
-- `telflo test --spec spec.yaml --config <id> --save` saves the spec's
-  rules as the version's rules for `pipeline`, then runs the saved rules.
+- `telflo test --spec spec.yaml --config <id> --version <n> --save` saves
+  the spec's rules as that version's rules for `pipeline`, then runs the
+  saved rules. `--version` is required: the rules go only to a version you
+  named, never the latest by default.
   **Use it once the rules pass**, so the user sees them in the Validation
   tab and can run them again there. The API replaces only the rules it
   saved before (API-owned); rules people wrote are kept.

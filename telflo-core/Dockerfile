@@ -69,13 +69,17 @@ RUN npx tsc -p packages/contracts/tsconfig.build.json \
  && node image/point-at-dist.mjs
 
 # ---- api-deps: the API's production dependencies --------------------------
+# npm may put a dependency in the workspace's own node_modules rather than
+# the root's (fastify-type-provider-zod is there today), so the image takes
+# both; the mkdir keeps the COPY working when nothing is nested.
 FROM manifests AS api-deps
-RUN npm ci --omit=dev -w @telflo/api
+RUN npm ci --omit=dev -w @telflo/api && mkdir -p apps/api/node_modules
 
 # ---- api ---------------------------------------------------------------------
 FROM ${NODE_BASE} AS api
 WORKDIR /app
 COPY --from=api-deps /app/node_modules /app/node_modules
+COPY --from=api-deps /app/apps/api/node_modules /app/apps/api/node_modules
 COPY --from=api-build /app/package.json /app/package.json
 COPY --from=api-build /app/packages/contracts/package.json /app/packages/contracts/package.json
 COPY --from=api-build /app/packages/contracts/dist /app/packages/contracts/dist
@@ -139,13 +143,15 @@ WORKDIR /app/apps/web
 RUN npm run build
 
 # ---- web-deps: the web's production dependencies -----------------------------
+# As api-deps: the workspace's own node_modules too.
 FROM manifests AS web-deps
-RUN npm ci --omit=dev -w @telflo/web
+RUN npm ci --omit=dev -w @telflo/web && mkdir -p apps/web/node_modules
 
 # ---- web ---------------------------------------------------------------------
 FROM ${NODE_BASE} AS web
 WORKDIR /app
 COPY --from=web-deps /app/node_modules /app/node_modules
+COPY --from=web-deps /app/apps/web/node_modules /app/apps/web/node_modules
 COPY --from=web-build /app/package.json /app/package.json
 COPY --from=web-build /app/apps/web/package.json /app/apps/web/package.json
 COPY --from=web-build /app/apps/web/server.mjs /app/apps/web/server.mjs

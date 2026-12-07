@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { TestRun } from "@telflo/client";
 import { call, connect, fakeApi, readySession, refusal, type FakeApi } from "../../tests/support.js";
-import { NEED_A_TARGET_MESSAGE, SAMPLE_TEXT_ONLY_MESSAGE, SAVED_RULES_NEED_VERSION_MESSAGE, YAML_OR_EXPRESSIONS_MESSAGE } from "./checks.js";
+import {
+  NEED_A_TARGET_MESSAGE,
+  SAMPLE_TEXT_ONLY_MESSAGE,
+  SAVE_NEEDS_VERSION_MESSAGE,
+  SAVED_RULES_NEED_VERSION_MESSAGE,
+  YAML_OR_EXPRESSIONS_MESSAGE,
+} from "./checks.js";
 
 /* validate_configuration, lint_ottl, run_test and get_test_run against a fake TelfloApi; the run's waits never wait. */
 
@@ -135,6 +141,9 @@ describe("run_test", () => {
     const client = await connect(readySession(api));
     expect((await call(client, "run_test", { spec: SPEC })).structured).toMatchObject({ error: { message: NEED_A_TARGET_MESSAGE } });
     expect((await call(client, "run_test", { spec: SPEC, yaml: YAML, rules: "saved" })).structured).toMatchObject({ error: { message: SAVED_RULES_NEED_VERSION_MESSAGE } });
+    const unnamed = await call(client, "run_test", { spec: SPEC, configuration_id: ID, rules: "save" });
+    expect(unnamed).toMatchObject({ isError: true, structured: { error: { message: SAVE_NEEDS_VERSION_MESSAGE, code: "invalid_argument" } } });
+    expect(api.validationPipelines.replaceRules).not.toHaveBeenCalled();
     const fileSpec = SPEC.replace(`sample_text: '{"resourceLogs":[]}'`, "sample: sample.json");
     expect((await call(client, "run_test", { spec: fileSpec, yaml: YAML })).structured).toMatchObject({ error: { message: `test spec: ${SAMPLE_TEXT_ONLY_MESSAGE}`, code: "invalid_test_spec" } });
     expect(api.testRuns.queue).not.toHaveBeenCalled();

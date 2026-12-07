@@ -30,8 +30,8 @@ sample_text, rules); each rule is an OTTL assertion on what the pipeline emits, 
 Include a count of everything as a control, proof the processor acted, and a record
 that must pass through unchanged. A failed run and failed rules are results. A run
 longer than wait_seconds answers ended false: poll get_test_run a few seconds apart.
-Once a spec passes on a stored version, run it with rules "save" to keep its rules on
-the version's Validation tab.
+Once a spec passes on a stored version, run it with rules "save" and that version's
+number to keep its rules on the version's Validation tab.
 
 Fleets: create_fleet makes a fleet whose Default group serves nothing; assign_version
 sends it a published version. Installing a collector is the person's to do, with

@@ -217,13 +217,15 @@ rules:
 ```bash
 telflo test --spec test.yaml --config <id>               # the latest version, on its pin
 telflo test --spec test.yaml -f local.yaml --config <id> # a local file, on that configuration's pin
-telflo test --spec test.yaml --config <id> --save        # save the rules to the version's Validation tab, then run them
+telflo test --spec test.yaml --config <id> --version <n> --save   # save the rules to that version's Validation tab, then run them
 telflo test --spec test.yaml --config <id> --saved       # run the rules already saved there
 ```
 
-The spec's rules are checked before anything is sent. Exit code 4 means a
-rule failed (or the run did). The full format ships with the CLI in
-`skills/telflo-cli/references/testing.md`.
+`--save` needs `--version`: the rules go only to the version you name. A
+run on a stored version says which one on stderr ("Testing configuration
+<id> v3 (the latest)."). The spec's rules are checked before anything is
+sent. Exit code 4 means a rule failed (or the run did). The full format
+ships with the CLI in `skills/telflo-cli/references/testing.md`.
 
 ### Installing collectors
 

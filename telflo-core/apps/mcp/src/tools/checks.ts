@@ -37,6 +37,7 @@ export const YAML_OR_EXPRESSIONS_MESSAGE = "Give yaml, or context with expressio
 export const NEED_A_TARGET_MESSAGE = "Give yaml, configuration_id, or both (yaml for the text, configuration_id for the collector it's pinned to).";
 export const VERSION_NEEDS_CONFIGURATION_MESSAGE = "version needs configuration_id.";
 export const SAVED_RULES_NEED_VERSION_MESSAGE = 'rules "save" and "saved" need a stored version (configuration_id), not yaml.';
+export const SAVE_NEEDS_VERSION_MESSAGE = 'rules "save" writes the rules to a version: pass version (get_configuration lists them).';
 export const SAMPLE_TEXT_ONLY_MESSAGE = "give the sample as sample_text: the MCP server reads no files.";
 
 const validationErrors = z.array(z.strictObject({ message: z.string(), componentPath: z.string().nullable() }));
@@ -140,12 +141,12 @@ export function registerCheckTools(server: McpServer, session: Session): void {
       name: "run_test",
       title: "Run test",
       description:
-        "Run a test spec (the telflo CLI's YAML format: signal, pipeline, sample_text, rules of OTTL assertions) in the sandbox, on a YAML or a stored version (configuration_id, its version given, else the latest), then wait up to wait_seconds (default 45) for it to end. Rules: the spec's (inline, the default), the spec's saved to the version's Validation tab first (save), or the version's saved ones (saved). A run still going answers ended false and its runId: poll get_test_run. A failed run, or failed rules, is a result, not an error.",
+        "Run a test spec (the telflo CLI's YAML format: signal, pipeline, sample_text, rules of OTTL assertions) in the sandbox, on a YAML or a stored version (configuration_id, its version given, else the latest), then wait up to wait_seconds (default 45) for it to end. Rules: the spec's (inline, the default), the spec's saved to the version's Validation tab first (save, which needs version), or the version's saved ones (saved). A run still going answers ended false and its runId: poll get_test_run. A failed run, or failed rules, is a result, not an error.",
       input: z.strictObject({
         spec: z.string().describe("The test spec's YAML, its sample as sample_text."),
         yaml: yamlText.optional(),
         configuration_id: configurationId.optional(),
-        version: versionNumber.optional().describe("With configuration_id: the version to run; left out, the latest."),
+        version: versionNumber.optional().describe('With configuration_id: the version to run; left out, the latest. Required with rules "save".'),
         rules: z.enum(["inline", "save", "saved"]).optional(),
         collector_version: z.string().optional().describe("The collector's version, over the spec's and the pin's."),
         distribution: z.string().optional().describe("The collector's distribution, over the spec's and the pin's."),
@@ -169,6 +170,7 @@ export function registerCheckTools(server: McpServer, session: Session): void {
       if (args.yaml === undefined && args.configuration_id === undefined) throw new TelfloArgumentError(NEED_A_TARGET_MESSAGE);
       if (args.version !== undefined && args.configuration_id === undefined) throw new TelfloArgumentError(VERSION_NEEDS_CONFIGURATION_MESSAGE);
       if (rules !== "inline" && (args.yaml !== undefined || args.configuration_id === undefined)) throw new TelfloArgumentError(SAVED_RULES_NEED_VERSION_MESSAGE);
+      if (rules === "save" && args.version === undefined) throw new TelfloArgumentError(SAVE_NEEDS_VERSION_MESSAGE);
       let spec;
       try {
         spec = await parseTestSpec(args.spec, { readFile: () => Promise.reject(new Error("no files")), allowMissingRules: rules === "saved" });

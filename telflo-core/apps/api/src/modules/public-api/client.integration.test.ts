@@ -228,7 +228,7 @@ describe("@telflo/client against the real server", () => {
     const configuration = await api.configurations.create({ name: `edge-${randomUUID()}`, yaml: YAML("one") });
     const spec = await parseTestSpec(SPEC, { readFile: () => "" });
 
-    const started = await workflows.runTests({ spec, source: { configurationId: configuration.id }, rules: "save" });
+    const started = await workflows.runTests({ spec, source: { configurationId: configuration.id, version: 1 }, rules: "save" });
     expect(started).toMatchObject({ source: { kind: "version", versionNumber: 1 }, rules: "save", rulesIgnored: 0, saved: { created: true, pipeline: "logs/app" } });
 
     const saved = await workflows.rulesOf({ configurationId: configuration.id });

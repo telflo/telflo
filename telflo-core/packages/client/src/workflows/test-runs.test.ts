@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
-import { TelfloApiError } from "../api/errors.js";
+import { TelfloApiError, TelfloArgumentError } from "../api/errors.js";
 import type { TelfloApi } from "../api/telflo-api.js";
 import type { TestSpec } from "../spec/test-spec.js";
 import { RunTimedOut } from "./errors.js";
-import { DEFAULT_TEST_RUN_DURATION_SECONDS, SAVED_RULES_NEED_VERSION_MESSAGE, type RunTestsInput } from "./test-runs.js";
+import {
+  DEFAULT_TEST_RUN_DURATION_SECONDS,
+  SAVE_NEEDS_VERSION_NUMBER_MESSAGE,
+  SAVED_RULES_NEED_VERSION_MESSAGE,
+  type RunTestsInput,
+} from "./test-runs.js";
 import { createWorkflows } from "./workflows.js";
 
 /*
@@ -165,6 +170,14 @@ describe("runTests: the rules", () => {
       await expect(workflows.runTests(input)).rejects.toThrow(new TypeError(SAVED_RULES_NEED_VERSION_MESSAGE));
       expect(calls).toEqual([]);
     }
+  });
+
+  it("[11.1] save with no version: a TelfloArgumentError before any call; saved and inline keep the latest", async () => {
+    const { workflows, calls } = mockApi();
+    const refused = workflows.runTests({ spec: spec(), source: { configurationId: CONFIG }, rules: "save" });
+    await expect(refused).rejects.toBeInstanceOf(TelfloArgumentError);
+    await expect(refused).rejects.toThrow(SAVE_NEEDS_VERSION_NUMBER_MESSAGE);
+    expect(calls).toEqual([]);
   });
 
   it("[6.19] the API's refusals pass through: the save's stops the run", async () => {

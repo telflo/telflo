@@ -170,8 +170,9 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
   `--config` the configuration's pin over the spec's `collector_version` /
   `distribution`; for `--config` alone the spec's fields over the stored
   version's pin; for `-f` alone the spec's fields; else the server's
-  default. `--save` (a stored version only) replaces the
-  version's API-owned rules on the spec's pipeline, then runs the saved
+  default. `--save` (a stored version only, named with `--version`)
+  replaces the version's API-owned rules on the spec's pipeline, then runs
+  the saved
   rules; `--saved` runs the saved rules as they are (the spec's rules are
   ignored, with a note). `--output` saves the run's output (a failure there
   is a warning on stderr; the run's result stands). The spec's rules are

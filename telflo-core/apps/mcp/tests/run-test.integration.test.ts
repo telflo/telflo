@@ -128,7 +128,7 @@ describe("run_test against the API", () => {
   it("saves a spec's rules to a stored version, then runs the saved ones", async () => {
     const client = await connect(await session());
     const created = (await call(client, "create_configuration", { name: "logs", yaml: YAML })).structured as { id: string };
-    const saved = await call(client, "run_test", { spec: spec(), configuration_id: created.id, rules: "save" });
+    const saved = await call(client, "run_test", { spec: spec(), configuration_id: created.id, version: 1, rules: "save" });
     expect(saved.structured).toMatchObject({ ended: true, status: "succeeded", rules: "save", saved: { pipeline: "logs/in" } });
     expect(((await call(client, "get_validation_rules", { configuration_id: created.id })).structured?.items as unknown[]).length).toBe(1);
     const again = await call(client, "run_test", { spec: spec(), configuration_id: created.id, rules: "saved" });
