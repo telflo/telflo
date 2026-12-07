@@ -77,6 +77,7 @@ export {
   type RunSource,
   type RunTestsInput,
   type SavedRules,
+  type SaveRulesInput,
   type StartedRun,
   type TestRun,
   type TestRunStatus,

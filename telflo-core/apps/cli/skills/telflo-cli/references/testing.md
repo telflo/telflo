@@ -88,7 +88,10 @@ two; both need a stored version (`--config`), never `-f`:
   already saved (written in the web app, or by an earlier `--save`). The
   spec needs only `signal`, `pipeline` and a sample; its rules are ignored,
   with a note. With nothing saved, the API's refusal is exit 1.
-- `telflo config rules <id> [--version <n>]` shows what is saved.
+- `telflo config rules show <id> [--version <n>]` shows what is saved.
+- `telflo config rules save <id> --version <n> --spec spec.yaml` saves the
+  spec's rules without running them. Prefer `test --save`, which runs them
+  right after, unless the user asks to save only.
 
 A `pipeline` the configuration doesn't have is refused with the API's
 words (exit 1).

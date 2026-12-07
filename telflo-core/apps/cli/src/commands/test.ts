@@ -121,7 +121,7 @@ export function collectorRefusalOf(error: unknown): ExitError | undefined {
 }
 
 /** A call whose refusal may name a spec's rule, a text's error or an unknown collector. */
-async function namingRefusals<T>(call: () => Promise<T>): Promise<T> {
+export async function namingRefusals<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
@@ -143,7 +143,7 @@ export interface TestCommandOptions {
 }
 
 /** What `--save` did, as `--json` reports it. */
-function savedSummary(saved: SavedRules) {
+export function savedSummary(saved: SavedRules) {
   return {
     id: saved.id,
     pipeline: saved.pipeline,
@@ -157,6 +157,10 @@ function savedSummary(saved: SavedRules) {
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
+
+/** What a save did, in one line: `--save`'s, and `config rules save`'s. */
+export const SAVED_LINE = (ruleCount: number, pipeline: string, versionNumber: number, saved: Pick<SavedRules, "rulesReplaced" | "rulesKept">): string =>
+  `Saved ${ruleCount} rules to the ${cell(pipeline)} validation pipeline of version ${versionNumber} (${savedCounts(saved)}).`;
 
 /** `--save`'s counts, or fixed words when the reply's aren't counts. */
 export function savedCounts(saved: Pick<SavedRules, "rulesReplaced" | "rulesKept">): string {
@@ -229,10 +233,7 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
       writeErr(TESTING_VERSION_LINE(started.source.configurationId, started.source.versionNumber, started.source.chosen));
     }
     if (started.saved !== undefined && started.source.kind === "version") {
-      writeOut(
-        `Saved ${spec.rules.length} rules to the ${cell(spec.pipeline)} validation pipeline of version ${started.source.versionNumber} ` +
-          `(${savedCounts(started.saved)}).`,
-      );
+      writeOut(SAVED_LINE(spec.rules.length, spec.pipeline, started.source.versionNumber, started.saved));
     }
     writeErr(`Test run ${cell(started.runId)} queued: waiting for it to end.`);
   }
@@ -272,7 +273,7 @@ export function registerTestCommand(program: Command): void {
     .option("--version <n>", "the version to test (with --config; default the latest)", positiveInteger("--version"))
     .option("--collector-version <version>", "the collector version to run on (over the spec's and the pin's)")
     .option("--distribution <distribution>", "the collector distribution to run on (over the spec's and the pin's)")
-    .option("--save", "save the spec's rules as the version's validation rules for its pipeline, then run them (needs --version)")
+    .option("--save", "save the spec's rules as the version's validation rules for its pipeline, then run them (needs --version; telflo config rules show reads them)")
     .option("--saved", "run the version's saved validation rules instead of the spec's")
     .option("--output <file>", "save the run's output to a file")
     .option("--timeout <seconds>", "how long to wait for the run (default its duration and 120 s)", positiveInteger("--timeout"))

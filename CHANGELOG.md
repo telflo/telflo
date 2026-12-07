@@ -97,6 +97,9 @@ release's images, Helm chart and Compose install are on its
   - `test --save` needs `--version <n>`: the rules are saved only to a
     version named, never the latest by default. A run on a stored version
     says which one it tests.
+  - `config rules <id>` is `config rules show <id>`, and `config rules
+    save <id> --version <n> --spec <file>` saves a test spec's rules to a
+    version without running them (`test --save` saves, then runs).
   - `telflo deploy` is replaced by `telflo group create` (a new group) and
     `telflo group assign` (a group sent a version: the one named, else the
     one serving the configuration, else a new fleet's Default group), and

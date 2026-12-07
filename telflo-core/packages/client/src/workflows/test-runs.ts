@@ -95,10 +95,31 @@ export interface StartedRun {
 
 /** Saved rules need a stored version: a caller's mistake, refused before any call. */
 export const SAVED_RULES_NEED_VERSION_MESSAGE = "Saved rules need a configuration's version, not a text.";
+/** A spec's rules saved to a version, nothing run: its pipeline's API-owned rules replaced, the version named. */
+export interface SaveRulesInput {
+  configurationId: string;
+  version: number;
+  spec: TestSpec;
+}
+
 /** Saving rules writes to a version, so the caller names it: refused before any call. */
 export const SAVE_NEEDS_VERSION_NUMBER_MESSAGE = "Saving rules needs the version's number: name the version they are saved to.";
 
 type SavedRulesSignal = BodyOf<"replaceValidationPipelineRules">["signal"];
+
+/**
+ * A spec's rules saved as the version's API-owned rules for the spec's
+ * pipeline (one PUT, 12.3): rules written in the Validation tab are kept.
+ * Nothing runs; `runTests` with "save" calls it, then runs them. The
+ * version is required (11.1): a caller without a number is refused.
+ */
+export async function saveRules(api: Pick<TelfloApi, "validationPipelines">, input: SaveRulesInput): Promise<SavedRules> {
+  if (input.version === undefined) throw new TelfloArgumentError(SAVE_NEEDS_VERSION_NUMBER_MESSAGE);
+  return api.validationPipelines.replaceRules(input.configurationId, input.version, input.spec.pipeline, {
+    signal: input.spec.signal as SavedRulesSignal,
+    rules: input.spec.rules,
+  });
+}
 
 /** The run's source and collector, read from the API where they need it (6.6-6.8). */
 async function resolveTarget(api: Pick<TelfloApi, "configurations">, input: RunTestsInput): Promise<{ source: RunSource; collector: RunCollector }> {
@@ -163,10 +184,7 @@ export async function runTests(
   const { source, collector } = await resolveTarget(api, input);
   let saved: SavedRules | undefined;
   if (rules === "save" && source.kind === "version") {
-    saved = await api.validationPipelines.replaceRules(source.configurationId, source.versionNumber, spec.pipeline, {
-      signal: spec.signal as SavedRulesSignal,
-      rules: spec.rules,
-    });
+    saved = await saveRules(api, { configurationId: source.configurationId, version: source.versionNumber, spec });
   }
   const queued = await api.testRuns.queue(queueBody(spec, input.source.yaml, source, collector, rules !== "inline"));
   return {

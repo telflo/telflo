@@ -156,7 +156,8 @@ change). The text is validated first: an invalid one saves nothing.
 | `telflo config create --name <n> -f <file>` | create a configuration from a YAML file |
 | `telflo config push <id> -f <file> (--version <n> \| --new) [--publish] [--label <text>]` | save YAML as a draft's new text, or as the next version |
 | `telflo config publish <id> --version <n>` | publish a version |
-| `telflo config rules <id> [--version <n>]` | show the validation rules saved on a version |
+| `telflo config rules show <id> [--version <n>]` | show the validation rules saved on a version |
+| `telflo config rules save <id> --version <n> --spec <spec>` | save a test spec's rules to a version, running nothing |
 | `telflo test --spec <spec> (-f <file> \| --config <id>)` | run a pipeline test in Telflo's sandbox |
 | `telflo fleet list` / `create` | list and create fleets |
 | `telflo fleet install <id> --platform docker\|linux\|kubernetes` | print the command that installs a collector into a fleet |

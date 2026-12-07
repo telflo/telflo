@@ -89,6 +89,18 @@ describe("parseTestSpec", () => {
     expect((await refusal(parseTestSpec(text, { readFile }))).field).toBe("rules");
   });
 
+  it("[12.3] withoutSample: no sample needed, and one given is neither read nor checked", async () => {
+    readFile.mockClear();
+    const rules = "rules:\n  - context: log\n    quantifier: any\n    condition: body != nil\n";
+    const none = await parseTestSpec(`signal: logs\npipeline: logs\n${rules}`, { readFile, withoutSample: true });
+    expect(none).toMatchObject({ signal: "logs", pipeline: "logs", sample: "" });
+    expect(none.rules).toHaveLength(1);
+    const both = await parseTestSpec(`signal: logs\npipeline: logs\nsample: a.json\nsample_text: b\n${rules}`, { readFile, withoutSample: true });
+    expect(both.sample).toBe("");
+    expect(readFile).not.toHaveBeenCalled();
+    expect((await refusal(parseTestSpec(`signal: logs\npipeline: logs\n${rules}`, { readFile }))).field).toBe("sample");
+  });
+
   it.each<[string, string, string]>([
     ["a list", "- a\n", "test spec: must be a YAML mapping."],
     ["no pipeline", "signal: logs\nsample_text: a\nrules: []\n", "test spec: pipeline is needed (e.g. logs/in)."],

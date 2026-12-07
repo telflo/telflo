@@ -101,11 +101,17 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
   run it again (someone changed the version meanwhile).
 - `telflo config publish <id> --version <n>` — publish a version. JSON: the
   version.
-- `telflo config rules <id> [--version <n>]` — the validation pipelines
-  saved on a version (default the latest): what `telflo test --saved` runs
-  and the Validation tab shows. JSON: `{configurationId, versionNumber,
-  items: [{id, pipeline, signal, versionNumber, rules: [{id, name, kind,
-  target, pattern, ottl, isApiOwned, …}], …}]}`.
+- `telflo config rules show <id> [--version <n>]` — the validation
+  pipelines saved on a version (default the latest): what `telflo test
+  --saved` runs and the Validation tab shows. JSON: `{configurationId,
+  versionNumber, items: [{id, pipeline, signal, versionNumber, rules: [{id,
+  name, kind, target, pattern, ottl, isApiOwned, …}], …}]}`.
+- `telflo config rules save <id> --version <n> --spec <file|->` — the
+  spec's rules saved as that version's API-owned rules for the spec's
+  `pipeline`, with nothing run (no sample needed; rules people wrote are
+  kept). `telflo test --save` saves and then runs them. JSON:
+  `{configurationId, versionNumber, savedPipeline: {id, pipeline, created,
+  rulesReplaced, rulesKept}}`.
 
 ## flows
 

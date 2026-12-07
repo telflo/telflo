@@ -1,7 +1,7 @@
 /*
  * The `config` commands: `list`, `get`, `pull`, `create`, `publish`, `push`,
- * added to the `config` command `program.ts` creates (`config rules` is
- * `config-rules.ts`'). Each is one call of the client, or one of its
+ * added to the `config` command `program.ts` creates (`config rules
+ * show|save` are `config-rules.ts`'). Each is one call of the client, or one of its
  * workflows (`pull`: pullVersion; `push`: pushVersion). They print the
  * public API's fields: `latestVersionNumber`, `latestPublishedVersionNumber`,
  * a version's pin (`distribution`, `collectorVersion`) and its `label`.

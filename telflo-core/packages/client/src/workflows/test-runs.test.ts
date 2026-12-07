@@ -172,6 +172,17 @@ describe("runTests: the rules", () => {
     }
   });
 
+  it("[12.3] saveRules: one PUT of the spec's signal and rules on its pipeline, nothing run; no version is refused", async () => {
+    const { workflows, validationPipelines, calls } = mockApi();
+    const saved = await workflows.saveRules({ configurationId: CONFIG, version: 2, spec: spec() });
+    expect(validationPipelines.replaceRules).toHaveBeenCalledWith(CONFIG, 2, "logs/app", { signal: "logs", rules: [RULE] });
+    expect(saved).toMatchObject({ rulesReplaced: 2, rulesKept: 1 });
+    expect(calls).toEqual(["replaceRules"]);
+    const unnamed = { configurationId: CONFIG, spec: spec() } as unknown as Parameters<typeof workflows.saveRules>[0];
+    await expect(workflows.saveRules(unnamed)).rejects.toThrow(new TelfloArgumentError(SAVE_NEEDS_VERSION_NUMBER_MESSAGE));
+    expect(calls).toEqual(["replaceRules"]);
+  });
+
   it("[11.1] save with no version: a TelfloArgumentError before any call; saved and inline keep the latest", async () => {
     const { workflows, calls } = mockApi();
     const refused = workflows.runTests({ spec: spec(), source: { configurationId: CONFIG }, rules: "save" });

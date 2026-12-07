@@ -20,7 +20,17 @@ import {
   type CreatedGroup,
   type CreateGroupInput,
 } from "./fleets.js";
-import { runTests, waitForRun, type RunTestsInput, type StartedRun, type TestRun, type WaitForRunOptions } from "./test-runs.js";
+import {
+  runTests,
+  saveRules,
+  waitForRun,
+  type RunTestsInput,
+  type SavedRules,
+  type SaveRulesInput,
+  type StartedRun,
+  type TestRun,
+  type WaitForRunOptions,
+} from "./test-runs.js";
 
 /*
  * The workflows the Telflo CLI and MCP server share: a client's choices
@@ -60,6 +70,8 @@ export interface Workflows {
   pushVersion(input: PushVersionInput): Promise<PushVersionResult>;
   /** A version's validation pipelines and their rules: the one given, or the latest. */
   rulesOf(input: RulesOfInput): Promise<VersionRules>;
+  /** A spec's rules saved as a named version's API-owned rules for its pipeline; nothing runs. */
+  saveRules(input: SaveRulesInput): Promise<SavedRules>;
   /** A spec's run queued: a text or a stored version, its rules the spec's, saved first, or the version's saved ones. */
   runTests(input: RunTestsInput): Promise<StartedRun>;
   /** A run once it has ended (RunTimedOut past the deadline). */
@@ -77,6 +89,7 @@ export function createWorkflows(deps: WorkflowDependencies): Workflows {
     pushVersion: (input) => pushVersion(api, input),
     rulesOf: (input) => rulesOf(api, input),
     runTests: (input) => runTests(api, input),
+    saveRules: (input) => saveRules(api, input),
     waitForRun: (runId, options) => waitForRun(api, { sleep: deps.sleep, now: deps.now }, runId, options),
   };
 }

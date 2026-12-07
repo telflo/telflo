@@ -56,6 +56,8 @@ export interface ParseTestSpecOptions {
   readFile: (path: string) => Promise<string> | string;
   /** A run of the version's saved rules: no `rules` is no rules (any given are still read). */
   allowMissingRules?: boolean;
+  /** Rules saved, nothing run: no sample is needed, and one given is neither read nor checked (`sample` is ""). */
+  withoutSample?: boolean;
 }
 
 /** A spec the client can't read, naming the field. */
@@ -159,7 +161,7 @@ export async function normalizeTestSpec(raw: unknown, options: ParseTestSpecOpti
   if (raw.collector_version !== undefined) spec.collectorVersion = text(raw.collector_version, "collector_version");
   if (raw.distribution !== undefined) spec.distribution = text(raw.distribution, "distribution");
 
-  spec.sample = await sampleOf(raw, options.readFile);
+  if (options.withoutSample !== true) spec.sample = await sampleOf(raw, options.readFile);
 
   const rawRules = raw.rules === undefined && options.allowMissingRules === true ? [] : raw.rules;
   if (!Array.isArray(rawRules)) throw new TestSpecError("rules must be a list of rules.", "rules");
