@@ -5340,7 +5340,7 @@ cli_run test --json test --spec "$CLI_DIR/spec.yaml" --config "$cli_configuratio
   cli_json_is test '.status == "succeeded" and .rulesSource == "inline" and ([.results[] | [.name, .passed]] == [["the record came through", true], ["nothing else came through", true]])' ||
   fail "telflo test didn't end succeeded with both rules passed: $(cli_said test) (status $(cli_json test '.status // empty'))"
 
-step "telflo fleet create --json (no bearer in its reply), group list (the Default group), group assign --group (the Default group serves v1) and fleet install --platform docker (exit 0, its stdout a docker run: a boolean, never printed)"
+step "telflo fleet create --json (no bearer in its reply), group list (the Default group), group assign --group --version 1 (the Default group serves v1) and fleet install --platform docker (exit 0, its stdout a docker run: a boolean, never printed)"
 cli_run fleet-create --json fleet create --label "cli-$CLI_STAMP" --type server
 cli_fleet_id=$(cli_json fleet-create '.id // empty')
 # Exactly the route's five keys (jq's keys are sorted), as the public API steps' fleet: no bearer, nothing
@@ -5351,11 +5351,12 @@ cli_run group-list --json group list --fleet "$cli_fleet_id"
 cli_default_group_id=$(cli_json group-list '[.[] | select(.isDefault)] | if length == 1 then .[0].id else empty end')
 [ "$cli_code" = "0" ] && [ -n "$cli_default_group_id" ] || fail "telflo group list didn't list one Default group: $(cli_said group-list)"
 # A group must serve a published version before an install joins it (409 collector_group_unassigned otherwise).
-cli_run group-assign --json group assign --fleet "$cli_fleet_id" --config "$cli_configuration_id" --group "$cli_default_group_id"
+cli_run group-assign --json group assign --fleet "$cli_fleet_id" --config "$cli_configuration_id" --group "$cli_default_group_id" --version 1
+# Exactly the group and its version: the reply names no choice (the group and the version are the caller's).
 [ "$cli_code" = "0" ] &&
   cli_json_is group-assign --arg group "$cli_default_group_id" --arg configuration "$cli_configuration_id" \
-    '.group.id == $group and .group.configurationId == $configuration and .versionNumber == 1 and .groupChosen == "given"' ||
-  fail "telflo group assign --group didn't put v1 on the Default group: $(cli_said group-assign)"
+    'keys == ["group","versionNumber"] and .group.id == $group and .group.configurationId == $configuration and .versionNumber == 1' ||
+  fail "telflo group assign --group --version 1 didn't put v1 on the Default group: $(cli_said group-assign)"
 cli_run install fleet install "$cli_fleet_id" --platform docker
 [ "$cli_code" = "0" ] || fail "telflo fleet install --platform docker exited $cli_code (its output not printed)"
 { head -n 1 "$CLI_DIR/install.out" | grep -q "^OPAMP_TOKEN='" && grep -q '^docker run ' "$CLI_DIR/install.out"; } || fail "telflo fleet install's stdout isn't a docker run (not printed)"
