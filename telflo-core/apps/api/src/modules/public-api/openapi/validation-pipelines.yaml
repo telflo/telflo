@@ -123,6 +123,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           description: >-
             The pipeline isn't a key of the version's `service.pipelines`, or

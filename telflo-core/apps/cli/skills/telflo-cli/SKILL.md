@@ -167,7 +167,8 @@ Run `telflo ottl lint config.yaml` after editing any `transform`, `filter`,
 `set(...)`-style statements). Exit 4: something doesn't parse (each `FAIL`
 names the YAML location and the grammar's error); a `note` is advisory; a
 `skip` is an expression the linter can't judge. A single-escaped regex
-(`"\d"`) is an error even though it parses: write `"\\d"`. Exit 1 "Couldn't
+is an error: `"\b"` parses (a backspace) but never matches, and `"\d"`
+doesn't parse; write `"\\b"`, `"\\d"`. Exit 1 "Couldn't
 lint": the linter is unavailable and nothing was checked.
 
 ## Installing collectors

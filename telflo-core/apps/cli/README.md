@@ -194,8 +194,9 @@ in, exit 3): no variables, and a few validations a minute. Set
 
 OTTL is the expression language of `transform`, `filter`, `routing` and
 `tail_sampling`. `telflo ottl lint` parses every expression with the real
-grammar and names the YAML location of each problem; it also catches a
-single-escaped regex (`"\d"`) that parses but never matches.
+grammar and names the YAML location of each problem. It also catches a
+single-escaped regex: `"\b"` parses (as a backspace) but never matches,
+and `"\d"` doesn't parse. Write `"\\b"` and `"\\d"`.
 
 ```bash
 telflo ottl lint config.yaml

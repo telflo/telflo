@@ -93,6 +93,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           description: >-
             `configuration_invalid`: the YAML's `service.pipelines` has no
@@ -152,6 +154,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TestRun"
+              examples:
+                ruleFailed:
+                  summary: A run whose rule failed (validation_failed)
+                  value:
+                    id: 7d2c1a9e-3b4f-4c5d-8e6f-0a1b2c3d4e5f
+                    status: validation_failed
+                    success: false
+                    signal: logs
+                    pipeline: logs/in
+                    durationMs: 5120
+                    collectorVersion: 0.162.0
+                    distribution: otelcol-contrib
+                    validationResults:
+                      - id: 4b8e2f1a-6c3d-4e5f-9a0b-1c2d3e4f5a6b
+                        name: no DEBUG records
+                        position: 1
+                        passed: false
+                        error: null
+                        advisory: null
+                        detail:
+                          kind: record_mismatch
+                          context: log
+                          totalCount: 2
+                          matchedCount: 1
+                          missCount: 1
+                          misses:
+                            - index: 1
+                              reason: unexpected match
+                              snippet: '{"attributes":{},"body":"drop me","severity":"DEBUG"}'
+                    mutations: []
+                    compatibility: []
+                    errorMessage: null
+                    createdAt: "2026-12-06T12:00:00.000Z"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -378,8 +413,25 @@ components:
                   type: array
                   maxItems: 5
                   items:
+                    description: >-
+                      Where the text was found: the text (at most 200
+                      characters), whether it was cut, 40 characters either
+                      side, and the record or line that held it.
                     type: object
                     additionalProperties: true
+                    properties:
+                      text:
+                        type: string
+                      textTruncated:
+                        type: boolean
+                      before:
+                        type: string
+                      after:
+                        type: string
+                      record:
+                        description: The record (its path in the output) or the line that held the text.
+                        type: object
+                        additionalProperties: true
             - type: object
               description: An OTTL rule's records didn't hold as its quantifier asks, up to five of them.
               required: [kind, context, totalCount, matchedCount, missCount, misses]
@@ -402,8 +454,21 @@ components:
                   type: array
                   maxItems: 5
                   items:
+                    description: >-
+                      A record that broke the rule: its index in the output,
+                      why (`condition evaluated to false`, `unexpected
+                      match`), and a JSON snippet of it.
                     type: object
                     additionalProperties: true
+                    properties:
+                      index:
+                        type: integer
+                        minimum: 0
+                      reason:
+                        type: string
+                      snippet:
+                        type: string
+                        maxLength: 200
             - type: object
               description: A distinct rule's count of distinct values failed its comparison, up to five of them.
               required: [kind, totalCount, matchedCount, distinctCount, samples]
@@ -482,8 +547,11 @@ components:
           format: uuid
         status:
           description: >-
-            `queued`, `running`, then `succeeded`, `failed` (the run, or a
-            rule, failed) or `validation_failed` (a rule failed).
+            `queued`, `running`, then `succeeded` (it ran, and every rule
+            passed), `validation_failed` (it ran, and a rule failed:
+            `validationResults` says which and why) or `failed` (the run
+            itself failed: the collector, the sandbox or the rules' check;
+            `errorMessage` says why).
           type: string
           enum: [queued, running, succeeded, failed, validation_failed]
         success:

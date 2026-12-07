@@ -67,7 +67,7 @@ components:
   responses:
     OrganizationHeaderMalformed:
       description: >-
-        A personal token sent an X-Telflo-Org that isn't an organization's id
+        A personal token sent an X-Telflo-Org that isn't a UUID
         (`organization_required`).
       content:
         application/json:

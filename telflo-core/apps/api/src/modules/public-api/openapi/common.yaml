@@ -92,7 +92,11 @@ components:
         message:
           type: string
         componentPath:
-          description: Where in the configuration, as `section.component`, or null for the whole.
+          description: >-
+            Where in the configuration, as the collector names it: the section
+            and the component's id joined by `::` (`exporters::otlp/2`), with
+            more `::` parts when the collector names a field inside it; null
+            when the error is the whole configuration's.
           type: [string, "null"]
     ListPage:
       description: >-
@@ -109,8 +113,9 @@ components:
     BadRequest:
       description: >-
         The request was not valid (`invalid_request`), or a personal token sent
-        no X-Telflo-Org, or one that isn't an organization's id
-        (`organization_required`).
+        no X-Telflo-Org, or one that isn't a UUID (`organization_required`).
+        A UUID that names no organization the person can act in is 403
+        `organization_access_denied`.
       content:
         application/json:
           schema:
@@ -124,6 +129,16 @@ components:
           schema:
             type: string
             enum: [Bearer]
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnsupportedMediaType:
+      description: >-
+        A body sent with a `Content-Type` other than `application/json`, or
+        with none (`unsupported_media_type`). `text/plain` is the exception:
+        it is read as a string, which the body's schema then refuses (400
+        `invalid_request`).
       content:
         application/json:
           schema:

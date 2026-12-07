@@ -59,9 +59,10 @@ optional `name` is read but not sent.
 3. **No tautologies.** `X == X` or `Y == nil or Y != nil` prove nothing; a
    bare `"true"` belongs only in the count control.
 4. **Escaping:** OTTL takes one level of backslashes: write `\\d`, `\\b`,
-   or prefer classes (`[0-9]`, `[.]`, `[+]`). A single-escaped regex
-   matches nothing and would pass a `none` rule vacuously (`telflo ottl
-   lint` reports it).
+   or prefer classes (`[0-9]`, `[.]`, `[+]`). A single `\b` is a
+   backspace: it parses, matches nothing, and would pass a `none` rule
+   vacuously; a single `\d`, `\w` or `\s` doesn't parse. `telflo ottl
+   lint` reports both.
 5. **Quantifiers:** `none` for absence and leak checks; `count` with `eq`
    for exact counts; `all` is true over zero records (pair it with a count
    control); `distinct` for cardinality.

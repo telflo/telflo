@@ -46,7 +46,7 @@ paths:
             distribution or version the catalogue doesn't have
             (`collector_distribution_unknown`, `collector_version_unknown`) or
             a retired version (`collector_version_retired`), or a personal
-            token sent no X-Telflo-Org, or one that isn't an organization's id
+            token sent no X-Telflo-Org, or one that isn't a UUID
             (`organization_required`).
           content:
             application/json:
@@ -58,6 +58,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "413":
           $ref: "#/components/responses/ValidateBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           description: >-
             Over the token's 60 requests a minute (`rate_limited`), or the
@@ -139,6 +141,8 @@ paths:
                 $ref: "#/components/schemas/Error"
         "413":
           $ref: "#/components/responses/AnonymousValidateBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           description: >-
             Over this address's 10 validations a minute or its one at a time,

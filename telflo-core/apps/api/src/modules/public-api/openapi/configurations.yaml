@@ -45,7 +45,7 @@ paths:
           description: >-
             `invalid_request`: a `limit` out of range, a `cursor` that isn't
             one, or another parameter; `organization_required`: a personal
-            token without X-Telflo-Org, or with one that isn't an organization's id.
+            token without X-Telflo-Org, or with one that isn't a UUID.
           content:
             application/json:
               schema:
@@ -92,7 +92,7 @@ paths:
             `invalid_request`: a body that isn't the schema's;
             `collector_distribution_unknown`: a distribution that isn't
             offered; `organization_required`: a personal token without
-            X-Telflo-Org, or with one that isn't an organization's id.
+            X-Telflo-Org, or with one that isn't a UUID.
           content:
             application/json:
               schema:
@@ -109,6 +109,8 @@ paths:
                 $ref: "#/components/schemas/Error"
         "413":
           $ref: "#/components/responses/ConfigurationContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/RateLimited"
   /configurations/{configurationId}:
@@ -191,6 +193,8 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "413":
           $ref: "#/components/responses/ConfigurationBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/RateLimited"
   /configurations/{configurationId}/versions:
@@ -223,7 +227,7 @@ paths:
           description: >-
             `invalid_request`: a `status` that isn't `draft` or `published`, or
             another parameter; `organization_required`: a personal token
-            without X-Telflo-Org, or with one that isn't an organization's id.
+            without X-Telflo-Org, or with one that isn't a UUID.
           content:
             application/json:
               schema:
@@ -281,8 +285,8 @@ paths:
             `invalid_request`: a body or a `validate` that isn't the schema's;
             `collector_version_retired`: validating, the latest version's
             collector version is retired; `organization_required`: a personal
-            token without X-Telflo-Org, or with one that isn't an
-            organization's id.
+            token without X-Telflo-Org, or with one that isn't a
+            UUID.
           content:
             application/json:
               schema:
@@ -311,6 +315,8 @@ paths:
                 $ref: "#/components/schemas/Error"
         "413":
           $ref: "#/components/responses/ConfigurationContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           description: "`configuration_invalid`: the YAML didn't validate."
           content:
@@ -398,7 +404,7 @@ paths:
             one included, without `?validate=true`);
             `collector_version_retired`: with `?validate=true`, a retired
             collector version; `organization_required`: a personal token
-            without X-Telflo-Org, or with one that isn't an organization's id.
+            without X-Telflo-Org, or with one that isn't a UUID.
           content:
             application/json:
               schema:
@@ -423,6 +429,8 @@ paths:
           $ref: "#/components/responses/PreconditionFailed"
         "413":
           $ref: "#/components/responses/ConfigurationContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           description: "`configuration_invalid`: the resulting YAML didn't validate."
           content:
@@ -464,7 +472,7 @@ paths:
             `invalid_request`: a version number that isn't one, or a YAML
             referencing an organization variable whose name no variable can
             have; `organization_required`: a personal token without
-            X-Telflo-Org, or with one that isn't an organization's id.
+            X-Telflo-Org, or with one that isn't a UUID.
           content:
             application/json:
               schema:
@@ -786,7 +794,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     ConfigurationOrganizationRequired:
-      description: "`organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id."
+      description: "`organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID."
       content:
         application/json:
           schema:
@@ -794,7 +802,7 @@ components:
     ConfigurationInvalidRequest:
       description: >-
         `invalid_request`: a body that isn't the schema's;
-        `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id.
+        `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID.
       content:
         application/json:
           schema:
@@ -803,7 +811,7 @@ components:
       description: >-
         `invalid_request`: a version number that isn't a plain positive
         integer; `organization_required`: a personal token without
-        X-Telflo-Org, or with one that isn't an organization's id.
+        X-Telflo-Org, or with one that isn't a UUID.
       content:
         application/json:
           schema:

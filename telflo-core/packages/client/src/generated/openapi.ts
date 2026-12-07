@@ -258,7 +258,7 @@ export interface paths {
         put?: never;
         /**
          * Create a collector group
-         * @description A group assigned a PUBLISHED version of a configuration the token's user can see (a draft answers 422 `configuration_version_not_published`; a configuration or version the user can't see 404). On a kubernetes-supervisor fleet the group is the Cluster (named `cluster`) or a gateway pool (any other name: lowercase letters, digits and hyphens, starting with a letter); `role`, when sent, must be that, `namespace` defaults to `telflo-collectors`, and only a gateway takes `replicas`. A server fleet's group takes none of the three. A name the fleet's other groups have answers 409 `collector_group_name_taken`. Answers the group, with its `Location`.
+         * @description A group assigned a PUBLISHED version of a configuration the token's user can see (a draft answers 422 `configuration_version_not_published`; a configuration or version the user can't see 404). On a kubernetes-supervisor fleet the group is the Cluster (named `cluster`) or a gateway pool (any other name: lowercase letters, digits and hyphens, starting with a letter); `role`, when sent, must be that, `namespace` defaults to `telflo-collectors`, and only a gateway takes `replicas`. A server fleet's group takes none of the three. A name the fleet's other groups have answers 409 `collector_group_name_taken`; a version whose `${org:NAME}` variables have no value in the organization, 422 `variables_undefined` (`details.names` lists them). Answers the group, with its `Location`.
          */
         post: operations["createCollectorGroup"];
         delete?: never;
@@ -288,7 +288,7 @@ export interface paths {
         head?: never;
         /**
          * Change a collector group
-         * @description A merge-patch: `configurationId` with `versionNumber` assigns that configuration's version, `versionNumber` alone another version of the configuration assigned, and a null `configurationId` clears the assignment (`configurationId` without `versionNumber` is 400). The version must be published. A kubernetes-supervisor group's `namespace` (null: `telflo-collectors`) and a gateway's `replicas` (null: 1) change its settings; its name never changes (409 `collector_group_name_fixed`: its Helm release is named after it). `role` isn't patchable. Fields left out are unchanged.
+         * @description A merge-patch: `configurationId` with `versionNumber` assigns that configuration's version, `versionNumber` alone another version of the configuration assigned, and a null `configurationId` clears the assignment (`configurationId` without `versionNumber` is 400). The version must be published. A kubernetes-supervisor group's `namespace` (null: `telflo-collectors`) and a gateway's `replicas` (null: 1) change its settings; its name never changes (409 `collector_group_name_fixed`: its Helm release is named after it). A server fleet's group can be renamed, but not the Default group (409 `collector_group_is_default`). A version whose `${org:NAME}` variables have no value in the organization answers 422 `variables_undefined` (`details.names` lists them). `role` isn't patchable. Fields left out are unchanged.
          */
         patch: operations["updateCollectorGroup"];
         trace?: never;
@@ -343,14 +343,14 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The flow's slug, its stable identity. */
+                /** @description The flow's slug, as `GET /flows` lists it (a product admin can change it). */
                 slug: string;
             };
             cookie?: never;
         };
         /**
          * Get a flow
-         * @description One published flow with its description (Markdown) and its YAML. A slug no published flow has answers 404 `flow_not_found`. Needs no X-Telflo-Org; one that is sent is checked as on any route.
+         * @description One published flow with its description (plain text) and its YAML. A slug no published flow has answers 404 `flow_not_found`. Needs no X-Telflo-Org; one that is sent is checked as on any route.
          */
         get: operations["getFlow"];
         put?: never;
@@ -412,7 +412,7 @@ export interface paths {
         put?: never;
         /**
          * Lint OTTL
-         * @description Parse-checks OTTL (the OpenTelemetry Transformation Language) with the real grammar; nothing is run. Two modes: send `context` with any of `conditions`, `statements` and `valueExpressions` (1 to 200 in all, each at most 8,192 characters) to check them against that context, or send a collector configuration as `yaml` to check every OTTL expression in it (the transform, filter and tail_sampling processors and the routing connector), each finding with its `location` in the YAML and the `context` it was checked against. Also refused: OTTL nested more than 12 deep, and a single-escaped regex sequence such as `\d`, which can never match. A transform processor's own functions aren't known to the linter: their use is a `note`, not an error. What the linter can't judge is listed in `skipped`. Each item's `input` is the expression as sent (or as the YAML holds it). Both modes, neither, an unknown context and more than 200 expressions answer 400 `invalid_request`; a YAML that doesn't parse 422 `configuration_invalid`; a linter that couldn't answer 503 `ottl_lint_unavailable`: nothing was checked. The body is at most 2 MiB as sent (413 past it): with long expressions, or ones JSON escapes, that is the effective bound, below 200 of 8,192 characters. An expression a YAML holds over 8,192 characters is its item's error. The token's user's lints are limited to 30 a minute and two at once (429 `rate_limited`).
+         * @description Parse-checks OTTL (the OpenTelemetry Transformation Language) with the real grammar; nothing is run. Two modes: send `context` with any of `conditions`, `statements` and `valueExpressions` (1 to 200 in all, each at most 8,192 characters) to check them against that context, or send a collector configuration as `yaml` to check every OTTL expression in it (the transform, filter and tail_sampling processors and the routing connector), each finding with its `location` in the YAML and the `context` it was checked against. Also refused: OTTL nested more than 12 deep, and a single-escaped regex sequence in a string: OTTL reads one level of backslashes, so `"\b"` is a backspace and can never match, and `"\d"`, `"\w"` or `"\s"` don't parse at all. Write `"\\b"`, `"\\d"`. A transform processor's own functions aren't known to the linter: their use is a `note`, not an error. What the linter can't judge is listed in `skipped`. Each item's `input` is the expression as sent (or as the YAML holds it). Both modes, neither, an unknown context and more than 200 expressions answer 400 `invalid_request`; a YAML that doesn't parse 422 `configuration_invalid`; a linter that couldn't answer 503 `ottl_lint_unavailable`: nothing was checked. The body is at most 2 MiB as sent (413 past it): with long expressions, or ones JSON escapes, that is the effective bound, below 200 of 8,192 characters. An expression a YAML holds over 8,192 characters is its item's error. The token's user's lints are limited to 30 a minute and two at once (429 `rate_limited`).
          */
         post: operations["lintOttl"];
         delete?: never;
@@ -762,7 +762,7 @@ export interface components {
             id: string;
             name: string;
             signals: ("traces" | "metrics" | "logs")[];
-            /** @description Its stable identity, also its path segment. */
+            /** @description Its path segment (`GET /flows/{slug}`). A product admin can change it, so keep the `id` to know a flow again. */
             slug: string;
             /** @enum {string} */
             source: "telflo" | "community";
@@ -777,7 +777,7 @@ export interface components {
             authorName: string | null;
             authorUrl: string | null;
             collectorVersion: string;
-            /** @description The long description, in Markdown. */
+            /** @description The long description, plain text; a blank line separates its paragraphs, which the app shows as written. */
             description: string;
             distribution: string;
             /** Format: uuid */
@@ -1059,7 +1059,7 @@ export interface components {
             /** @enum {string} */
             signal: "traces" | "metrics" | "logs";
             /**
-             * @description `queued`, `running`, then `succeeded`, `failed` (the run, or a rule, failed) or `validation_failed` (a rule failed).
+             * @description `queued`, `running`, then `succeeded` (it ran, and every rule passed), `validation_failed` (it ran, and a rule failed: `validationResults` says which and why) or `failed` (the run itself failed: the collector, the sandbox or the rules' check; `errorMessage` says why).
              * @enum {string}
              */
             status: "queued" | "running" | "succeeded" | "failed" | "validation_failed";
@@ -1098,9 +1098,18 @@ export interface components {
             } | {
                 /** @enum {string} */
                 kind: "unexpected_match";
-                matches: {
+                matches: ({
+                    after?: string;
+                    before?: string;
+                    /** @description The record (its path in the output) or the line that held the text. */
+                    record?: {
+                        [key: string]: unknown;
+                    };
+                    text?: string;
+                    textTruncated?: boolean;
+                } & {
                     [key: string]: unknown;
-                }[];
+                })[];
                 moreMatches: boolean;
                 /** @enum {string} */
                 source: "output" | "stderr";
@@ -1111,9 +1120,13 @@ export interface components {
                 kind: "record_mismatch";
                 matchedCount: number;
                 missCount: number;
-                misses: {
+                misses: ({
+                    index?: number;
+                    reason?: string;
+                    snippet?: string;
+                } & {
                     [key: string]: unknown;
-                }[];
+                })[];
                 totalCount: number;
             } | {
                 distinctCount: number;
@@ -1173,7 +1186,7 @@ export interface components {
         };
         /** @description One problem a configuration's validation found. */
         ValidationErrorItem: {
-            /** @description Where in the configuration, as `section.component`, or null for the whole. */
+            /** @description Where in the configuration, as the collector names it: the section and the component's id joined by `::` (`exporters::otlp/2`), with more `::` parts when the collector names a field inside it; null when the error is the whole configuration's. */
             componentPath: string | null;
             message: string;
         };
@@ -1275,7 +1288,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The request was not valid (`invalid_request`), or a personal token sent no X-Telflo-Org, or one that isn't an organization's id (`organization_required`). */
+        /** @description The request was not valid (`invalid_request`), or a personal token sent no X-Telflo-Org, or one that isn't a UUID (`organization_required`). A UUID that names no organization the person can act in is 403 `organization_access_denied`. */
         BadRequest: {
             headers: {
                 [name: string]: unknown;
@@ -1302,7 +1315,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `invalid_request`: a body that isn't the schema's; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+        /** @description `invalid_request`: a body that isn't the schema's; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID. */
         ConfigurationInvalidRequest: {
             headers: {
                 [name: string]: unknown;
@@ -1320,7 +1333,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+        /** @description `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID. */
         ConfigurationOrganizationRequired: {
             headers: {
                 [name: string]: unknown;
@@ -1347,7 +1360,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `invalid_request`: a version number that isn't a plain positive integer; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+        /** @description `invalid_request`: a version number that isn't a plain positive integer; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID. */
         ConfigurationVersionNumberInvalid: {
             headers: {
                 [name: string]: unknown;
@@ -1374,7 +1387,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description A refusal of the fleet's state: a taken label (`fleet_label_taken`) or group name (`collector_group_name_taken`), an archived fleet (`fleet_archived`), a Kubernetes group's rename (`collector_group_name_fixed`), a group with no published version assigned (`collector_group_unassigned`) or settings that can't be read (`collector_group_settings_unreadable`), no valid default token (`enrollment_token_default_missing`), install links turned off (`public_install_links_disabled`) or at their most (`quick_deploy_link_limit_reached`), and the like. */
+        /** @description A refusal of the fleet's state: a taken label (`fleet_label_taken`) or group name (`collector_group_name_taken`), an archived fleet (`fleet_archived`), a Kubernetes group's rename (`collector_group_name_fixed`) or the Default group's (`collector_group_is_default`), a group with no published version assigned (`collector_group_unassigned`) or settings that can't be read (`collector_group_settings_unreadable`), no valid default token (`enrollment_token_default_missing`), install links turned off (`public_install_links_disabled`) or at their most (`quick_deploy_link_limit_reached`), and the like. */
         FleetConflict: {
             headers: {
                 [name: string]: unknown;
@@ -1392,7 +1405,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description A version that isn't published (`configuration_version_not_published`), a platform that doesn't suit the fleet's type (`fleet_type_not_installable`), or no group named where the fleet has several (`collector_group_required`, with `details.groupIds`). */
+        /** @description A version that isn't published (`configuration_version_not_published`), a platform that doesn't suit the fleet's type (`fleet_type_not_installable`), no group named where the fleet has several (`collector_group_required`, with `details.groupIds`), or a version whose organization variables have no value (`variables_undefined`, with `details.names`). */
         FleetUnprocessable: {
             headers: {
                 [name: string]: unknown;
@@ -1428,7 +1441,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description A personal token sent an X-Telflo-Org that isn't an organization's id (`organization_required`). */
+        /** @description A personal token sent an X-Telflo-Org that isn't a UUID (`organization_required`). */
         OrganizationHeaderMalformed: {
             headers: {
                 [name: string]: unknown;
@@ -1470,6 +1483,15 @@ export interface components {
         Unauthorized: {
             headers: {
                 "WWW-Authenticate"?: "Bearer";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description A body sent with a `Content-Type` other than `application/json`, or with none (`unsupported_media_type`). `text/plain` is the exception: it is read as a string, which the body's schema then refuses (400 `invalid_request`). */
+        UnsupportedMediaType: {
+            headers: {
                 [name: string]: unknown;
             };
             content: {
@@ -1554,7 +1576,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConfigurationPage"];
                 };
             };
-            /** @description `invalid_request`: a `limit` out of range, a `cursor` that isn't one, or another parameter; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+            /** @description `invalid_request`: a `limit` out of range, a `cursor` that isn't one, or another parameter; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1593,7 +1615,7 @@ export interface operations {
                     "application/json": components["schemas"]["Configuration"];
                 };
             };
-            /** @description `invalid_request`: a body that isn't the schema's; `collector_distribution_unknown`: a distribution that isn't offered; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+            /** @description `invalid_request`: a body that isn't the schema's; `collector_distribution_unknown`: a distribution that isn't offered; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1614,6 +1636,7 @@ export interface operations {
                 };
             };
             413: components["responses"]["ConfigurationContentTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -1689,6 +1712,7 @@ export interface operations {
             };
             412: components["responses"]["PreconditionFailed"];
             413: components["responses"]["ConfigurationBodyTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["RateLimited"];
         };
     };
@@ -1716,7 +1740,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConfigurationVersionList"];
                 };
             };
-            /** @description `invalid_request`: a `status` that isn't `draft` or `published`, or another parameter; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+            /** @description `invalid_request`: a `status` that isn't `draft` or `published`, or another parameter; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1762,7 +1786,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConfigurationVersion"];
                 };
             };
-            /** @description `invalid_request`: a body or a `validate` that isn't the schema's; `collector_version_retired`: validating, the latest version's collector version is retired; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+            /** @description `invalid_request`: a body or a `validate` that isn't the schema's; `collector_version_retired`: validating, the latest version's collector version is retired; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1792,6 +1816,7 @@ export interface operations {
                 };
             };
             413: components["responses"]["ConfigurationContentTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description `configuration_invalid`: the YAML didn't validate. */
             422: {
                 headers: {
@@ -1870,7 +1895,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConfigurationVersion"];
                 };
             };
-            /** @description `invalid_request`: a body, a version number or a `validate` that isn't the schema's; `collector_version_unknown`: a collector version the configuration's distribution doesn't offer (a retired one included, without `?validate=true`); `collector_version_retired`: with `?validate=true`, a retired collector version; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+            /** @description `invalid_request`: a body, a version number or a `validate` that isn't the schema's; `collector_version_unknown`: a collector version the configuration's distribution doesn't offer (a retired one included, without `?validate=true`); `collector_version_retired`: with `?validate=true`, a retired collector version; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1893,6 +1918,7 @@ export interface operations {
             };
             412: components["responses"]["PreconditionFailed"];
             413: components["responses"]["ConfigurationContentTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description `configuration_invalid`: the resulting YAML didn't validate. */
             422: {
                 headers: {
@@ -1933,7 +1959,7 @@ export interface operations {
                     "application/json": components["schemas"]["ConfigurationVersion"];
                 };
             };
-            /** @description `invalid_request`: a version number that isn't one, or a YAML referencing an organization variable whose name no variable can have; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't an organization's id. */
+            /** @description `invalid_request`: a version number that isn't one, or a YAML referencing an organization variable whose name no variable can have; `organization_required`: a personal token without X-Telflo-Org, or with one that isn't a UUID. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2058,6 +2084,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description The pipeline isn't a key of the version's `service.pipelines`, or the version's YAML doesn't parse (`configuration_invalid`, one error at `service.pipelines`). */
             422: {
                 headers: {
@@ -2105,7 +2132,6 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["FleetsUnavailable"];
         };
@@ -2141,7 +2167,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["FleetConflict"];
             413: components["responses"]["FleetBodyTooLarge"];
-            422: components["responses"]["FleetUnprocessable"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["FleetsUnavailable"];
         };
@@ -2237,6 +2263,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["FleetConflict"];
             413: components["responses"]["FleetBodyTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["FleetUnprocessable"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["FleetsUnavailable"];
@@ -2306,6 +2333,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["FleetConflict"];
             413: components["responses"]["FleetBodyTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["FleetUnprocessable"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["FleetsUnavailable"];
@@ -2343,6 +2371,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["FleetConflict"];
             413: components["responses"]["FleetBodyTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["FleetUnprocessable"];
             429: components["responses"]["RateLimited"];
             503: components["responses"]["FleetsUnavailable"];
@@ -2377,7 +2406,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The flow's slug, its stable identity. */
+                /** @description The flow's slug, as `GET /flows` lists it (a product admin can change it). */
                 slug: string;
             };
             cookie?: never;
@@ -2472,6 +2501,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             413: components["responses"]["OttlLintBodyTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description The YAML doesn't parse, or isn't a collector configuration (a mapping): `configuration_invalid`, the reason in `details.errors`. */
             422: {
                 headers: {
@@ -2546,6 +2576,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description `configuration_invalid`: the YAML's `service.pipelines` has no `pipeline` (or the YAML doesn't parse), the version's YAML can't be run (empty, or holding a control character), or `useSavedRules` finds no saved rules for `pipeline` on the version; one error, in fixed words. Nothing was stored or spent. */
             422: {
                 headers: {
@@ -2656,7 +2687,7 @@ export interface operations {
                     "application/json": components["schemas"]["ValidateAnswer"];
                 };
             };
-            /** @description The request was not valid (`invalid_request`), or names a distribution or version the catalogue doesn't have (`collector_distribution_unknown`, `collector_version_unknown`) or a retired version (`collector_version_retired`), or a personal token sent no X-Telflo-Org, or one that isn't an organization's id (`organization_required`). */
+            /** @description The request was not valid (`invalid_request`), or names a distribution or version the catalogue doesn't have (`collector_distribution_unknown`, `collector_version_unknown`) or a retired version (`collector_version_retired`), or a personal token sent no X-Telflo-Org, or one that isn't a UUID (`organization_required`). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2668,6 +2699,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             413: components["responses"]["ValidateBodyTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description Over the token's 60 requests a minute (`rate_limited`), or the user's validations (`validation_rate_limited`). */
             429: {
                 headers: {
@@ -2732,6 +2764,7 @@ export interface operations {
                 };
             };
             413: components["responses"]["AnonymousValidateBodyTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description Over this address's 10 validations a minute or its one at a time, or every caller's 120 a minute or four at a time (`rate_limited`). */
             429: {
                 headers: {

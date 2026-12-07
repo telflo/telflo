@@ -124,6 +124,28 @@ release's images, Helm chart and Compose install are on its
   was published from a save the editor didn't show, and two publishes of
   one version at once now both succeed.
 
+### Fixed
+
+- The public API's OpenAPI document now matches what the API answers:
+  - An X-Telflo-Org that isn't a UUID is 400 `organization_required`; one
+    naming no organization the person can act in is 403
+    `organization_access_denied` (the document said 400 for both).
+  - A validation error's `componentPath` is the collector's `::` path
+    (`exporters::otlp/2`), not `section.component`.
+  - `GET /fleets` no longer lists a 404, nor `POST /fleets` a 422; the
+    group routes list 422 `variables_undefined`, and the group `PATCH` 409
+    `collector_group_is_default`.
+  - Every route that takes a body lists its 415 `unsupported_media_type`
+    (a body of another type than JSON, or of none).
+  - A test run's `failed` is the run's own failure; a failed rule is
+    `validation_failed`. Each rule's failure detail is described by kind,
+    with its misses and matches, and an example of a failed rule.
+  - A flow's slug can be changed by a product admin, and its description
+    is plain text, not Markdown.
+  - OTTL lint's escape example: `"\b"` parses (a backspace) and never
+    matches; `"\d"` doesn't parse.
+
+
 ## 0.2.6 - 2026-12-02
 
 ### Added

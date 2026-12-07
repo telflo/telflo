@@ -41,8 +41,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -95,8 +93,8 @@ paths:
           $ref: "#/components/responses/FleetConflict"
         "413":
           $ref: "#/components/responses/FleetBodyTooLarge"
-        "422":
-          $ref: "#/components/responses/FleetUnprocessable"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -193,6 +191,8 @@ paths:
           $ref: "#/components/responses/FleetConflict"
         "413":
           $ref: "#/components/responses/FleetBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/FleetUnprocessable"
         "429":
@@ -242,7 +242,9 @@ paths:
         hyphens, starting with a letter); `role`, when sent, must be that,
         `namespace` defaults to `telflo-collectors`, and only a gateway takes
         `replicas`. A server fleet's group takes none of the three. A name the
-        fleet's other groups have answers 409 `collector_group_name_taken`.
+        fleet's other groups have answers 409 `collector_group_name_taken`; a
+        version whose `${org:NAME}` variables have no value in the
+        organization, 422 `variables_undefined` (`details.names` lists them).
         Answers the group, with its `Location`.
       tags: [fleets]
       x-telflo-access: write
@@ -276,6 +278,8 @@ paths:
           $ref: "#/components/responses/FleetConflict"
         "413":
           $ref: "#/components/responses/FleetBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/FleetUnprocessable"
         "429":
@@ -321,8 +325,11 @@ paths:
         version must be published. A kubernetes-supervisor group's `namespace`
         (null: `telflo-collectors`) and a gateway's `replicas` (null: 1) change
         its settings; its name never changes (409 `collector_group_name_fixed`:
-        its Helm release is named after it). `role` isn't patchable. Fields
-        left out are unchanged.
+        its Helm release is named after it). A server fleet's group can be
+        renamed, but not the Default group (409 `collector_group_is_default`).
+        A version whose `${org:NAME}` variables have no value in the
+        organization answers 422 `variables_undefined` (`details.names` lists
+        them). `role` isn't patchable. Fields left out are unchanged.
       tags: [fleets]
       x-telflo-access: write
       requestBody:
@@ -350,6 +357,8 @@ paths:
           $ref: "#/components/responses/FleetConflict"
         "413":
           $ref: "#/components/responses/FleetBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/FleetUnprocessable"
         "429":
@@ -727,7 +736,8 @@ components:
         A refusal of the fleet's state: a taken label (`fleet_label_taken`) or
         group name (`collector_group_name_taken`), an archived fleet
         (`fleet_archived`), a Kubernetes group's rename
-        (`collector_group_name_fixed`), a group with no published version
+        (`collector_group_name_fixed`) or the Default group's
+        (`collector_group_is_default`), a group with no published version
         assigned (`collector_group_unassigned`) or settings that can't be read
         (`collector_group_settings_unreadable`), no valid default token
         (`enrollment_token_default_missing`), install links turned off
@@ -741,8 +751,10 @@ components:
       description: >-
         A version that isn't published (`configuration_version_not_published`),
         a platform that doesn't suit the fleet's type
-        (`fleet_type_not_installable`), or no group named where the fleet has
-        several (`collector_group_required`, with `details.groupIds`).
+        (`fleet_type_not_installable`), no group named where the fleet has
+        several (`collector_group_required`, with `details.groupIds`), or a
+        version whose organization variables have no value
+        (`variables_undefined`, with `details.names`).
       content:
         application/json:
           schema:
