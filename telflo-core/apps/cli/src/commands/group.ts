@@ -3,19 +3,16 @@
  * groups, in the UI's words. `list` is one call; `create` and `assign` are
  * the client's createGroup and assignVersion.
  *
- * - Without `--version`, a group is sent the configuration's highest
- *   published version; with nothing published, exit 4 (`output.ts`' words
- *   for NothingPublished).
- * - `assign` without `--group` changes the one group serving the
- *   configuration, else the fleet's Default group when it serves nothing;
- *   several serving, or none and a busy Default group, is a usage error
- *   (exit 2) naming the way on.
+ * - Each changes what collectors run, so nothing is picked: `create` needs
+ *   `--version`, and `assign` needs `--group` and `--version` (commander's
+ *   usage error, exit 2, before the login is read). A version that isn't
+ *   published is the API's 422.
  * - A group's role is fixed once made: `--role` is `create`'s only, and
  *   `node` (the Default group's) is refused before any call.
  */
 
 import { InvalidArgumentError, Option, type Command } from "commander";
-import type { AssignedVersion, CreatedGroup, KubernetesRole, PublishedVersionChoice } from "@telflo/client";
+import type { GroupVersion, KubernetesRole } from "@telflo/client";
 import { requireClient } from "../context.js";
 import { requireId } from "@telflo/login";
 import { KUBERNETES_ROLES } from "../ops/fleets.js";
@@ -42,20 +39,15 @@ export interface GroupCreateOptions extends GroupSettings {
   fleet: string;
   config: string;
   name: string;
-  version?: number | undefined;
+  version: number;
   role?: KubernetesRole | undefined;
 }
 
 export interface GroupAssignOptions extends GroupSettings {
   fleet: string;
   config: string;
-  group?: string | undefined;
-  version?: number | undefined;
-}
-
-/** How the version was chosen, in a few words after its number. */
-function versionWords(versionNumber: number, chosen: PublishedVersionChoice): string {
-  return chosen === "latestPublished" ? `v${versionNumber} (the highest published)` : `v${versionNumber}`;
+  group: string;
+  version: number;
 }
 
 /** `telflo group list --fleet <id>`: the fleet's groups, the Default group first. */
@@ -75,7 +67,7 @@ export async function groupCreate(options: GroupCreateOptions): Promise<void> {
   const fleetId = requireId(options.fleet, "fleet");
   const configurationId = requireId(options.config, "configuration");
   if (options.role === "node") throw new ExitError(NODE_ROLE_ON_CREATE_MESSAGE(fleetId), EXIT.USAGE);
-  const created: CreatedGroup = await requireClient().workflows.createGroup({
+  const created: GroupVersion = await requireClient().workflows.createGroup({
     fleetId,
     configurationId,
     name: options.name,
@@ -84,21 +76,14 @@ export async function groupCreate(options: GroupCreateOptions): Promise<void> {
     namespace: options.namespace,
     role: options.role,
   });
-  emit(created, () => terminalText(`Created group ${created.group.id} serving ${versionWords(created.versionNumber, created.chosen)}.`));
+  emit(created, () => terminalText(`Created group ${created.group.id} serving v${created.versionNumber}.`));
 }
-
-/** The group `assign` changed, in a few words, when the CLI chose it. */
-const GROUP_CHOSEN_WORDS: Readonly<Record<AssignedVersion["groupChosen"], string>> = {
-  given: "",
-  serving: " (the group serving this configuration)",
-  default: " (the fleet's Default group)",
-};
 
 /** `telflo group assign`: a group sent the configuration's version. */
 export async function groupAssign(options: GroupAssignOptions): Promise<void> {
   const fleetId = requireId(options.fleet, "fleet");
   const configurationId = requireId(options.config, "configuration");
-  const groupId = options.group === undefined ? undefined : requireId(options.group, "group");
+  const groupId = requireId(options.group, "group");
   const assigned = await requireClient().workflows.assignVersion({
     fleetId,
     groupId,
@@ -107,11 +92,7 @@ export async function groupAssign(options: GroupAssignOptions): Promise<void> {
     replicas: options.replicas,
     namespace: options.namespace,
   });
-  emit(assigned, () =>
-    terminalText(
-      `Group ${assigned.group.id}${GROUP_CHOSEN_WORDS[assigned.groupChosen]} now serves ${versionWords(assigned.versionNumber, assigned.chosen)}.`,
-    ),
-  );
+  emit(assigned, () => terminalText(`Group ${assigned.group.id} now serves v${assigned.versionNumber}.`));
 }
 
 export function registerGroupCommands(program: Command): void {
@@ -129,7 +110,7 @@ export function registerGroupCommands(program: Command): void {
     .requiredOption("--fleet <id>", "the fleet's id (telflo fleet list)")
     .requiredOption("--config <id>", "the configuration's id")
     .requiredOption("--name <name>", "the new group's name")
-    .option("--version <n>", "the version's number (default: the highest published)", positiveInteger)
+    .requiredOption("--version <n>", "the published version's number", positiveInteger)
     .option("--replicas <n>", "a gateway's replicas (kubernetes-supervisor fleets)", positiveInteger)
     .option("--namespace <namespace>", "a Kubernetes group's namespace")
     .addOption(new Option("--role <role>", "a Kubernetes group's role (cluster or gateway)").choices(KUBERNETES_ROLES))
@@ -137,11 +118,11 @@ export function registerGroupCommands(program: Command): void {
 
   group
     .command("assign")
-    .description("Send a configuration's version to a group: the one named, else the one serving it, else the fleet's free Default group")
+    .description("Send a configuration's published version to a group")
     .requiredOption("--fleet <id>", "the fleet's id (telflo fleet list)")
     .requiredOption("--config <id>", "the configuration's id")
-    .option("--group <id>", "the group (telflo group list --fleet <id>)")
-    .option("--version <n>", "the version's number (default: the highest published)", positiveInteger)
+    .requiredOption("--group <id>", "the group (telflo group list --fleet <id>)")
+    .requiredOption("--version <n>", "the published version's number (an older one rolls back)", positiveInteger)
     .option("--replicas <n>", "a gateway's replicas (kubernetes-supervisor fleets)", positiveInteger)
     .option("--namespace <namespace>", "a Kubernetes group's namespace")
     .action((options: GroupAssignOptions) => groupAssign(options));

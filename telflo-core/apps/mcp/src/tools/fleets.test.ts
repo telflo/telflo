@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { NO_GROUP_SERVES_MESSAGE, NOT_PUBLISHED_MESSAGE } from "../errors.js";
 import { call, connect, fakeApi, readySession } from "../../tests/support.js";
 
 /* The fleet tools against a fake TelfloApi, createGroup and assignVersion over it. */
@@ -18,7 +17,6 @@ const group = (overrides: Record<string, unknown> = {}) => ({
   versionNumber: null,
   ...overrides,
 });
-const configuration = (latestPublishedVersionNumber: number | null) => ({ id: CONFIG, latestVersionNumber: 4, latestPublishedVersionNumber });
 
 describe("the fleet tools", () => {
   it("lists fleets and a fleet's groups, and creates a fleet (its lifetime only when given)", async () => {
@@ -39,46 +37,41 @@ describe("the fleet tools", () => {
     const api = fakeApi();
     const client = await connect(readySession(api));
     expect((await call(client, "create_fleet", { label: "x", type: "server-supervisor" })).isError).toBe(true);
-    expect((await call(client, "create_group", { fleet_id: FLEET, configuration_id: CONFIG, name: "x", role: "node" })).isError).toBe(true);
+    expect((await call(client, "create_group", { fleet_id: FLEET, configuration_id: CONFIG, name: "x", version: 1, role: "node" })).isError).toBe(true);
     expect(api.fleets.create).not.toHaveBeenCalled();
     expect(api.fleets.createGroup).not.toHaveBeenCalled();
   });
 
-  it("creates a group on the highest published version, chosen saying so; nothing published is a tool error naming the way on", async () => {
+  it("creates a group on the version named: one POST, nothing read", async () => {
     const api = fakeApi();
-    api.configurations.get.mockResolvedValue(configuration(3) as never);
-    api.fleets.createGroup.mockResolvedValue(group({ name: "gateways", isDefault: false, configurationId: CONFIG, versionNumber: 3 }) as never);
+    const made = group({ name: "gateways", isDefault: false, configurationId: CONFIG, versionNumber: 3 });
+    api.fleets.createGroup.mockResolvedValue(made as never);
     const client = await connect(readySession(api));
-    const created = await call(client, "create_group", { fleet_id: FLEET, configuration_id: CONFIG, name: "gateways", role: "gateway", replicas: 2 });
-    expect(created.structured).toMatchObject({ versionNumber: 3, chosen: "latestPublished", group: { name: "gateways" } });
+    const created = await call(client, "create_group", { fleet_id: FLEET, configuration_id: CONFIG, name: "gateways", version: 3, role: "gateway", replicas: 2 });
+    expect(created.structured).toEqual({ group: made, versionNumber: 3 });
     expect(api.fleets.createGroup).toHaveBeenCalledWith(FLEET, { name: "gateways", configurationId: CONFIG, versionNumber: 3, replicas: 2, role: "gateway" });
-    api.configurations.get.mockResolvedValue(configuration(null) as never);
-    expect(await call(client, "create_group", { fleet_id: FLEET, configuration_id: CONFIG, name: "x" })).toMatchObject({
-      isError: true,
-      structured: { error: { message: NOT_PUBLISHED_MESSAGE(CONFIG), code: "nothing_published" } },
-    });
+    expect(api.configurations.get).not.toHaveBeenCalled();
   });
 
-  it("assigns to the group given, else the fleet's free Default group (groupChosen saying so); none free is a tool error", async () => {
+  it("assigns the version named to the group named: one PATCH, nothing read", async () => {
     const api = fakeApi();
-    api.configurations.get.mockResolvedValue(configuration(3) as never);
-    api.fleets.listGroups.mockResolvedValue({ items: [group()], nextCursor: null } as never);
-    api.fleets.updateGroup.mockResolvedValue(group({ configurationId: CONFIG, versionNumber: 3 }) as never);
+    const assigned = group({ configurationId: CONFIG, versionNumber: 2 });
+    api.fleets.updateGroup.mockResolvedValue(assigned as never);
     const client = await connect(readySession(api));
-    expect((await call(client, "assign_version", { fleet_id: FLEET, configuration_id: CONFIG })).structured).toMatchObject({
-      versionNumber: 3,
-      chosen: "latestPublished",
-      groupChosen: "default",
-    });
-    expect(api.fleets.updateGroup).toHaveBeenLastCalledWith(FLEET, GROUP, { configurationId: CONFIG, versionNumber: 3 });
-    expect((await call(client, "assign_version", { fleet_id: FLEET, configuration_id: CONFIG, group_id: GROUP, version: 2 })).structured).toMatchObject({
-      groupChosen: "given",
-      chosen: "given",
-    });
-    api.fleets.listGroups.mockResolvedValue({ items: [group({ configurationId: "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b", versionNumber: 1 })], nextCursor: null } as never);
-    expect(await call(client, "assign_version", { fleet_id: FLEET, configuration_id: CONFIG })).toMatchObject({
-      isError: true,
-      structured: { error: { message: NO_GROUP_SERVES_MESSAGE(FLEET) } },
-    });
+    const result = await call(client, "assign_version", { fleet_id: FLEET, configuration_id: CONFIG, group_id: GROUP, version: 2 });
+    expect(result.structured).toEqual({ group: assigned, versionNumber: 2 });
+    expect(api.fleets.updateGroup).toHaveBeenCalledWith(FLEET, GROUP, { configurationId: CONFIG, versionNumber: 2 });
+    expect(api.fleets.listGroups).not.toHaveBeenCalled();
+    expect(api.configurations.get).not.toHaveBeenCalled();
+  });
+
+  it("refuses an assign without group_id or version, and a create without version, before any call", async () => {
+    const api = fakeApi();
+    const client = await connect(readySession(api));
+    expect((await call(client, "assign_version", { fleet_id: FLEET, configuration_id: CONFIG, version: 2 })).isError).toBe(true);
+    expect((await call(client, "assign_version", { fleet_id: FLEET, configuration_id: CONFIG, group_id: GROUP })).isError).toBe(true);
+    expect((await call(client, "create_group", { fleet_id: FLEET, configuration_id: CONFIG, name: "x" })).isError).toBe(true);
+    expect(api.fleets.updateGroup).not.toHaveBeenCalled();
+    expect(api.fleets.createGroup).not.toHaveBeenCalled();
   });
 });

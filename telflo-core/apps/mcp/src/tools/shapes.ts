@@ -19,4 +19,4 @@ export const versionNumber = z.number().int().min(1);
 export const yamlText = z.string().describe("A collector configuration's YAML, exactly as it should be stored or checked.");
 
 /** Which version a workflow used: the one given, the latest, or the highest published. */
-export const choice = z.enum(["given", "latest", "latestPublished"]);
+export const choice = z.enum(["given", "latest"]);

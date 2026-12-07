@@ -52,15 +52,14 @@ export {
   type VersionRules,
 } from "./workflows/configurations.js";
 export type { CollectorOfInput, CollectorPin } from "./workflows/collector.js";
-export type {
-  AssignedVersion,
-  AssignVersionInput,
-  CollectorGroup,
-  CreatedGroup,
-  CreateGroupInput,
-  GroupChoice,
-  KubernetesRole,
-  PublishedVersionChoice,
+export {
+  ASSIGN_NEEDS_GROUP_MESSAGE,
+  GROUP_NEEDS_VERSION_MESSAGE,
+  type AssignVersionInput,
+  type CollectorGroup,
+  type CreateGroupInput,
+  type GroupVersion,
+  type KubernetesRole,
 } from "./workflows/fleets.js";
 export {
   BACKOFF_AFTER_POLLS,
@@ -85,7 +84,7 @@ export {
   type VersionSource,
   type WaitForRunOptions,
 } from "./workflows/test-runs.js";
-export { AmbiguousGroup, NoGroupServes, NoSuchVersion, NothingPublished, RunTimedOut, SavedNotPublished } from "./workflows/errors.js";
+export { NoSuchVersion, RunTimedOut, SavedNotPublished } from "./workflows/errors.js";
 export {
   convertRule,
   normalizeTestSpec,

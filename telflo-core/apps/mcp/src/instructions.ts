@@ -13,7 +13,7 @@ The loop: find, read, edit, check, save, test, publish, assign.
    or "new" for the next version. Read versionNumber from the result: never assume it.
 4. Test the stored version (run_test with configuration_id).
 5. Publish it (publish_configuration_version, or push with publish), then send it to
-   a fleet's group (assign_version).
+   a fleet's group (assign_version, naming the group and the version).
 
 The collector a check runs on: explicit collector_version and distribution first, then
 the pin of the configuration_id given, then the server's default. A YAML that belongs
@@ -34,7 +34,7 @@ Once a spec passes on a stored version, run it with rules "save" and that versio
 number to keep its rules on the version's Validation tab.
 
 Fleets: create_fleet makes a fleet whose Default group serves nothing; assign_version
-sends it a published version. Installing a collector is the person's to do, with
+sends a group a published version, both named (list_groups gives the group's id). Installing a collector is the person's to do, with
 \`telflo fleet install\`: its command holds the fleet's credentials, so no tool returns it.
 
 Errors name the way on (a tool or an argument). A 401 means the token expired or was

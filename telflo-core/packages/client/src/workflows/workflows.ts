@@ -12,14 +12,7 @@ import {
   type VersionRules,
 } from "./configurations.js";
 import { collectorOf, type CollectorOfInput, type CollectorPin } from "./collector.js";
-import {
-  assignVersion,
-  createGroup,
-  type AssignedVersion,
-  type AssignVersionInput,
-  type CreatedGroup,
-  type CreateGroupInput,
-} from "./fleets.js";
+import { assignVersion, createGroup, type AssignVersionInput, type CreateGroupInput, type GroupVersion } from "./fleets.js";
 import {
   runTests,
   saveRules,
@@ -58,10 +51,10 @@ export interface WorkflowDependencies {
 
 /** The shared workflows: the configurations' (configurations.ts), the collector's (collector.ts), the fleets' (fleets.ts) and the test runs' (test-runs.ts). */
 export interface Workflows {
-  /** A group of a fleet assigned a configuration's version: the group named or picked, the version given or the highest published. */
-  assignVersion(input: AssignVersionInput): Promise<AssignedVersion>;
-  /** A new group of a fleet, serving a configuration's version: the one given, or the highest published. */
-  createGroup(input: CreateGroupInput): Promise<CreatedGroup>;
+  /** The named group of a fleet assigned a configuration's named version. */
+  assignVersion(input: AssignVersionInput): Promise<GroupVersion>;
+  /** A new group of a fleet, serving a configuration's named version. */
+  createGroup(input: CreateGroupInput): Promise<GroupVersion>;
   /** The collector a version is pinned to: the one given, or the latest. */
   collectorOf(input: CollectorOfInput): Promise<CollectorPin>;
   /** A version with its YAML: the one given, or the latest. */

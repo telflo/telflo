@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  AmbiguousGroup,
-  NoGroupServes,
   NoSuchVersion,
-  NothingPublished,
   RunTimedOut,
   SavedNotPublished,
   TelfloApiError,
@@ -12,7 +9,7 @@ import {
   TestSpecError,
 } from "@telflo/client";
 import { LoginError } from "@telflo/login";
-import { errorResult, failureOf, NO_GROUP_SERVES_MESSAGE, NOT_PUBLISHED_MESSAGE, READ_ONLY_TOKEN_MESSAGE, SEVERAL_SERVING_MESSAGE, SIGN_IN_AGAIN, UNEXPECTED_FAILURE_MESSAGE } from "./errors.js";
+import { errorResult, failureOf, READ_ONLY_TOKEN_MESSAGE, SIGN_IN_AGAIN, UNEXPECTED_FAILURE_MESSAGE } from "./errors.js";
 
 /* A failure's words as a tool error: fixed words, each naming the way on, never a token. */
 
@@ -44,11 +41,6 @@ describe("failureOf", () => {
   });
 
   it("words the workflows' errors, each naming the tool or the argument that is the way on", () => {
-    expect(failureOf(new NothingPublished(ID))).toEqual({ message: NOT_PUBLISHED_MESSAGE(ID), code: "nothing_published", status: null });
-    expect(NOT_PUBLISHED_MESSAGE(ID)).toContain("publish_configuration_version");
-    expect(failureOf(new AmbiguousGroup(ID, ["a", "b"]))).toEqual({ message: SEVERAL_SERVING_MESSAGE(["a", "b"]), code: "collector_group_ambiguous", status: null });
-    expect(SEVERAL_SERVING_MESSAGE(["a"])).toContain("group_id");
-    expect(failureOf(new NoGroupServes(ID))).toEqual({ message: NO_GROUP_SERVES_MESSAGE(ID), code: "no_group_serves", status: null });
     expect(failureOf(new NoSuchVersion(ID, 9))).toMatchObject({ code: "configuration_version_not_found" });
     expect(failureOf(new RunTimedOut("r1", 3_000, "running"))).toMatchObject({ code: "test_run_not_ended" });
     expect(failureOf(new SavedNotPublished(4, new TelfloApiError(503, "opamp_server_unavailable", "Unavailable.")))).toEqual({

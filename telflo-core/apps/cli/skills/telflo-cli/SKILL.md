@@ -108,7 +108,7 @@ telflo ottl lint config.yaml                      # every OTTL expression parses
 telflo validate config.yaml --config <id>         # a real collector, on that configuration's pin (exit 4 = invalid)
 telflo config push <id> -f config.yaml --new --publish  # the next version (validated first), and published
 telflo test --spec test.yaml --config <id>        # exit 4 = a rule failed
-telflo group assign --fleet <fleet-id> --config <id>   # the published version to the fleet's group serving it
+telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>   # that published version to that group
 ```
 
 ## Which collector runs (validate and test)
@@ -153,15 +153,11 @@ change**:
 - A 409 (`configuration_version_changed` or
   `configuration_version_published`) means someone changed it meanwhile:
   run the push again.
-- `group assign` and `group create` send the highest published version
-  unless `--version` names one; with nothing published they exit 4
-  (`config push --publish` or `config publish` first).
-- `group assign` updates the fleet's one group serving that
-  configuration, or the one `--group <id>` names (`telflo group list
-  --fleet <fleet-id>`). With no `--group` and no group serving it, the
-  fleet's Default group is assigned if it serves no version yet (a new
-  fleet's first assign); otherwise it exits 2: name a group, or make one
-  with `telflo group create --fleet <fleet-id> --config <id> --name <name>`.
+- `group assign` needs `--group` and `--version`, and `group create`
+  needs `--version`: they change what collectors run, so nothing is picked.
+  Use the version you tested and published (the push's `versionNumber`),
+  never a guess; `telflo group list --fleet <fleet-id>` gives the group's
+  id. A draft is the API's refusal (exit 1): publish it first.
 
 ## Lint OTTL before you push
 
@@ -181,7 +177,8 @@ fleet:
 
 ```bash
 telflo fleet create --label <l> --type <server or kubernetes-supervisor>
-telflo group assign --fleet <fleet-id> --config <id>   # the new fleet's Default group now serves the published version
+telflo group list --fleet <fleet-id>                   # the Default group's id
+telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>
 ```
 
 Then, only when the user asks for the command in a file, make the file
@@ -196,9 +193,8 @@ telflo fleet install <fleet-id> --platform <docker, linux or kubernetes> > insta
 ```
 
 A new fleet's Default group serves nothing, so the first `group assign`
-assigns it; later ones update the group serving that configuration
-(`--group <id>` names one: `telflo group list --fleet <fleet-id>`; `telflo
-group create` makes another). `fleet install` prints the command to run on the target host
+names it (`telflo group create` makes another group). `fleet install`
+prints the command to run on the target host
 or cluster: the command on stdout only, notes on stderr. **The command
 holds the fleet's credentials:** don't run it on the user's workstation
 unless that is the target, don't show it, hand it over only as the user
@@ -249,5 +245,5 @@ saved.
 | exit 1, "Couldn't validate (not a verdict…)" | the validator is unavailable: nothing was checked | try again later |
 | exit 4 on test | a rule failed, or the run failed | read `results` and `errorMessage` in `--json` |
 | exit 1, "Rate limited: try again in N s." | the server's limit, after three retries | wait, then run it again |
-| exit 1 on `fleet install`, "Assign a published version to this group first" | the group serves no version yet (a new fleet) | `telflo group assign --fleet <fleet-id> --config <id>` first |
+| exit 1 on `fleet install`, "Assign a published version to this group first" | the group serves no version yet (a new fleet) | `telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>` first |
 | exit 1 on `fleet install`, "several groups" | a Kubernetes fleet with more than one group | pass `--group <id>` (`telflo group list --fleet <fleet-id>`) |

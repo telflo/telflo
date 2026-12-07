@@ -204,7 +204,7 @@ describe("@telflo/client against the real server", () => {
     expect((await api.configurations.listVersions(configuration.id)).items).toHaveLength(2);
   });
 
-  it("makes a fleet, reads it back, creates a group on the highest published version and assigns it another", async () => {
+  it("makes a fleet, reads it back, creates a group on a named version and assigns it another", async () => {
     const api = await clientOfNewOrganization();
     const workflows = createWorkflows({ api });
     const configuration = await api.configurations.create({ name: `edge-${randomUUID()}`, yaml: YAML("one") });
@@ -214,7 +214,7 @@ describe("@telflo/client against the real server", () => {
     const fleet = await api.fleets.create({ label: `edge-${randomUUID()}`, type: "server" });
     expect(await api.fleets.get(fleet.id)).toMatchObject({ id: fleet.id, label: fleet.label, type: "server", status: "active" });
 
-    const created = await workflows.createGroup({ fleetId: fleet.id, name: "edge-east", configurationId: configuration.id });
+    const created = await workflows.createGroup({ fleetId: fleet.id, name: "edge-east", configurationId: configuration.id, version: 2 });
     expect(created).toMatchObject({ versionNumber: 2, group: { name: "edge-east", configurationId: configuration.id, versionNumber: 2 } });
 
     const assigned = await workflows.assignVersion({ fleetId: fleet.id, groupId: created.group.id, configurationId: configuration.id, version: 1 });

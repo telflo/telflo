@@ -14,16 +14,15 @@ release's images, Helm chart and Compose install are on its
 - `@telflo/client` (`telflo-core/packages/client`), not yet published: a
   typed client of the public API, with one method per operation of its
   OpenAPI document and types generated from it, the test spec format, and
-  the workflows the CLI and the MCP server share. The `telflo` CLI is
-  built on it, and the MCP server will be. Its first workflows pull a
-  configuration's version, push a text as a draft's new text or as the next version
-  (validated, and published if asked), read a version's validation
-  rules, find the collector a version is pinned to, to validate or test a
-  local file on it, create a fleet's group or assign it a version (the
-  highest published when none is named; without a group, the one serving
-  the configuration, or a new fleet's Default group), and run a test spec
-  on a text or a stored version (its rules, saved first, or the version's
-  saved ones) and wait for the run to end.
+  the workflows the CLI and the MCP server share. The `telflo` CLI and the
+  MCP server are built on it. Its first workflows pull a configuration's
+  version, push a text as a draft's new text or as the next version
+  (validated, and published if asked), read and save a version's
+  validation rules, find the collector a version is pinned to, to
+  validate or test a local file on it, create a fleet's group or assign a
+  named group a named published version, and run a test spec on a text or
+  a stored version (its rules, saved first, or the version's saved ones)
+  and wait for the run to end.
 - The Telflo MCP server (`telflo-core/apps/mcp`, `telflo-mcp` 0.1.0),
   not yet published: Telflo's configurations, validation, OTTL lint,
   pipeline tests, flows and fleets as 20 tools for an AI assistant such as
@@ -100,10 +99,12 @@ release's images, Helm chart and Compose install are on its
   - `config rules <id>` is `config rules show <id>`, and `config rules
     save <id> --version <n> --spec <file>` saves a test spec's rules to a
     version without running them (`test --save` saves, then runs).
-  - `telflo deploy` is replaced by `telflo group create` (a new group) and
-    `telflo group assign` (a group sent a version: the one named, else the
-    one serving the configuration, else a new fleet's Default group), and
-    `telflo fleet groups <id>` by `telflo group list --fleet <id>`.
+  - `telflo deploy` is replaced by `telflo group create --version <n>` (a
+    new group) and `telflo group assign --group <id> --version <n>` (a
+    group sent a published version), and `telflo fleet groups <id>` by
+    `telflo group list --fleet <id>`. Both name the version, and `assign`
+    the group: nothing is picked (`deploy` sent the published version to
+    the group it found).
   - `config get --json` no longer holds the latest YAML (`config pull`
     gives it), `config list` has no collector column, and `config publish`
     names the configuration by its id.

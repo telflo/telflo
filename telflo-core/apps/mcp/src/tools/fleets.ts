@@ -1,6 +1,7 @@
 /*
  * The fleets: list and create them, list a fleet's groups, create a group
- * serving a configuration's version, and assign a version to a group.
+ * serving a configuration's version, and assign a version to a group. Each
+ * write names its group and version: nothing is picked for the model.
  * There is no install command: it holds the fleet's bearer, and a tool's
  * result lands in the model's context and the host's transcript (the
  * server's instructions point to `telflo fleet install`).
@@ -12,7 +13,7 @@ import { z } from "zod";
 import { everyOf } from "../choices.js";
 import type { Session } from "../session.js";
 import { defineTool, READ, WRITE, WRITE_IDEMPOTENT } from "../tool.js";
-import { apiObject, choice, configurationId, fleetId, listOf, versionNumber } from "./shapes.js";
+import { apiObject, configurationId, fleetId, listOf, versionNumber } from "./shapes.js";
 
 type CreateFleetRequest = BodyOf<"createFleet">;
 
@@ -82,16 +83,16 @@ export function registerFleetTools(server: McpServer, session: Session): void {
       name: "create_group",
       title: "Create group",
       description:
-        "A new collector group serving a configuration's version: the one given, else the highest published (`chosen` says which; nothing published is an error). On a kubernetes-supervisor fleet a group named cluster is the Cluster, any other a gateway pool.",
+        "A new collector group serving a configuration's published version, named by its number (get_configuration lists them; a draft is the API's refusal). On a kubernetes-supervisor fleet a group named cluster is the Cluster, any other a gateway pool.",
       input: z.strictObject({
         fleet_id: fleetId,
         configuration_id: configurationId,
         name: z.string().describe("The new group's name."),
-        version: versionNumber.optional().describe("The version's number; left out, the highest published."),
+        version: versionNumber.describe("The published version's number."),
         role: z.enum(NEW_GROUP_ROLES).optional().describe("A Kubernetes group's role; it must match its name, and is fixed once made."),
         ...groupSettings,
       }),
-      output: z.strictObject({ group: apiObject, versionNumber, chosen: choice }),
+      output: z.strictObject({ group: apiObject, versionNumber }),
       annotations: WRITE,
     },
     async ({ fleet_id, configuration_id, name, version, role, replicas, namespace }, client) =>
@@ -105,15 +106,15 @@ export function registerFleetTools(server: McpServer, session: Session): void {
       name: "assign_version",
       title: "Assign version",
       description:
-        "Send a configuration's version to a group: the version given, else the highest published; the group given, else the one serving the configuration, else the fleet's Default group when it serves nothing. `chosen` and `groupChosen` say which. Several groups serving it, or none and a busy Default group, is an error naming the way on.",
+        "Send a configuration's published version to a fleet's group, both named: group_id from list_groups (a new fleet's Default group serves nothing), version from get_configuration. An older version rolls back. A draft is the API's refusal.",
       input: z.strictObject({
         fleet_id: fleetId,
         configuration_id: configurationId,
-        group_id: z.uuid().optional().describe("The group's id (list_groups)."),
-        version: versionNumber.optional().describe("The version's number; left out, the highest published."),
+        group_id: z.uuid().describe("The group's id (list_groups)."),
+        version: versionNumber.describe("The published version's number."),
         ...groupSettings,
       }),
-      output: z.strictObject({ group: apiObject, versionNumber, chosen: choice, groupChosen: z.enum(["given", "serving", "default"]) }),
+      output: z.strictObject({ group: apiObject, versionNumber }),
       annotations: WRITE_IDEMPOTENT,
     },
     async ({ fleet_id, configuration_id, group_id, version, replicas, namespace }, client) =>

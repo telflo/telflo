@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
 import { deleteCredentials, saveCredentials } from "@telflo/login";
-import { NO_GROUP_SERVES_MESSAGE, NOT_PUBLISHED_MESSAGE, SEVERAL_SERVING_MESSAGE } from "../output.js";
 import { NO_GROUPS_MESSAGE, NODE_ROLE_ON_CREATE_MESSAGE } from "./group.js";
 
 /*
@@ -41,18 +40,6 @@ function group(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function configuration(latestPublishedVersionNumber: number | null) {
-  return {
-    id: CONFIG,
-    name: "prod",
-    description: "",
-    organizationId: ORG,
-    updatedAt: AT,
-    latestVersionNumber: 4,
-    latestPublishedVersionNumber,
-  };
-}
-
 async function cli(args: readonly string[]): Promise<CliRun> {
   const ran = await runCli(args);
   expect([ran.stdout, ran.stderr].some((text) => text.includes(token))).toBe(false);
@@ -86,10 +73,10 @@ describe("telflo group list", () => {
 });
 
 describe("telflo group create", () => {
-  it("creates the group on the highest published version, and says which", async () => {
-    fake.api.configurations.get.mockResolvedValue(configuration(3));
-    fake.api.fleets.createGroup.mockResolvedValue(group({ id: OTHER_GROUP, name: "gateways", isDefault: false, configurationId: CONFIG, versionNumber: 3 }) as never);
-    const result = await cli(["group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "gateways", "--role", "gateway", "--replicas", "2"]);
+  it("creates the group on the version named, and says so; --json is the workflow's result", async () => {
+    const made = group({ id: OTHER_GROUP, name: "gateways", isDefault: false, configurationId: CONFIG, versionNumber: 3 });
+    fake.api.fleets.createGroup.mockResolvedValue(made as never);
+    const result = await cli(["group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "gateways", "--version", "3", "--role", "gateway", "--replicas", "2"]);
     expect(result.code).toBe(0);
     expect(fake.api.fleets.createGroup).toHaveBeenCalledWith(FLEET, {
       name: "gateways",
@@ -98,97 +85,62 @@ describe("telflo group create", () => {
       replicas: 2,
       role: "gateway",
     });
-    expect(result.stdout).toBe(`Created group ${OTHER_GROUP} serving v3 (the highest published).\n`);
-  });
-
-  it("sends --version as given, with no read of the configuration; --json is the workflow's result", async () => {
-    const made = group({ id: OTHER_GROUP, name: "edge", isDefault: false, configurationId: CONFIG, versionNumber: 2 });
-    fake.api.fleets.createGroup.mockResolvedValue(made as never);
-    const result = await cli(["--json", "group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "edge", "--version", "2"]);
     expect(fake.api.configurations.get).not.toHaveBeenCalled();
-    expect(JSON.parse(result.stdout)).toEqual({ group: made, versionNumber: 2, chosen: "given" });
+    expect(result.stdout).toBe(`Created group ${OTHER_GROUP} serving v3.\n`);
+    const json = await cli(["--json", "group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "gateways", "--version", "3"]);
+    expect(JSON.parse(json.stdout)).toEqual({ group: made, versionNumber: 3 });
   });
 
-  it("refuses --role node, a missing --name and a malformed id before the login is read (exit 2)", async () => {
+  it("refuses no --version, --role node, a missing --name and a malformed id before the login is read (exit 2)", async () => {
     deleteCredentials();
-    const node = await cli(["group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "x", "--role", "node"]);
+    expect((await cli(["group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "x"])).code).toBe(2);
+    const node = await cli(["group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "x", "--version", "1", "--role", "node"]);
     expect(node.code).toBe(2);
     expect(node.stderr).toBe(`error: ${NODE_ROLE_ON_CREATE_MESSAGE(FLEET)}\n`);
-    expect((await cli(["group", "create", "--fleet", FLEET, "--config", CONFIG])).code).toBe(2);
-    expect((await cli(["group", "create", "--fleet", "prod", "--config", CONFIG, "--name", "x"])).code).toBe(2);
+    expect((await cli(["group", "create", "--fleet", FLEET, "--config", CONFIG, "--version", "1"])).code).toBe(2);
+    expect((await cli(["group", "create", "--fleet", "prod", "--config", CONFIG, "--name", "x", "--version", "1"])).code).toBe(2);
     expect(fake.clients).toHaveLength(0);
   });
 
-  it("says to publish first when nothing is published (exit 4), and passes the API's refusals on", async () => {
-    fake.api.configurations.get.mockResolvedValue(configuration(null));
-    const unpublished = await cli(["group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "x"]);
-    expect(unpublished.code).toBe(4);
-    expect(unpublished.stderr).toBe(`error: ${NOT_PUBLISHED_MESSAGE(CONFIG)}\n`);
+  it("passes the API's refusals on: a taken name, a version that isn't published", async () => {
     fake.api.fleets.createGroup.mockRejectedValue(refusal(409, "collector_group_name_taken", "A group with this name exists."));
     const taken = await cli(["--json", "group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "x", "--version", "2"]);
     expect(taken.code).toBe(1);
     expect(JSON.parse(taken.stderr)).toEqual({ error: { code: "collector_group_name_taken", message: "A group with this name exists.", status: 409 } });
+    fake.api.fleets.createGroup.mockRejectedValue(refusal(422, "configuration_version_not_published", "That version isn't published."));
+    const draft = await cli(["group", "create", "--fleet", FLEET, "--config", CONFIG, "--name", "x", "--version", "4"]);
+    expect(draft.code).toBe(1);
+    expect(draft.stderr).toBe("error: That version isn't published.\n");
   });
 });
 
 describe("telflo group assign", () => {
-  it("--group: sends that group the version (a PATCH), no list read", async () => {
-    fake.api.fleets.updateGroup.mockResolvedValue(group({ configurationId: CONFIG, versionNumber: 2 }) as never);
+  it("sends the named group the named version (one PATCH, nothing read), and says so; --json is the workflow's result", async () => {
+    const assigned = group({ configurationId: CONFIG, versionNumber: 2 });
+    fake.api.fleets.updateGroup.mockResolvedValue(assigned as never);
     const result = await cli(["group", "assign", "--fleet", FLEET, "--config", CONFIG, "--group", GROUP.toUpperCase(), "--version", "2", "--namespace", "otel"]);
     expect(result.code).toBe(0);
     expect(fake.api.fleets.listGroups).not.toHaveBeenCalled();
+    expect(fake.api.configurations.get).not.toHaveBeenCalled();
     expect(fake.api.fleets.updateGroup).toHaveBeenCalledWith(FLEET, GROUP, { configurationId: CONFIG, versionNumber: 2, namespace: "otel" });
     expect(result.stdout).toBe(`Group ${GROUP} now serves v2.\n`);
+    const json = await cli(["--json", "group", "assign", "--fleet", FLEET, "--config", CONFIG, "--group", GROUP, "--version", "2"]);
+    expect(JSON.parse(json.stdout)).toEqual({ group: assigned, versionNumber: 2 });
   });
 
-  it("without --group: the group serving the configuration, else the fleet's free Default group, and says which", async () => {
-    fake.api.configurations.get.mockResolvedValue(configuration(3));
-    fake.api.fleets.listGroups.mockResolvedValue({
-      items: [group(), group({ id: OTHER_GROUP, name: "gateways", isDefault: false, configurationId: CONFIG.toUpperCase(), versionNumber: 2 })],
-      nextCursor: null,
-    } as never);
-    fake.api.fleets.updateGroup.mockResolvedValue(group({ id: OTHER_GROUP, name: "gateways", isDefault: false, configurationId: CONFIG, versionNumber: 3 }) as never);
-    const serving = await cli(["group", "assign", "--fleet", FLEET, "--config", CONFIG]);
-    expect(serving.code).toBe(0);
-    expect(fake.api.fleets.updateGroup).toHaveBeenLastCalledWith(FLEET, OTHER_GROUP, { configurationId: CONFIG, versionNumber: 3 });
-    expect(serving.stdout).toBe(`Group ${OTHER_GROUP} (the group serving this configuration) now serves v3 (the highest published).\n`);
-
-    fake.api.fleets.listGroups.mockResolvedValue({ items: [group()], nextCursor: null } as never);
-    fake.api.fleets.updateGroup.mockResolvedValue(group({ configurationId: CONFIG, versionNumber: 3 }) as never);
-    const json = await cli(["--json", "group", "assign", "--fleet", FLEET, "--config", CONFIG]);
-    expect(fake.api.fleets.updateGroup).toHaveBeenLastCalledWith(FLEET, GROUP, { configurationId: CONFIG, versionNumber: 3 });
-    expect(JSON.parse(json.stdout)).toMatchObject({ versionNumber: 3, chosen: "latestPublished", groupChosen: "default" });
-  });
-
-  it("several groups serving is exit 2 listing them; none and a busy Default group is exit 2 naming the way on", async () => {
-    fake.api.configurations.get.mockResolvedValue(configuration(3));
-    fake.api.fleets.listGroups.mockResolvedValue({
-      items: [
-        group({ configurationId: CONFIG, versionNumber: 2 }),
-        group({ id: OTHER_GROUP, name: "gateways", isDefault: false, configurationId: CONFIG, versionNumber: 2 }),
-      ],
-      nextCursor: null,
-    } as never);
-    const several = await cli(["--json", "group", "assign", "--fleet", FLEET, "--config", CONFIG]);
-    expect(several.code).toBe(2);
-    expect(JSON.parse(several.stderr)).toEqual({
-      error: { code: "collector_group_ambiguous", message: SEVERAL_SERVING_MESSAGE([GROUP, OTHER_GROUP]), status: null },
-    });
-    fake.api.fleets.listGroups.mockResolvedValue({
-      items: [group({ configurationId: "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b", versionNumber: 1 })],
-      nextCursor: null,
-    } as never);
-    const none = await cli(["group", "assign", "--fleet", FLEET, "--config", CONFIG]);
-    expect(none.code).toBe(2);
-    expect(none.stderr).toBe(`error: ${NO_GROUP_SERVES_MESSAGE(FLEET)}\n`);
-    expect(fake.api.fleets.updateGroup).not.toHaveBeenCalled();
-  });
-
-  it("refuses a malformed id before the login is read (exit 2); a version not published is the API's 422", async () => {
+  it("refuses no --group, no --version and a malformed id before the login is read (exit 2)", async () => {
     deleteCredentials();
-    expect((await cli(["group", "assign", "--fleet", FLEET, "--config", CONFIG, "--group", "default"])).code).toBe(2);
+    for (const args of [
+      ["--fleet", FLEET, "--config", CONFIG, "--version", "2"],
+      ["--fleet", FLEET, "--config", CONFIG, "--group", GROUP],
+      ["--fleet", FLEET, "--config", CONFIG, "--group", "default", "--version", "2"],
+    ]) {
+      expect((await cli(["group", "assign", ...args])).code).toBe(2);
+    }
     expect(fake.clients).toHaveLength(0);
-    saveCredentials({ version: 1, server: SERVER, token, kind: "person", tokenName: "laptop", organizationId: ORG });
+  });
+
+  it("a version that isn't published is the API's 422 (exit 1)", async () => {
     fake.api.fleets.updateGroup.mockRejectedValue(refusal(422, "configuration_version_not_published", "That version isn't published."));
     const refused = await cli(["group", "assign", "--fleet", FLEET, "--config", CONFIG, "--group", GROUP, "--version", "4"]);
     expect(refused.code).toBe(1);

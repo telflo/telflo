@@ -1,23 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
-import { TelfloApiError } from "../api/errors.js";
+import { TelfloApiError, TelfloArgumentError } from "../api/errors.js";
 import type { TelfloApi } from "../api/telflo-api.js";
-import { AmbiguousGroup, NoGroupServes, NothingPublished } from "./errors.js";
-import { pickGroup } from "./fleets.js";
+import { ASSIGN_NEEDS_GROUP_MESSAGE, GROUP_NEEDS_VERSION_MESSAGE, type AssignVersionInput, type CreateGroupInput } from "./fleets.js";
 import { createWorkflows } from "./workflows.js";
 
 /*
- * The fleets' workflows over a mock TelfloApi (the phase 5 table's rows,
- * tagged), and the group picking the old CLI's `resolveDeployTarget` did
- * (its tests, ported where the behavior stays).
+ * The fleets' workflows over a mock TelfloApi (the phase 5 and phase 13
+ * tables' rows, tagged): each sends the group and the version named, in
+ * one call, and nothing is picked for the caller.
  */
 
 const FLEET = "5b0f6a51-7c55-4e44-9a0c-1f2d3e4f5a6b";
 const CONFIG = "1d6f1c7e-2b9a-4a35-9c55-0e3f6f8f2a11";
-const OTHER_CONFIG = "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d";
 const G1 = "aaaaaaaa-1111-4111-8111-111111111111";
 const G2 = "bbbbbbbb-2222-4222-8222-222222222222";
 
-const groupOf = (id: string, configurationId: string | null, overrides: Record<string, unknown> = {}) => ({
+const groupOf = (id: string, overrides: Record<string, unknown> = {}) => ({
   id,
   fleetId: FLEET,
   name: `group ${id.slice(0, 4)}`,
@@ -25,114 +23,44 @@ const groupOf = (id: string, configurationId: string | null, overrides: Record<s
   role: null,
   namespace: null,
   replicas: null,
-  assignedPublishedVersionId: configurationId === null ? null : "cccccccc-3333-4333-8333-333333333333",
-  configurationId,
-  versionNumber: configurationId === null ? null : 1,
+  assignedPublishedVersionId: "cccccccc-3333-4333-8333-333333333333",
+  configurationId: CONFIG,
+  versionNumber: 1,
   createdAt: "2026-12-05T00:00:00.000Z",
   updatedAt: "2026-12-05T00:00:00.000Z",
   ...overrides,
 });
 
-const freeDefault = (id = G1) => groupOf(id, null, { isDefault: true, name: "Default" });
-
-/** The operations the workflows call, each a mock; anything else is absent, so a stray call fails. */
-function mockApi(groups: ReturnType<typeof groupOf>[] = [], latestPublishedVersionNumber: number | null = 7) {
-  const configurations = { get: vi.fn().mockResolvedValue({ id: CONFIG, latestVersionNumber: 9, latestPublishedVersionNumber }) };
+/** The operations the workflows may call, each a mock; anything else is absent, so a stray call (a configuration read, a group list) fails. */
+function mockApi() {
   const fleets = {
-    listGroups: vi.fn().mockResolvedValue({ items: groups, nextCursor: null }),
-    createGroup: vi.fn(async (_fleetId: string, body: Record<string, unknown>) => groupOf(G2, CONFIG, body)),
-    updateGroup: vi.fn(async (_fleetId: string, groupId: string, body: Record<string, unknown>) => groupOf(groupId, CONFIG, body)),
+    createGroup: vi.fn(async (_fleetId: string, body: Record<string, unknown>) => groupOf(G2, body)),
+    updateGroup: vi.fn(async (_fleetId: string, groupId: string, body: Record<string, unknown>) => groupOf(groupId, body)),
   };
-  const api = { configurations, fleets } as unknown as TelfloApi;
-  return { configurations, fleets, workflows: createWorkflows({ api }) };
+  const api = { fleets } as unknown as TelfloApi;
+  return { fleets, workflows: createWorkflows({ api }) };
 }
 
-describe("pickGroup [5.9]", () => {
-  it("the one group serving the configuration, its id compared ignoring case", () => {
-    expect(pickGroup([groupOf(G1, OTHER_CONFIG), groupOf(G2, CONFIG.toUpperCase())], FLEET, CONFIG)).toEqual({ groupId: G2, groupChosen: "serving" });
-  });
-
-  it("a group serving it wins over the free Default group", () => {
-    expect(pickGroup([freeDefault(), groupOf(G2, CONFIG)], FLEET, CONFIG)).toEqual({ groupId: G2, groupChosen: "serving" });
-  });
-
-  it("none serving it: the fleet's Default group when it serves nothing (a new fleet's first assignment)", () => {
-    expect(pickGroup([freeDefault(), groupOf(G2, OTHER_CONFIG)], FLEET, CONFIG)).toEqual({ groupId: G1, groupChosen: "default" });
-  });
-
-  it("a Default group serving something, or another unassigned group, is never taken: NoGroupServes", () => {
-    for (const groups of [
-      [freeDefault()].map((group) => ({ ...group, configurationId: OTHER_CONFIG })),
-      [{ ...freeDefault(), assignedPublishedVersionId: G2 }],
-      [groupOf(G1, null)],
-      [],
-    ]) {
-      const failure = (() => {
-        try {
-          return pickGroup(groups, FLEET, CONFIG);
-        } catch (error) {
-          return error;
-        }
-      })();
-      expect(failure).toBeInstanceOf(NoGroupServes);
-      expect(failure).toMatchObject({ fleetId: FLEET });
-    }
-  });
-
-  it("several serving it: AmbiguousGroup with their ids, never their names", () => {
-    const failure = (() => {
-      try {
-        return pickGroup([groupOf(G1, CONFIG), groupOf(G2, CONFIG)], FLEET, CONFIG);
-      } catch (error) {
-        return error;
-      }
-    })();
-    expect(failure).toBeInstanceOf(AmbiguousGroup);
-    expect(failure).toMatchObject({ fleetId: FLEET, groupIds: [G1, G2] });
-    expect((failure as Error).message).not.toContain("group ");
-    expect((failure as Error).message).toBe(`Several groups of fleet ${FLEET} serve this configuration: name one.`);
-  });
-});
-
 describe("assignVersion", () => {
-  it("[5.8] [5.9] [5.10] without a group or version: the highest published, the group serving it, with the settings given", async () => {
-    const { workflows, configurations, fleets } = mockApi([freeDefault(), groupOf(G2, CONFIG)]);
-    const result = await workflows.assignVersion({ fleetId: FLEET, configurationId: CONFIG, replicas: 3, namespace: "otel" });
-    expect(configurations.get).toHaveBeenCalledWith(CONFIG);
-    expect(fleets.listGroups).toHaveBeenCalledWith(FLEET);
-    expect(fleets.updateGroup).toHaveBeenCalledWith(FLEET, G2, { configurationId: CONFIG, versionNumber: 7, replicas: 3, namespace: "otel" });
-    expect(result).toMatchObject({ versionNumber: 7, chosen: "latestPublished", groupChosen: "serving", group: { id: G2 } });
+  it("[13.1] [5.10] one PATCH of the named group: the named version, with the settings given", async () => {
+    const { workflows, fleets } = mockApi();
+    const result = await workflows.assignVersion({ fleetId: FLEET, groupId: G1, configurationId: CONFIG, version: 2, replicas: 3, namespace: "otel" });
+    expect(fleets.updateGroup).toHaveBeenCalledWith(FLEET, G1, { configurationId: CONFIG, versionNumber: 2, replicas: 3, namespace: "otel" });
+    expect(fleets.updateGroup).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ group: groupOf(G1, { configurationId: CONFIG, versionNumber: 2, replicas: 3, namespace: "otel" }), versionNumber: 2 });
   });
 
-  it("[5.8] a version given skips the configuration's read; a group given skips the list", async () => {
-    const { workflows, configurations, fleets } = mockApi();
-    const result = await workflows.assignVersion({ fleetId: FLEET, groupId: G1, configurationId: CONFIG, version: 2 });
-    expect(configurations.get).not.toHaveBeenCalled();
-    expect(fleets.listGroups).not.toHaveBeenCalled();
-    expect(fleets.updateGroup).toHaveBeenCalledWith(FLEET, G1, { configurationId: CONFIG, versionNumber: 2 });
-    expect(result).toMatchObject({ versionNumber: 2, chosen: "given", groupChosen: "given" });
-  });
-
-  it("[5.9] a new fleet's first assignment goes to its free Default group", async () => {
-    const { workflows, fleets } = mockApi([freeDefault()]);
-    const result = await workflows.assignVersion({ fleetId: FLEET, configurationId: CONFIG });
-    expect(fleets.updateGroup).toHaveBeenCalledWith(FLEET, G1, { configurationId: CONFIG, versionNumber: 7 });
-    expect(result.groupChosen).toBe("default");
-  });
-
-  it("[5.9] several serving it is AmbiguousGroup, nothing changed", async () => {
-    const { workflows, fleets } = mockApi([groupOf(G1, CONFIG), groupOf(G2, CONFIG)]);
-    await expect(workflows.assignVersion({ fleetId: FLEET, configurationId: CONFIG })).rejects.toBeInstanceOf(AmbiguousGroup);
-    expect(fleets.updateGroup).not.toHaveBeenCalled();
-  });
-
-  it("[5.11] nothing published is NothingPublished, before the groups are read", async () => {
-    const { workflows, fleets } = mockApi([freeDefault()], null);
-    const failure = await workflows.assignVersion({ fleetId: FLEET, configurationId: CONFIG }).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(NothingPublished);
-    expect(failure).toMatchObject({ configurationId: CONFIG, message: `Configuration ${CONFIG} has no published version.` });
-    expect(fleets.listGroups).not.toHaveBeenCalled();
-    expect(fleets.updateGroup).not.toHaveBeenCalled();
+  it("[13.1] no group or no version is a TelfloArgumentError before any call", async () => {
+    const cases: Array<[Partial<AssignVersionInput>, string]> = [
+      [{ version: 2 }, ASSIGN_NEEDS_GROUP_MESSAGE],
+      [{ groupId: G1 }, GROUP_NEEDS_VERSION_MESSAGE],
+    ];
+    for (const [fields, message] of cases) {
+      const { workflows, fleets } = mockApi();
+      const input = { fleetId: FLEET, configurationId: CONFIG, ...fields } as AssignVersionInput;
+      await expect(workflows.assignVersion(input)).rejects.toThrow(new TelfloArgumentError(message));
+      expect(fleets.updateGroup).not.toHaveBeenCalled();
+    }
   });
 
   it("[5.12] sends no role: a group's role is fixed once made", async () => {
@@ -150,32 +78,30 @@ describe("assignVersion", () => {
 });
 
 describe("createGroup", () => {
-  it("[5.7] [5.10] [5.12] the highest published, with the name, the settings and the role given", async () => {
+  it("[13.1] [5.7] [5.10] [5.12] one POST: the named version, the name, and the settings and role given", async () => {
     const { workflows, fleets } = mockApi();
-    const result = await workflows.createGroup({ fleetId: FLEET, name: "gw", configurationId: CONFIG, replicas: 2, namespace: "otel", role: "gateway" });
+    const result = await workflows.createGroup({ fleetId: FLEET, name: "gw", configurationId: CONFIG, version: 3, replicas: 2, namespace: "otel", role: "gateway" });
     expect(fleets.createGroup).toHaveBeenCalledWith(FLEET, {
       name: "gw",
       configurationId: CONFIG,
-      versionNumber: 7,
+      versionNumber: 3,
       replicas: 2,
       namespace: "otel",
       role: "gateway",
     });
-    expect(fleets.listGroups).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ versionNumber: 7, chosen: "latestPublished", group: { id: G2 } });
+    expect(result).toMatchObject({ versionNumber: 3, group: { id: G2 } });
   });
 
-  it("[5.7] a version given: no configuration read, and only the fields given are sent", async () => {
-    const { workflows, configurations, fleets } = mockApi();
-    const result = await workflows.createGroup({ fleetId: FLEET, name: "gw", configurationId: CONFIG, version: 3 });
-    expect(configurations.get).not.toHaveBeenCalled();
+  it("[5.7] only the fields given are sent", async () => {
+    const { workflows, fleets } = mockApi();
+    await workflows.createGroup({ fleetId: FLEET, name: "gw", configurationId: CONFIG, version: 3 });
     expect(fleets.createGroup).toHaveBeenCalledWith(FLEET, { name: "gw", configurationId: CONFIG, versionNumber: 3 });
-    expect(result.chosen).toBe("given");
   });
 
-  it("[5.11] nothing published is NothingPublished, nothing created", async () => {
-    const { workflows, fleets } = mockApi([], null);
-    await expect(workflows.createGroup({ fleetId: FLEET, name: "gw", configurationId: CONFIG })).rejects.toBeInstanceOf(NothingPublished);
+  it("[13.1] no version is a TelfloArgumentError, nothing created", async () => {
+    const { workflows, fleets } = mockApi();
+    const input = { fleetId: FLEET, name: "gw", configurationId: CONFIG } as CreateGroupInput;
+    await expect(workflows.createGroup(input)).rejects.toThrow(new TelfloArgumentError(GROUP_NEEDS_VERSION_MESSAGE));
     expect(fleets.createGroup).not.toHaveBeenCalled();
   });
 

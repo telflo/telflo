@@ -123,7 +123,7 @@ async function deployedFleet(organizationId: string, type: "server" | "kubernete
   const configurationId = await publishedConfiguration(organizationId);
   const groups = JSON.parse((await runCli(["--json", "group", "list", "--fleet", fleet.id])).stdout) as Array<{ id: string }>;
   const groupId = groups[0]!.id;
-  expect((await runCli(["group", "assign", "--fleet", fleet.id, "--config", configurationId, "--group", groupId])).code).toBe(0);
+  expect((await runCli(["group", "assign", "--fleet", fleet.id, "--config", configurationId, "--group", groupId, "--version", "1"])).code).toBe(0);
   return { fleetId: fleet.id, configurationId, groupId };
 }
 
@@ -298,7 +298,7 @@ describe("telflo fleet install (the command is a secret)", () => {
     expect(holdsSecret(...api.logLines)).toBe(false);
   });
 
-  it("a new fleet's first version: fleet create's next steps as printed, group assign without --group, then install succeeds", async () => {
+  it("a new fleet's first version: fleet create's next steps as printed (group list, then group assign), then install succeeds", async () => {
     const account = await loggedIn();
     for (const [type, platform] of [
       ["server", "docker"],
@@ -307,15 +307,23 @@ describe("telflo fleet install (the command is a secret)", () => {
       const create = await runCli(["fleet", "create", "--label", `edge-${randomUUID()}`, "--type", type]);
       expect(create.code).toBe(0);
       const fleetId = /\(([0-9a-f-]{36})\)/.exec(create.stdout)?.[1] ?? "";
-      expect(create.stdout.includes(`  telflo group assign --fleet ${fleetId} --config <configuration-id>\n  telflo fleet install ${fleetId} --platform ${platform}\n`)).toBe(true);
+      expect(
+        create.stdout.includes(
+          `  telflo group list --fleet ${fleetId}\n` +
+            `  telflo group assign --fleet ${fleetId} --group <group-id> --config <configuration-id> --version <n>\n` +
+            `  telflo fleet install ${fleetId} --platform ${platform}\n`,
+        ),
+      ).toBe(true);
       const configurationId = await publishedConfiguration(account.organizationId);
+      const listed = JSON.parse((await runCli(["--json", "group", "list", "--fleet", fleetId])).stdout) as Array<{ id: string; isDefault: boolean }>;
+      const defaultId = listed.find((group) => group.isDefault)!.id;
 
-      const deploy = await runCli(["--json", "group", "assign", "--fleet", fleetId, "--config", configurationId]);
+      const deploy = await runCli(["--json", "group", "assign", "--fleet", fleetId, "--group", defaultId, "--config", configurationId, "--version", "1"]);
       expect(deploy.code).toBe(0);
       const groups = JSON.parse((await runCli(["--json", "group", "list", "--fleet", fleetId])).stdout) as Array<{ id: string; isDefault: boolean; configurationId: string | null }>;
       // No second group: the Default group serves the configuration.
       expect(groups.map(({ isDefault, configurationId: served }) => ({ isDefault, served }))).toEqual([{ isDefault: true, served: configurationId }]);
-      expect(JSON.parse(deploy.stdout)).toMatchObject({ group: { id: groups[0]!.id, isDefault: true, versionNumber: 1 }, groupChosen: "default" });
+      expect(JSON.parse(deploy.stdout)).toEqual({ group: expect.objectContaining({ id: groups[0]!.id, isDefault: true, versionNumber: 1 }) as unknown, versionNumber: 1 });
 
       const install = await runCli(["fleet", "install", fleetId, "--platform", platform]);
       expect(install.code).toBe(0);

@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addApiToken, addConfiguration, addConfigurationVersion, addServiceAccount, truncateAll } from "@telflo/db/testing";
 import { sha256Hex } from "../../api/src/opamp-server/client.js";
 import { deleteCredentials } from "@telflo/login";
-import { SEVERAL_SERVING_MESSAGE } from "../src/output.js";
 import { runCli, serviceAccountWithToken, useApiServer } from "./harness.js";
 
 /*
  * telflo group create|assign|list against the real API in process, its
- * opamp-server the harness's fake: a create, the assign of the one group
- * serving the configuration, the ambiguity of two, the envelope's refusals
- * and a read token. Tokens are checked with boolean canaries only.
+ * opamp-server the harness's fake: a create and an assign, each of the
+ * group and version named, a missing flag refused before any call, the
+ * envelope's refusals and a read token. Tokens are checked with boolean
+ * canaries only.
  */
 
 const api = useApiServer();
@@ -100,43 +100,39 @@ async function groupsOf(fleetId: string): Promise<Group[]> {
 }
 
 describe("telflo group", () => {
-  it("creates a group at the highest published version, then assigns a version to the one serving it", async () => {
+  it("creates a group on the version named, then assigns the named group an older one (a rollback)", async () => {
     const { organizationId } = await loggedIn();
     const fleetId = await fleetOf();
     const configurationId = await configurationOf(organizationId, 3, [1, 2]);
 
-    const created = await runCli(["group", "create", "--fleet", fleetId, "--config", configurationId.toUpperCase(), "--name", "edge-east"]);
+    const created = await runCli(["group", "create", "--fleet", fleetId, "--config", configurationId.toUpperCase(), "--name", "edge-east", "--version", "2"]);
     expect(created.code).toBe(0);
     const east = (await groupsOf(fleetId)).find((group) => group.name === "edge-east")!;
-    expect(created.stdout === `Created group ${east.id} serving v2 (the highest published).\n`).toBe(true);
+    expect(created.stdout === `Created group ${east.id} serving v2.\n`).toBe(true);
     expect(east).toMatchObject({ isDefault: false, configurationId, versionNumber: 2 });
 
-    const updated = await runCli(["--json", "group", "assign", "--fleet", fleetId, "--config", configurationId, "--version", "1"]);
+    const updated = await runCli(["--json", "group", "assign", "--fleet", fleetId, "--config", configurationId, "--group", east.id.toUpperCase(), "--version", "1"]);
     expect(updated.code).toBe(0);
-    expect(JSON.parse(updated.stdout)).toMatchObject({
-      group: { id: east.id, configurationId, versionNumber: 1 },
-      versionNumber: 1,
-      chosen: "given",
-      groupChosen: "serving",
-    });
+    expect(JSON.parse(updated.stdout)).toEqual({ group: expect.objectContaining({ id: east.id, configurationId, versionNumber: 1 }) as unknown, versionNumber: 1 });
     // The Default group (unassigned) is untouched.
     expect((await groupsOf(fleetId)).find((group) => group.isDefault)).toMatchObject({ configurationId: null });
   });
 
-  it("two groups serving the configuration: exit 2 listing their ids; --group picks one", async () => {
+  it("no --group or no --version: exit 2 before any call, nothing changed", async () => {
     const { organizationId } = await loggedIn();
     const fleetId = await fleetOf();
     const configurationId = await configurationOf(organizationId, 1, [1]);
-    expect((await runCli(["group", "create", "--fleet", fleetId, "--config", configurationId, "--name", "edge-east"])).code).toBe(0);
     const defaultId = (await groupsOf(fleetId)).find((group) => group.isDefault)!.id;
-    expect((await runCli(["group", "assign", "--fleet", fleetId, "--config", configurationId, "--group", defaultId.toUpperCase()])).code).toBe(0);
-
-    const ambiguous = await runCli(["group", "assign", "--fleet", fleetId, "--config", configurationId]);
-    expect(ambiguous.code).toBe(2);
-    const serving = (await groupsOf(fleetId)).filter((group) => group.configurationId === configurationId).map((group) => group.id);
-    expect(serving).toHaveLength(2);
-    expect(ambiguous.stderr === `error: ${SEVERAL_SERVING_MESSAGE(serving)}\n`).toBe(true);
-    expect(ambiguous.stderr.includes("edge-east")).toBe(false);
+    api.logLines.length = 0;
+    for (const args of [
+      ["group", "assign", "--fleet", fleetId, "--config", configurationId, "--version", "1"],
+      ["group", "assign", "--fleet", fleetId, "--config", configurationId, "--group", defaultId],
+      ["group", "create", "--fleet", fleetId, "--config", configurationId, "--name", "edge"],
+    ]) {
+      expect((await runCli(args)).code).toBe(2);
+    }
+    expect(api.logLines.some((line) => line.includes("/groups"))).toBe(false);
+    expect((await groupsOf(fleetId)).map((group) => [group.name, group.configurationId])).toEqual([["Default", null]]);
   });
 
   it("a Kubernetes fleet: a gateway pool with its namespace, replicas and role; the Agent assigned with --group", async () => {
@@ -153,6 +149,8 @@ describe("telflo group", () => {
       configurationId,
       "--name",
       "traces",
+      "--version",
+      "1",
       "--replicas",
       "3",
       "--namespace",
@@ -163,19 +161,14 @@ describe("telflo group", () => {
     expect(gateway.code).toBe(0);
     expect(JSON.parse(gateway.stdout)).toMatchObject({ group: { name: "traces", role: "gateway", namespace: "tracing", replicas: 3, versionNumber: 1 } });
     const agentId = (await groupsOf(fleetId)).find((group) => group.isDefault)!.id;
-    const agent = await runCli(["--json", "group", "assign", "--fleet", fleetId, "--config", configurationId, "--group", agentId, "--namespace", "nodes"]);
-    expect(JSON.parse(agent.stdout)).toMatchObject({ group: { id: agentId, role: "node", namespace: "nodes", configurationId }, groupChosen: "given" });
+    const agent = await runCli(["--json", "group", "assign", "--fleet", fleetId, "--config", configurationId, "--group", agentId, "--version", "1", "--namespace", "nodes"]);
+    expect(JSON.parse(agent.stdout)).toMatchObject({ group: { id: agentId, role: "node", namespace: "nodes", configurationId }, versionNumber: 1 });
   });
 
-  it("the envelope's refusals: no published version exit 4, a draft or missing version exit 1 in the API's words, another organization's fleet exit 1", async () => {
+  it("the envelope's refusals: a draft or missing version exit 1 in the API's words, another organization's fleet exit 1", async () => {
     const { organizationId } = await loggedIn();
     const fleetId = await fleetOf();
     const draft = await configurationOf(organizationId, 2, [1]);
-    const unpublished = await configurationOf(organizationId, 1, []);
-
-    const none = await runCli(["group", "create", "--fleet", fleetId, "--config", unpublished, "--name", "edge"]);
-    expect(none.code).toBe(4);
-    expect(none.stderr.includes(`telflo config publish ${unpublished}`)).toBe(true);
 
     for (const [version, code] of [
       ["2", "configuration_version_not_published"],
@@ -185,7 +178,7 @@ describe("telflo group", () => {
       expect(refused.code).toBe(1);
       expect((JSON.parse(refused.stderr) as { error: { code: string } }).error.code).toBe(code);
     }
-    const missingFleet = await runCli(["--json", "group", "create", "--fleet", randomUUID(), "--config", draft, "--name", "edge"]);
+    const missingFleet = await runCli(["--json", "group", "create", "--fleet", randomUUID(), "--config", draft, "--name", "edge", "--version", "1"]);
     expect(missingFleet.code).toBe(1);
     expect((JSON.parse(missingFleet.stderr) as { error: { code: string } }).error.code).toBe("fleet_not_found");
     expect((await groupsOf(fleetId)).map((group) => group.name)).toEqual(["Default"]);
@@ -200,7 +193,7 @@ describe("telflo group", () => {
     const read = await addApiToken(api.ownerDb, { organizationId, serviceAccountUserId: user.id, access: "read", created_at: createdAt });
     tokens.push(read.token);
     expect((await runCli(["login", "--server", api.origin], { input: read.token })).code).toBe(0);
-    const refused = await runCli(["group", "create", "--fleet", fleetId, "--config", configurationId, "--name", "edge"]);
+    const refused = await runCli(["group", "create", "--fleet", fleetId, "--config", configurationId, "--name", "edge", "--version", "1"]);
     expect(refused.code).toBe(3);
     expect(refused.stderr === "error: This token is read-only: it can't make changes.\n").toBe(true);
     expect(holdsToken(refused.stdout, refused.stderr)).toBe(false);

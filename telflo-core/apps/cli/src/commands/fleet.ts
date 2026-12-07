@@ -38,8 +38,8 @@ export async function fleetList(client: Client): Promise<void> {
 /**
  * `telflo fleet create`: the fleet's id and its rotate token's id (no bearer:
  * the reply holds none), then the next steps: a new fleet's Default group
- * serves nothing, so assigning a version comes first (it goes to the
- * Default group), then the install, which joins it.
+ * serves nothing, so assigning it a version comes first (`group list`
+ * names its id: the reply doesn't), then the install, which joins it.
  */
 export async function fleetCreate(client: Client, options: CreateFleetOptions): Promise<void> {
   const fleet = await client.api.fleets.create(createFleetRequestOf(options));
@@ -47,8 +47,9 @@ export async function fleetCreate(client: Client, options: CreateFleetOptions): 
   emit(fleet, () =>
     [
       `Created fleet "${fleet.label}" (${fleet.id}). Connection token id: ${fleet.tokenId}.`,
-      "Next, assign a published configuration to its Default group, then install a collector:",
-      `  telflo group assign --fleet ${fleet.id} --config <configuration-id>`,
+      "Next, assign a published version to its Default group (group list shows its id), then install a collector:",
+      `  telflo group list --fleet ${fleet.id}`,
+      `  telflo group assign --fleet ${fleet.id} --group <group-id> --config <configuration-id> --version <n>`,
       `  telflo fleet install ${fleet.id} --platform ${platform}`,
     ]
       .map(terminalText)

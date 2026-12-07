@@ -9,10 +9,7 @@
 
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import {
-  AmbiguousGroup,
-  NoGroupServes,
   NoSuchVersion,
-  NothingPublished,
   RunTimedOut,
   SavedNotPublished,
   TelfloApiError,
@@ -25,12 +22,6 @@ import { LoginError } from "@telflo/login";
 export const SIGN_IN_AGAIN = "Sign in again: run telflo login, or give the server a new TELFLO_TOKEN.";
 export const READ_ONLY_TOKEN_MESSAGE = "This token is read-only: it can't make changes.";
 export const UNEXPECTED_FAILURE_MESSAGE = "Something went wrong in the Telflo MCP server.";
-export const NOT_PUBLISHED_MESSAGE = (configurationId: string): string =>
-  `Configuration ${configurationId} has no published version: publish one first (publish_configuration_version, or push_configuration_version with publish), or pass version.`;
-export const SEVERAL_SERVING_MESSAGE = (groupIds: readonly string[]): string =>
-  `Several groups of the fleet serve this configuration: pass group_id, one of ${groupIds.join(", ")}.`;
-export const NO_GROUP_SERVES_MESSAGE = (fleetId: string): string =>
-  `No group of fleet ${fleetId} serves this configuration, and its Default group serves another: pass group_id (list_groups), or make one with create_group.`;
 
 /** A failure's words, code and HTTP status, as a tool error's text and structure carry them. */
 export interface Failure {
@@ -67,9 +58,6 @@ export function failureOf(error: unknown): Failure {
     const cause = failureOf(error.cause);
     return { ...cause, message: `Saved v${error.versionNumber}, but couldn't publish it: ${cause.message}` };
   }
-  if (error instanceof NothingPublished) return { message: NOT_PUBLISHED_MESSAGE(error.configurationId), code: "nothing_published", status: null };
-  if (error instanceof AmbiguousGroup) return { message: SEVERAL_SERVING_MESSAGE(error.groupIds), code: "collector_group_ambiguous", status: null };
-  if (error instanceof NoGroupServes) return { message: NO_GROUP_SERVES_MESSAGE(error.fleetId), code: "no_group_serves", status: null };
   if (error instanceof NoSuchVersion) return { message: error.message, code: "configuration_version_not_found", status: null };
   if (error instanceof RunTimedOut) return { message: error.message, code: "test_run_not_ended", status: null };
   return { message: UNEXPECTED_FAILURE_MESSAGE, code: "internal_error", status: null };

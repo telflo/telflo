@@ -149,22 +149,19 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
   name, isDefault, role, namespace, replicas, assignedPublishedVersionId,
   configurationId, versionNumber, createdAt, updatedAt}`, the Default group
   first.
-- `telflo group create --fleet <id> --config <id> --name <name> [--version
-  <n>] [--replicas <n>] [--namespace <ns>] [--role cluster|gateway]` — a
-  new group serving the version (default the highest published; none
-  published is exit 4). A Kubernetes group's role comes from its name
-  (`cluster` for a group named `cluster`, `gateway` for any other; the
+- `telflo group create --fleet <id> --config <id> --name <name> --version
+  <n> [--replicas <n>] [--namespace <ns>] [--role cluster|gateway]` — a
+  new group serving that published version (`--version` required; a draft
+  is the API's refusal, exit 1). A Kubernetes group's role comes from its
+  name (`cluster` for a group named `cluster`, `gateway` for any other; the
   Default group is the Agent, `node`): `--role`, if given, must match, and
   `node` is refused (exit 2). A group's role is fixed once made. JSON:
-  `{group, versionNumber, chosen ("given"|"latestPublished")}`.
-- `telflo group assign --fleet <id> --config <id> [--group <id>] [--version
-  <n>] [--replicas <n>] [--namespace <ns>]` — the version (default the
-  highest published; none published is exit 4) to a group: the one
-  `--group` names, else the one group serving that configuration (several
-  serving: exit 2, naming them), else the fleet's Default group if it
-  serves no version yet (a new fleet's first assign); none of those is exit
-  2 (name a group, or `group create` one). JSON: `{group, versionNumber,
-  chosen, groupChosen ("given"|"serving"|"default")}`.
+  `{group, versionNumber}`.
+- `telflo group assign --fleet <id> --config <id> --group <id> --version
+  <n> [--replicas <n>] [--namespace <ns>]` — that published version to
+  that group (both required: nothing is picked; `group list` gives the
+  ids, a new fleet's Default group among them). An older version rolls
+  back. JSON: `{group, versionNumber}`.
 
 ## test
 

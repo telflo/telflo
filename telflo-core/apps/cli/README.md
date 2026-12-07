@@ -127,7 +127,7 @@ telflo ottl lint config.yaml                     # every OTTL expression parses
 telflo validate config.yaml --config <id>        # a real collector, the one that configuration is pinned to
 telflo config push <id> -f config.yaml --new --publish
 telflo test --spec test.yaml --config <id>       # run a sample through it and check the output
-telflo group assign --fleet <fleet-id> --config <id>   # roll the published version out
+telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>   # roll that published version out
 ```
 
 Each configuration version is pinned to a collector distribution and
@@ -233,11 +233,12 @@ ships with the CLI in `skills/telflo-cli/references/testing.md`.
 A fleet is where collectors connect; each collector joins one of its
 groups, and a group serves a published configuration version. A new fleet
 has its Default group, which serves nothing yet; the first `group assign`
-puts the configuration's published version on it:
+puts a published version on it:
 
 ```bash
 telflo fleet create --label prod --type server
-telflo group assign --fleet <fleet-id> --config <id>   # the Default group now serves the published version
+telflo group list --fleet <fleet-id>                   # the Default group's id
+telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>
 ```
 
 The install command holds the fleet's credentials, so make the file yours
@@ -251,12 +252,11 @@ install -m 600 /dev/null install.sh
 telflo fleet install <fleet-id> --platform docker --display-name web-1 > install.sh
 ```
 
-`group assign` sends the version to the fleet's one group serving that
-configuration. When none does, it uses the Default group if that serves
-no version yet; otherwise pass `--group <id>` (`telflo group list --fleet
-<fleet-id>` lists them), or make one with `telflo group create --name
-<name>`. Without `--version`, both send the highest published version. An
-install joins a group that serves a version.
+`group assign` changes what collectors run, so it picks nothing for you:
+`--group` and `--version` are required, and the version must be
+published. An older version rolls back. `telflo group create --name
+<name> --version <n>` makes another group. An install joins a group that
+serves a version.
 
 The command goes to stdout and notes to stderr, so `> install.sh` captures
 exactly what to run. **It holds the fleet's credentials**: write it only

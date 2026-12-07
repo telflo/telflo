@@ -7,10 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AmbiguousGroup,
-  NoGroupServes,
   NoSuchVersion,
-  NothingPublished,
   RunTimedOut,
   SavedNotPublished,
   TelfloApiError as ApiError,
@@ -23,9 +20,6 @@ import {
   endingOf,
   EXIT,
   ExitError,
-  NO_GROUP_SERVES_MESSAGE,
-  NOT_PUBLISHED_MESSAGE,
-  SEVERAL_SERVING_MESSAGE,
   getIo,
   guardOutputStreams,
   isJsonMode,
@@ -219,14 +213,6 @@ describe("endingOf", () => {
   it("ends the workflows' errors in the CLI's words, each with its exit code", () => {
     const id = "1c8f9bad-2e3f-4a41-9b5c-6d7e8f9a0b1c";
     expect(endingOf(new NoSuchVersion(id, 9))).toEqual({ message: `Configuration ${id} has no version 9.`, exitCode: 1, code: "api_error", status: null });
-    expect(endingOf(new NothingPublished(id))).toEqual({ message: NOT_PUBLISHED_MESSAGE(id), exitCode: 4, code: "check_failed", status: null });
-    expect(endingOf(new AmbiguousGroup(id, ["a", "b"]))).toEqual({
-      message: SEVERAL_SERVING_MESSAGE(["a", "b"]),
-      exitCode: 2,
-      code: "collector_group_ambiguous",
-      status: null,
-    });
-    expect(endingOf(new NoGroupServes(id))).toMatchObject({ message: NO_GROUP_SERVES_MESSAGE(id), exitCode: 2 });
     expect(endingOf(new RunTimedOut("r1", 3_000, "running"))).toEqual({
       message: "Test run r1 didn't end within 3 s (its last status: running).",
       exitCode: 1,

@@ -96,8 +96,9 @@ describe("telflo fleet create", () => {
     const steps = (platform: string): string =>
       [
         `Created fleet "edge" (${FLEET}). Connection token id: ${GROUP}.`,
-        "Next, assign a published configuration to its Default group, then install a collector:",
-        `  telflo group assign --fleet ${FLEET} --config <configuration-id>`,
+        "Next, assign a published version to its Default group (group list shows its id), then install a collector:",
+        `  telflo group list --fleet ${FLEET}`,
+        `  telflo group assign --fleet ${FLEET} --group <group-id> --config <configuration-id> --version <n>`,
         `  telflo fleet install ${FLEET} --platform ${platform}`,
         "",
       ].join("\n");

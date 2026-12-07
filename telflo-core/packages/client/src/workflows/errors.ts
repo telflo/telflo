@@ -34,45 +34,6 @@ export class NoSuchVersion extends Error {
 }
 
 /**
- * A configuration with no published version, where a workflow needed its
- * highest published one (`createGroup`, `assignVersion` without a version).
- * The words name no command: a tool adds its own hint.
- */
-export class NothingPublished extends Error {
-  constructor(readonly configurationId: string) {
-    super(`Configuration ${configurationId} has no published version.`);
-    this.name = "NothingPublished";
-  }
-}
-
-/**
- * `assignVersion` without a group, when several of the fleet's groups serve
- * the configuration: their ids, to choose from. A group's name is
- * configuration text, never in the words.
- */
-export class AmbiguousGroup extends Error {
-  constructor(
-    readonly fleetId: string,
-    readonly groupIds: readonly string[],
-  ) {
-    super(`Several groups of fleet ${fleetId} serve this configuration: name one.`);
-    this.name = "AmbiguousGroup";
-  }
-}
-
-/**
- * `assignVersion` without a group, when none of the fleet's groups serves
- * the configuration and its Default group already serves another: name a
- * group, or create one.
- */
-export class NoGroupServes extends Error {
-  constructor(readonly fleetId: string) {
-    super(`No group of fleet ${fleetId} serves this configuration, and its Default group serves another: name a group, or create one.`);
-    this.name = "NoGroupServes";
-  }
-}
-
-/**
  * `waitForRun`'s deadline passed before the run ended: the run goes on, so
  * the tool names its id (to wait again, or read it later). `lastStatus` is
  * the last poll's, null when none was made.

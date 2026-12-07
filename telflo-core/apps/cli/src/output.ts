@@ -9,10 +9,7 @@
  */
 
 import {
-  AmbiguousGroup,
-  NoGroupServes,
   NoSuchVersion,
-  NothingPublished,
   RunTimedOut,
   SavedNotPublished,
   TelfloApiError,
@@ -226,16 +223,6 @@ export const READ_ONLY_TOKEN_MESSAGE = "This token is read-only: it can't make c
 /** Anything the CLI doesn't know: never its own message, which could quote anything. */
 export const UNEXPECTED_FAILURE_MESSAGE = "Something went wrong in the CLI.";
 
-/** A configuration with nothing published, and no --version (`group create`, `group assign`). */
-export const NOT_PUBLISHED_MESSAGE = (configurationId: string): string =>
-  `This configuration has no published version: run telflo config publish ${configurationId} --version <n> first, or pass --version.`;
-/** Several groups serve the configuration (`group assign` without --group). */
-export const SEVERAL_SERVING_MESSAGE = (groupIds: readonly string[]): string =>
-  ["Several groups serve this configuration: pass --group <id>, one of:", ...groupIds.map((id) => `  ${terminalText(id)}`)].join("\n");
-/** No group serves it, and the Default group serves another (`group assign` without --group). */
-export const NO_GROUP_SERVES_MESSAGE = (fleetId: string): string =>
-  "No group in that fleet serves this configuration yet, and its Default group serves another: pass --group <id> " +
-  `(telflo group list --fleet ${fleetId} lists them), or create one with telflo group create.`;
 /** A version saved, then its publish refused (`config push --publish`). */
 export const SAVED_NOT_PUBLISHED_MESSAGE = (versionNumber: number, message: string): string => `Saved v${versionNumber}, but couldn't publish it: ${message}`;
 
@@ -258,8 +245,8 @@ const TRANSPORT_CODES: ReadonlySet<string> = new Set(["timeout", "unreachable", 
  * - An argument the client refused before sending, or a test spec it can't
  *   read (a rule the API refused included): exit 2.
  * - The workflows' errors: the CLI's words for each, with the exit code the
- *   same case had before the client (a version that doesn't exist 1,
- *   nothing published 4, a group to choose 2, a run that didn't end 1).
+ *   same case had before the client (a version that doesn't exist 1, a run
+ *   that didn't end 1).
  *
  * Any other error is fixed words, exit 1: its message is never shown.
  */
@@ -297,15 +284,6 @@ export function endingOf(error: unknown): Ending {
     return { ...cause, message: SAVED_NOT_PUBLISHED_MESSAGE(error.versionNumber, cause.message) };
   }
   if (error instanceof NoSuchVersion) return { message: error.message, exitCode: EXIT.API, code: EXIT_NAMES[EXIT.API], status: null };
-  if (error instanceof NothingPublished) {
-    return { message: NOT_PUBLISHED_MESSAGE(error.configurationId), exitCode: EXIT.FAILED, code: EXIT_NAMES[EXIT.FAILED], status: null };
-  }
-  if (error instanceof AmbiguousGroup) {
-    return { message: SEVERAL_SERVING_MESSAGE(error.groupIds), exitCode: EXIT.USAGE, code: "collector_group_ambiguous", status: null };
-  }
-  if (error instanceof NoGroupServes) {
-    return { message: NO_GROUP_SERVES_MESSAGE(error.fleetId), exitCode: EXIT.USAGE, code: EXIT_NAMES[EXIT.USAGE], status: null };
-  }
   if (error instanceof RunTimedOut) return { message: terminalText(error.message), exitCode: EXIT.API, code: "test_run_not_ended", status: null };
   return { message: UNEXPECTED_FAILURE_MESSAGE, exitCode: EXIT.API, code: EXIT_NAMES[EXIT.API], status: null };
 }

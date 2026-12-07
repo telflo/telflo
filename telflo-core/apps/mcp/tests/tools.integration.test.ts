@@ -80,14 +80,14 @@ describe("the MCP server against the API", () => {
     const configuration = (await call(client, "create_configuration", { name: `mcp-${randomUUID()}`, yaml: YAML })).structured as { id: string };
     const fleet = (await call(client, "create_fleet", { label: `edge-${randomUUID()}`, type: "server" })).structured as { id: string };
     expect((await call(client, "list_fleets")).structured?.items).toHaveLength(1);
-    expect(await call(client, "assign_version", { fleet_id: fleet.id, configuration_id: configuration.id })).toMatchObject({
-      isError: true,
-      structured: { error: { code: "nothing_published" } },
-    });
+    const groups = (await call(client, "list_groups", { fleet_id: fleet.id })).structured?.items as Array<{ id: string; isDefault: boolean }>;
+    const defaultId = groups.find((group) => group.isDefault)!.id;
+    const draft = await call(client, "assign_version", { fleet_id: fleet.id, configuration_id: configuration.id, group_id: defaultId, version: 1 });
+    expect(draft).toMatchObject({ isError: true, structured: { error: { code: "configuration_version_not_published", status: 422 } } });
     await call(client, "publish_configuration_version", { configuration_id: configuration.id, version: 1 });
-    const assigned = await call(client, "assign_version", { fleet_id: fleet.id, configuration_id: configuration.id });
-    expect(assigned.structured).toMatchObject({ versionNumber: 1, chosen: "latestPublished", groupChosen: "default", group: { isDefault: true } });
-    const created = await call(client, "create_group", { fleet_id: fleet.id, configuration_id: configuration.id, name: "edge-east" });
+    const assigned = await call(client, "assign_version", { fleet_id: fleet.id, configuration_id: configuration.id, group_id: defaultId, version: 1 });
+    expect(assigned.structured).toMatchObject({ versionNumber: 1, group: { id: defaultId, isDefault: true } });
+    const created = await call(client, "create_group", { fleet_id: fleet.id, configuration_id: configuration.id, name: "edge-east", version: 1 });
     expect(created.structured).toMatchObject({ versionNumber: 1, group: { name: "edge-east", isDefault: false } });
     expect((await call(client, "list_groups", { fleet_id: fleet.id })).structured?.items).toHaveLength(2);
   });
