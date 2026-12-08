@@ -47,6 +47,38 @@ The CLI checks every rule before anything is sent, as the server would: a
 bad one is exit 2 naming it (`rules[2].count.value`, say). The spec's
 optional `name` is read but not sent.
 
+## Test files in a repository
+
+A test file names the collector config it tests, so `telflo test` needs no
+`-f`:
+
+```yaml
+config: ../config.yaml        # from this file's folder; one config a file
+collector_version: 0.147.0    # optional, once a file
+signal: logs                  # the tests' defaults: signal, pipeline,
+pipeline: logs/in             #   duration, sample or sample_text
+sample: fixtures/app.json
+tests:
+  - name: emails are masked   # required, unique in the file
+    rules: [...]
+  - name: DEBUG logs are dropped
+    sample: fixtures/debug.json   # its own sample (required when a test
+    rules: [...]                  #   changes the pipeline or signal)
+```
+
+- A test may set its own `pipeline`, `signal`, `duration` and `sample`;
+  not `collector_version` or `distribution`.
+- Without `tests:`, a file with `rules:` is one test (the format above).
+- A file with only `config:` (no rules, signal, pipeline or sample)
+  validates and lints its config and runs nothing.
+- Test files that point to the same config must name the same collector
+  version, or that config fails.
+- `--filter <text>` runs the tests whose name holds the text.
+
+`-f`, `--config`, `--save` and `--saved` take one single-test file: a
+multi-test file runs only on its `config:` line, and can't be saved to a
+version yet.
+
 ## Rules for good tests
 
 1. **Assert the class of behavior, not the sample's literals.** An exact

@@ -165,6 +165,20 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
 
 ## test
 
+- `telflo test (<file>… | --specs-from <file|-> | --changed-since <ref> |
+  --all) [--filter <text>] [--collector-version <v>] [--distribution <d>]
+  [--output <folder>] [--timeout <seconds>]` — test files (`*.test.yaml`)
+  whose `config:` names the collector config they test: named, those a
+  change since the Git ref touches (the test file, its config or a sample;
+  uncommitted and untracked files count), or all in the repository
+  (`TELFLO_TEST_ALL=true` turns `--changed-since` into this). Exactly one
+  of the selections; none, or two, is exit 2. Each config is validated and
+  linted once; every test runs, four at a time; a config that fails
+  validation skips its tests. Exit 1 if anything couldn't be checked, else
+  4 if anything failed, else 0. Changed YAML no test file points to is
+  listed ("no test configuration found"). `--output` names a folder: one
+  file a test. JSON: `{selection, configs, tests, fileErrors, unmatched,
+  removed, summary}`.
 - `telflo test --spec <spec.yaml|-> (-f <yaml|-> | --config <id> [--version
   <n>] | -f <yaml> --config <id>) [--collector-version <v>] [--distribution
   <d>] [--save | --saved] [--output <file>] [--timeout <seconds>]` — the

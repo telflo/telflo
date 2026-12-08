@@ -162,7 +162,8 @@ change). The text is validated first: an invalid one saves nothing.
 | `telflo config publish <id> --version <n>` | publish a version |
 | `telflo config rules show <id> [--version <n>]` | show the validation rules saved on a version |
 | `telflo config rules save <id> --version <n> --spec <spec>` | save a test spec's rules to a version, running nothing |
-| `telflo test --spec <spec> (-f <file> \| --config <id>)` | run a pipeline test in Telflo's sandbox |
+| `telflo test <files…> \| --changed-since <ref> \| --all` | run a repo's test files in Telflo's sandbox, each config validated and linted once |
+| `telflo test --spec <spec> (-f <file> \| --config <id>)` | run one pipeline test on a local file or a stored version |
 | `telflo fleet list` / `create` | list and create fleets |
 | `telflo fleet install <id> --platform docker\|linux\|kubernetes` | print the command that installs a collector into a fleet |
 | `telflo group list` / `create` / `assign --fleet <id>` | list a fleet's groups, create one, send one a configuration's version |
@@ -232,6 +233,43 @@ run on a stored version says which one on stderr ("Testing configuration
 <id> v3 (the latest)."). The spec's rules are checked before anything is
 sent. Exit code 4 means a rule failed (or the run did). The full format
 ships with the CLI in `skills/telflo-cli/references/testing.md`.
+
+### Test files in a repo
+
+A test file can name the collector config it tests with `config:` (a path
+from the test file's folder), and hold several named tests:
+
+```yaml
+# configs/logs/tests/pii.test.yaml
+config: ../config.yaml
+signal: logs
+pipeline: logs/in
+sample: fixtures/app-logs.json      # the tests' default sample
+tests:
+  - name: emails are masked
+    rules: [...]
+  - name: DEBUG logs are dropped
+    sample: fixtures/debug-only.json
+    rules: [...]
+```
+
+A test file with only `config:` validates and lints its config, and runs
+nothing.
+
+```bash
+telflo test configs/logs/tests/pii.test.yaml   # these test files
+telflo test --changed-since main               # the test files a change touches
+telflo test --all                              # every test file in the repository
+```
+
+`telflo test` takes exactly one of these. `--changed-since` compares the
+files on disk with where the branch left the ref: committed, uncommitted
+and untracked files count, and a test file runs when it, its config or its
+sample changed. It needs the ref's Git history (in GitHub Actions,
+`fetch-depth: 0`). `TELFLO_TEST_ALL=true` turns `--changed-since` into a
+full run. Each config is validated and linted once, tests run four at a
+time, and nothing is written to Telflo. The exit code is 1 if anything
+couldn't be checked, else 4 if anything failed, else 0.
 
 ### Installing collectors
 
