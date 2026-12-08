@@ -49,7 +49,9 @@ export const SAVE_AND_SAVED_MESSAGE = "Give at most one of --save and --saved.";
 export const CHOOSE_WHAT_TO_TEST_MESSAGE = "Choose what to test: test files, --changed-since <ref>, or --all.";
 export const ONE_SELECTION_MESSAGE = "Give only one of: test files, --changed-since <ref>, --all.";
 export const SINGLE_FILE_FLAGS_MESSAGE = "-f, --config, --version, --save and --saved test one test file: name exactly one.";
-export const MULTI_TEST_TARGET_MESSAGE = "-f and --config run a single-test file; a file with tests: runs on its config: line.";
+export const MULTI_TEST_TARGET_MESSAGE =
+  "-f and --config run a single-test file; a file with tests: runs on its config (configs/<name>/config.yaml), without -f or --config.";
+export const NO_TEST_MATCHES_MESSAGE = (filter: string): string => `No test's name holds "${filter}" (--filter).`;
 export const OUTPUT_FOLDER_MESSAGE = "--output names a folder when test files run (one output file a test), not a file.";
 export const TESTING_ALL_LINE = "Testing all: TELFLO_TEST_ALL is set, so --changed-since is ignored.";
 export const NOTHING_TO_TEST_LINE = "No test files to run.";
@@ -301,7 +303,8 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
   // What runs, before any login (a missing repo or ref, a file that can't be read: exit 2).
   const cwd = process.cwd();
   const forcedAll = changedSince !== undefined && env.TELFLO_TEST_ALL?.trim().toLowerCase() === "true";
-  const root = await gitRoot(cwd);
+  // Named test files need no Git: only the paths shown are from its root, when it has one.
+  const root = files.length > 0 ? await gitRoot(cwd).catch(() => null) : await gitRoot(cwd);
   if (files.length === 0 && root === null) throw new ExitError(NOT_A_REPOSITORY_MESSAGE, EXIT.USAGE);
   const displayRoot = root ?? cwd;
   const context: RunContext = { mode: files.length > 0 ? "paths" : all || forcedAll ? "all" : "changed", unmatched: [], removed: [] };
@@ -360,6 +363,9 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
     timeoutSeconds: options.timeout,
     outputFolder: options.output === undefined ? undefined : resolve(cwd, options.output),
   });
+  if (options.filter !== undefined && report.configs.length === 0 && report.fileErrors.length === 0) {
+    throw new ExitError(NO_TEST_MATCHES_MESSAGE(options.filter), EXIT.USAGE);
+  }
   emit(reportDocument(report, context), () => renderReport(report, context));
   const code = exitCodeOf(report);
   if (code === EXIT.FAILED) throw new ExitError(TEST_FILES_FAILED_MESSAGE, EXIT.FAILED, "test_files_failed");

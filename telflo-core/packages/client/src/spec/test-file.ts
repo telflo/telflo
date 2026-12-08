@@ -83,7 +83,7 @@ function underTest(error: unknown, index: number): unknown {
 }
 
 async function multiTests(raw: Record<string, unknown>, options: Pick<ParseTestSpecOptions, "readFile">): Promise<NamedTest[]> {
-  if (!Array.isArray(raw.tests)) throw new TestSpecError("tests must be a list of tests.", "tests");
+  if (!Array.isArray(raw.tests) || raw.tests.length === 0) throw new TestSpecError("tests must be a list of at least one test.", "tests");
   if (raw.rules !== undefined) throw new TestSpecError("rules go inside each test when a file has tests.", "rules");
   const names = new Set<string>();
   const tests: NamedTest[] = [];

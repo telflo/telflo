@@ -30,6 +30,10 @@ describe("parseStandardFile", () => {
     });
   });
 
+  it("reads a file saved with a byte-order mark", () => {
+    expect(parseStandardFile(`\uFEFF${file({})}`)).toEqual({ format: 1, collectorVersion: "0.147.0" });
+  });
+
   it("treats an empty configurationId as not created", () => {
     expect(parseStandardFile(file({ configurationId: "" }))).toEqual({ format: 1, collectorVersion: "0.147.0" });
     expect(parseStandardFile(file({}))).toEqual({ format: 1, collectorVersion: "0.147.0" });

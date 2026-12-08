@@ -111,6 +111,11 @@ describe("parseTestFile", () => {
     expect(error.field).toBe("tests[0]");
   });
 
+  it("refuses an empty list of tests", async () => {
+    const error = await refusal(parseTestFile("signal: logs\ntests: []\n", { readFile }));
+    expect(error.field).toBe("tests");
+  });
+
   it("refuses tests that aren't a list", async () => {
     const error = await refusal(parseTestFile("tests: {}\n", { readFile }));
     expect(error.field).toBe("tests");

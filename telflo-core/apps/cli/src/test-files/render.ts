@@ -25,7 +25,8 @@ export interface RunContext {
 }
 
 export const NO_TEST_CONFIGURATION_LINE = (path: string): string => `${path}: no test configuration found`;
-export const REMOVED_LINE = (path: string): string => `${path}: test file removed`;
+export const REMOVED_LINE = (path: string): string =>
+  /\.test\.ya?ml$/.test(path) ? `${path}: test file removed` : `${path}: config removed (nothing is deleted in Telflo)`;
 
 const LABELS: Readonly<Record<Outcome, string>> = { passed: "PASS", failed: "FAIL", skipped: "SKIP", not_checked: "NOT CHECKED" };
 

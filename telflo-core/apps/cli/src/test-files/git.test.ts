@@ -60,6 +60,14 @@ describe("gitRoot", () => {
   it("answers null outside a repository", async () => {
     expect(await gitRoot(dir)).toBeNull();
   });
+
+  it("says what Git refused when a repository can't be read", async () => {
+    const root = repo();
+    writeFileSync(join(root, ".git", "config"), "[core\nbroken\n");
+    const error = await refusal(gitRoot(root));
+    expect(error.exitCode).toBe(2);
+    expect(error.message).toMatch(/^Git couldn't read the repository: .*bad config/);
+  });
 });
 
 describe("listFiles", () => {
@@ -117,6 +125,20 @@ describe("changesSince", () => {
       expect(error.exitCode).toBe(2);
       expect(error.message).toBe(UNKNOWN_REF_MESSAGE(ref));
     }
+  });
+
+  it("stops with how to fix a single-branch shallow clone, where the ref isn't even there", async () => {
+    const origin = repo();
+    git(origin, "switch", "-q", "-c", "feature");
+    write(origin, "feature.yaml");
+    git(origin, "add", ".");
+    git(origin, "commit", "-q", "-m", "f1");
+    const clone = join(dir, "clone");
+    // CI's default checkout: one branch, one commit.
+    git(dir, "clone", "-q", "--depth", "1", "--branch", "feature", `file://${origin}`, clone);
+    const error = await refusal(changesSince(clone, "origin/main"));
+    expect(error.exitCode).toBe(2);
+    expect(error.message).toBe(SHALLOW_HISTORY_MESSAGE("origin/main"));
   });
 
   it("stops with how to fix a shallow clone", async () => {

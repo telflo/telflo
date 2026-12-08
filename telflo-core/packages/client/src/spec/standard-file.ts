@@ -45,7 +45,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function parseStandardFile(source: string): StandardFile {
   let raw: unknown;
   try {
-    raw = JSON.parse(source);
+    // A byte-order mark (Windows PowerShell 5's UTF-8) isn't JSON's: one is dropped.
+    raw = JSON.parse(source.replace(/^\uFEFF/, ""));
   } catch {
     // Never the parser's words: they can quote the text.
     throw new StandardFileError("isn't valid JSON.");

@@ -13,6 +13,7 @@ import { NOT_A_REPOSITORY_MESSAGE } from "../test-files/git.js";
 import {
   CHOOSE_WHAT_TO_TEST_MESSAGE,
   MULTI_TEST_TARGET_MESSAGE,
+  NO_TEST_MATCHES_MESSAGE,
   NOTHING_TO_TEST_LINE,
   ONE_SELECTION_MESSAGE,
   OUTPUT_FOLDER_MESSAGE,
@@ -142,6 +143,7 @@ describe("telflo test: choosing what runs", () => {
     const result = await cli(["test", "configs/logs/tests/m.test.yaml", "-f", "configs/logs/config.yaml"]);
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(`error: ${MULTI_TEST_TARGET_MESSAGE}\n`);
+    expect(MULTI_TEST_TARGET_MESSAGE).not.toContain("config:");
   });
 
   it("--changed-since outside a repository is a usage error", async () => {
@@ -173,6 +175,14 @@ describe("telflo test: running test files", () => {
     expect(fake.api.validation.validate).toHaveBeenCalledWith({ yaml: "receivers: {logs: {}}\n", collectorVersion: "0.147.0" });
     expect(fake.api.testRuns.queue.mock.calls[0]![0]).toMatchObject({ yaml: "receivers: {logs: {}}\n", sample: "pii-sample" });
     expect(result.stdout).toContain("configs/logs/config.yaml (collector 0.147.0)");
+    expect(result.stdout).toContain("  PASS  pii  configs/logs/tests/pii.test.yaml");
+  });
+
+  it("named test files run even where Git refuses the repository", async () => {
+    serverAnswers();
+    writeFileSync(join(root, ".git", "config"), "[core\nbroken\n");
+    const result = await cli(["test", "configs/logs/tests/pii.test.yaml"]);
+    expect(result.code).toBe(0);
     expect(result.stdout).toContain("  PASS  pii  configs/logs/tests/pii.test.yaml");
   });
 
@@ -271,6 +281,14 @@ describe("telflo test: running test files", () => {
     const result = await cli(["test", "--changed-since", "main"]);
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(`${NOTHING_TO_TEST_LINE}\nhelm/values.yaml: no test configuration found\n`);
+  });
+
+  it("a --filter that matches no test is a usage error, not a pass", async () => {
+    serverAnswers();
+    const result = await cli(["test", "--all", "--filter", "no-such-test"]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toBe(`error: ${NO_TEST_MATCHES_MESSAGE("no-such-test")}\n`);
+    expect(fake.api.testRuns.queue).not.toHaveBeenCalled();
   });
 
   it("a failed rule exits 4", async () => {

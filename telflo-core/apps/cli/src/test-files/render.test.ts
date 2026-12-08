@@ -77,6 +77,7 @@ describe("renderReport", () => {
     expect(text).toContain("configs/x/tests/a.test.yaml: config not found: configs/x/config.yaml");
     expect(text).toContain("helm/values.yaml: no test configuration found");
     expect(text).toContain("configs/old/tests/a.test.yaml: test file removed");
+    expect(renderReport(report(), { ...CONTEXT, removed: ["configs/gone"] })).toContain("configs/gone: config removed (nothing is deleted in Telflo)");
   });
 
   it("the summary counts each outcome", () => {
