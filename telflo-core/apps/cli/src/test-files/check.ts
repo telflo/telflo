@@ -1,28 +1,34 @@
 /*
- * A set of test files run as one check (`telflo test` with test files,
- * `--changed-since` or `--all`): each file read, the configs they point to
- * validated and linted once each, then every test run in the sandbox,
- * TEST_CONCURRENCY at a time across all of them. Nothing is written to
- * Telflo: each test is a run of the config's text (a YAML run).
+ * Configs of the repo's layout checked as one run (`telflo test` with test
+ * files, `--changed-since` or `--all`): each config's config.yaml validated
+ * and linted once, on the collector its telflo.json names, then the tests of
+ * its test files run in the sandbox, TEST_CONCURRENCY at a time across all
+ * configs. A config without tests is validated and linted only. Nothing is
+ * written to Telflo: each test is a run of the config's text (a YAML run).
+ *
+ * A test file's config is always the layout's: `../config.yaml` and
+ * `../telflo.json` from the test file's folder, whatever folder it's in.
+ * `configsOfTestFiles` groups named test files that way.
  *
  * Each item ends as:
  *   - passed;
  *   - failed: a verdict on the repo's files (an invalid config, an OTTL
  *     expression that doesn't parse, a rule that fails, a run the collector
- *     failed, a test file that can't be read or whose config is missing,
- *     or a request the API refused as such: 400, 413, 422);
+ *     failed, a test file that can't be read, a missing config.yaml, a
+ *     missing or invalid telflo.json, or a request the API refused as
+ *     such: 400, 413, 422);
  *   - not checked: no verdict (the server unavailable, a timeout, a rate
  *     limit outlasting the client's retries, anything unexpected);
  *   - skipped: not run because of another item (an invalid config's tests,
- *     a config whose test files name different collector versions).
+ *     a config whose telflo.json is missing or invalid).
  * The exit code is 1 if anything wasn't checked, else 4 if anything failed,
  * else 0. A 401 or 403 ends the whole check (exit 3): every later call
  * would meet it too.
  *
- * A config's collector version and distribution are the flags', else the
- * one its test files agree on; files that disagree fail the config.
- * `filter` keeps the tests whose name holds it, ignoring case; a file left
- * with no test (a validate-only file too) isn't checked at all.
+ * The collector is the flags' (`--collector-version`, `--distribution`),
+ * else telflo.json's; a test file naming its own is refused. `filter` keeps
+ * the tests whose name holds it, ignoring case; a config left with no test
+ * isn't checked at all.
  *
  * Messages are the API's or the CLI's fixed words and paths: never a
  * config's, a sample's or a rule's text.
@@ -30,29 +36,46 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { basename, join, relative, resolve, sep } from "node:path";
-import { parseTestFile, specRuleRefusal, TelfloApiError, TestSpecError, type NamedTest, type TestRun } from "@telflo/client";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import {
+  parseStandardFile,
+  parseTestFile,
+  specRuleRefusal,
+  StandardFileError,
+  TelfloApiError,
+  TestSpecError,
+  type NamedTest,
+  type StandardFile,
+  type TestRun,
+} from "@telflo/client";
 import type { Client } from "../client.js";
-import { namedResults, type NamedResult } from "../commands/test.js";
+import { namedResults, type NamedResult } from "../ops/test-results.js";
 import { endingOf, EXIT, type ExitCode } from "../output.js";
+import { CONFIG_FILE, STANDARD_FILE } from "./layout.js";
 import { mapLimit } from "./pool.js";
 
 export const TEST_CONCURRENCY = 4;
-export const NO_CONFIG_LINE_MESSAGE = "has no config: line (the collector config it tests).";
 export const CONFIG_NOT_FOUND_MESSAGE = (path: string): string => `config not found: ${path}`;
+export const STANDARD_FILE_NOT_FOUND_MESSAGE = (path: string): string => `telflo.json not found: ${path}`;
+export const TEST_FILE_COLLECTOR_MESSAGE = "collector_version and distribution belong in telflo.json.";
 export const CONFIG_INVALID_SKIP_MESSAGE = "not run: the config is invalid";
-export const CONFLICT_SKIP_MESSAGE = "not run: the config's test files disagree";
-export const CONFLICTING_MESSAGE = (what: string, values: readonly string[]): string => `test files name different ${what}: ${values.join(", ")}`;
+export const STANDARD_FILE_SKIP_MESSAGE = "not run: telflo.json is missing or invalid";
 
 export type Outcome = "passed" | "failed" | "not_checked" | "skipped";
 
-/** A test file to run: its text read by the caller; `baseFolder` resolves its `config:` and samples (stdin's: the working folder). */
+/** A test file to run: its text read by the caller; `baseFolder` (its folder; stdin's: the working one) resolves its samples. */
 export interface TestFileInput {
   /** As shown: repo-relative, or as typed. */
   path: string;
   absolutePath: string;
   source: string;
   baseFolder: string;
+}
+
+/** A config of the layout: its folder (absolute) and the test files to run, none for a validation only. */
+export interface ConfigInput {
+  folder: string;
+  testFiles: TestFileInput[];
 }
 
 export interface CheckOptions {
@@ -66,6 +89,7 @@ export interface CheckOptions {
 }
 
 export interface ConfigResult {
+  /** Its config.yaml, as shown. */
   path: string;
   validation: {
     outcome: Outcome;
@@ -94,25 +118,20 @@ export interface CheckReport {
   fileErrors: { file: string; message: string }[];
 }
 
-/** A test file read: its tests (filtered) and its config's absolute path. */
+/** A test file read, its tests filtered. */
 interface LoadedFile {
   input: TestFileInput;
-  configPath: string;
-  collectorVersion?: string;
-  distribution?: string;
   tests: NamedTest[];
 }
 
-/** A config and the files that test it. */
-interface ConfigGroup {
-  absolutePath: string;
+/** A config ready to check: its text, its standard file (or why it has none), its test files. */
+interface ConfigWork {
   path: string;
   yaml: string;
-  files: LoadedFile[];
+  standard: StandardFile | { error: string };
   collectorVersion?: string;
   distribution?: string;
-  /** Why its files can't run together, when they can't. */
-  conflict?: string;
+  files: LoadedFile[];
 }
 
 function shown(displayRoot: string, absolutePath: string): string {
@@ -145,41 +164,55 @@ function outcomeOf(error: unknown): { outcome: Outcome; message: string } {
   return { outcome: isRefusalOfTheFiles(error) ? "failed" : "not_checked", message: endingOf(error).message };
 }
 
-/** The one value the files agree on, or a conflict naming them all. */
-function agreed(values: readonly (string | undefined)[]): { value?: string; conflict?: string[] } {
-  const distinct = [...new Set(values.filter((value): value is string => value !== undefined))].sort();
-  if (distinct.length > 1) return { conflict: distinct };
-  return distinct.length === 1 ? { value: distinct[0]! } : {};
+/** Named test files as configs of the layout: each grouped under the folder above its own, in the order first named. */
+export function configsOfTestFiles(files: readonly TestFileInput[]): ConfigInput[] {
+  const byFolder = new Map<string, ConfigInput>();
+  for (const file of files) {
+    const folder = dirname(file.baseFolder);
+    const config = byFolder.get(folder) ?? { folder, testFiles: [] };
+    config.testFiles.push(file);
+    byFolder.set(folder, config);
+  }
+  return [...byFolder.values()];
 }
 
-async function load(input: TestFileInput, options: CheckOptions): Promise<LoadedFile | { error: string }> {
+async function load(input: TestFileInput, filter: string | undefined): Promise<LoadedFile | { error: string }> {
   try {
     const file = await parseTestFile(input.source, { readFile: (path) => readFile(resolve(input.baseFolder, path), "utf8") });
-    if (file.config === undefined) return { error: NO_CONFIG_LINE_MESSAGE };
-    const filter = options.filter?.toLowerCase();
+    if (file.collectorVersion !== undefined || file.distribution !== undefined) return { error: TEST_FILE_COLLECTOR_MESSAGE };
     const named = file.tests.map((test) => (test.name === "" ? { ...test, name: stemOf(input) } : test));
-    return {
-      input,
-      configPath: resolve(input.baseFolder, file.config),
-      ...(file.collectorVersion === undefined ? {} : { collectorVersion: file.collectorVersion }),
-      ...(file.distribution === undefined ? {} : { distribution: file.distribution }),
-      tests: filter === undefined ? named : named.filter((test) => test.name.toLowerCase().includes(filter)),
-    };
+    return { input, tests: filter === undefined ? named : named.filter((test) => test.name.toLowerCase().includes(filter)) };
   } catch (error) {
     if (error instanceof TestSpecError) return { error: error.message.replace(/^test spec: /, "") };
     throw error;
   }
 }
 
-async function validateAndLint(client: Client, group: ConfigGroup): Promise<Pick<ConfigResult, "validation" | "lint">> {
-  if (group.conflict !== undefined) return { validation: { outcome: "failed", message: group.conflict }, lint: { outcome: "skipped" } };
+async function readStandardFile(folder: string, displayRoot: string): Promise<StandardFile | { error: string }> {
+  const path = join(folder, STANDARD_FILE);
+  let source: string;
+  try {
+    source = await readFile(path, "utf8");
+  } catch {
+    return { error: STANDARD_FILE_NOT_FOUND_MESSAGE(shown(displayRoot, path)) };
+  }
+  try {
+    return parseStandardFile(source);
+  } catch (error) {
+    if (error instanceof StandardFileError) return { error: error.message };
+    throw error;
+  }
+}
+
+async function validateAndLint(client: Client, work: ConfigWork): Promise<Pick<ConfigResult, "validation" | "lint">> {
+  if ("error" in work.standard) return { validation: { outcome: "failed", message: work.standard.error }, lint: { outcome: "skipped" } };
   const collector = {
-    ...(group.collectorVersion === undefined ? {} : { collectorVersion: group.collectorVersion }),
-    ...(group.distribution === undefined ? {} : { distribution: group.distribution }),
+    ...(work.collectorVersion === undefined ? {} : { collectorVersion: work.collectorVersion }),
+    ...(work.distribution === undefined ? {} : { distribution: work.distribution }),
   };
   let validation: ConfigResult["validation"];
   try {
-    const verdict = await client.api.validation.validate({ yaml: group.yaml, ...collector });
+    const verdict = await client.api.validation.validate({ yaml: work.yaml, ...collector });
     validation = verdict.valid
       ? { outcome: "passed", collectorVersion: verdict.collectorVersion }
       : { outcome: "failed", collectorVersion: verdict.collectorVersion, errors: verdict.errors };
@@ -188,7 +221,7 @@ async function validateAndLint(client: Client, group: ConfigGroup): Promise<Pick
   }
   let lint: ConfigResult["lint"];
   try {
-    const result = await client.api.ottl.lint({ yaml: group.yaml });
+    const result = await client.api.ottl.lint({ yaml: work.yaml });
     const invalid = result.items.filter((item) => !item.valid).length;
     lint = { outcome: result.valid ? "passed" : "failed", checked: result.checked, invalid };
   } catch (error) {
@@ -197,14 +230,14 @@ async function validateAndLint(client: Client, group: ConfigGroup): Promise<Pick
   return { validation, lint };
 }
 
-async function runOne(client: Client, group: ConfigGroup, file: LoadedFile, test: NamedTest, options: CheckOptions): Promise<TestResult> {
-  const base: TestResult = { file: file.input.path, name: test.name, config: group.path, outcome: "passed" };
+async function runOne(client: Client, work: ConfigWork, file: LoadedFile, test: NamedTest, options: CheckOptions): Promise<TestResult> {
+  const base: TestResult = { file: file.input.path, name: test.name, config: work.path, outcome: "passed" };
   let run: TestRun;
   try {
     const started = await client.workflows.runTests({
       spec: test,
-      collector: { collectorVersion: group.collectorVersion, distribution: group.distribution },
-      source: { yaml: group.yaml },
+      collector: { collectorVersion: work.collectorVersion, distribution: work.distribution },
+      source: { yaml: work.yaml },
     });
     base.runId = started.runId;
     const timeoutMs = options.timeoutSeconds === undefined ? started.waitTimeoutMs : options.timeoutSeconds * 1000;
@@ -240,63 +273,59 @@ async function saveOutputs(client: Client, tests: readonly TestResult[], stems: 
   }
 }
 
-export async function checkTestFiles(client: Client, files: readonly TestFileInput[], options: CheckOptions): Promise<CheckReport> {
+export async function checkConfigs(client: Client, configs: readonly ConfigInput[], options: CheckOptions): Promise<CheckReport> {
   const report: CheckReport = { configs: [], tests: [], fileErrors: [] };
+  const filter = options.filter?.toLowerCase();
+  const stems = new Map<string, string>();
 
-  const loaded: LoadedFile[] = [];
-  for (const input of files) {
-    const file = await load(input, options);
-    if ("error" in file) report.fileErrors.push({ file: input.path, message: file.error });
-    else if (options.filter === undefined || file.tests.length > 0) loaded.push(file);
-  }
+  const works: ConfigWork[] = [];
+  for (const config of configs) {
+    const files: LoadedFile[] = [];
+    for (const input of config.testFiles) {
+      const loaded = await load(input, filter);
+      if ("error" in loaded) report.fileErrors.push({ file: input.path, message: loaded.error });
+      else if (filter === undefined || loaded.tests.length > 0) files.push(loaded);
+      stems.set(input.path, stemOf(input));
+    }
+    // A filter that leaves a config no test leaves it out (a validation only too).
+    if (filter !== undefined && files.length === 0) continue;
 
-  const groups = new Map<string, ConfigGroup>();
-  for (const file of loaded) {
-    const existing = groups.get(file.configPath);
-    if (existing !== undefined) existing.files.push(file);
-    else groups.set(file.configPath, { absolutePath: file.configPath, path: shown(options.displayRoot, file.configPath), yaml: "", files: [file] });
-  }
-  for (const group of [...groups.values()]) {
+    const configPath = join(config.folder, CONFIG_FILE);
+    const path = shown(options.displayRoot, configPath);
+    let yaml: string;
     try {
-      group.yaml = await readFile(group.absolutePath, "utf8");
+      yaml = await readFile(configPath, "utf8");
     } catch {
-      for (const file of group.files) report.fileErrors.push({ file: file.input.path, message: CONFIG_NOT_FOUND_MESSAGE(group.path) });
-      groups.delete(group.absolutePath);
+      const missing = CONFIG_NOT_FOUND_MESSAGE(path);
+      if (files.length === 0 && config.testFiles.length === 0) report.fileErrors.push({ file: path, message: missing });
+      for (const file of files) report.fileErrors.push({ file: file.input.path, message: missing });
       continue;
     }
-    const version = agreed(group.files.map((file) => file.collectorVersion));
-    const distribution = agreed(group.files.map((file) => file.distribution));
-    if (options.collectorVersion === undefined && version.conflict !== undefined) group.conflict = CONFLICTING_MESSAGE("collector versions", version.conflict);
-    else if (options.distribution === undefined && distribution.conflict !== undefined) group.conflict = CONFLICTING_MESSAGE("distributions", distribution.conflict);
-    const collectorVersion = options.collectorVersion ?? version.value;
-    const chosenDistribution = options.distribution ?? distribution.value;
-    if (collectorVersion !== undefined) group.collectorVersion = collectorVersion;
-    if (chosenDistribution !== undefined) group.distribution = chosenDistribution;
+    const standard = await readStandardFile(config.folder, options.displayRoot);
+    const work: ConfigWork = { path, yaml, standard, files };
+    const collectorVersion = options.collectorVersion ?? ("error" in standard ? undefined : standard.collectorVersion);
+    const distribution = options.distribution ?? ("error" in standard ? undefined : standard.distribution);
+    if (collectorVersion !== undefined) work.collectorVersion = collectorVersion;
+    if (distribution !== undefined) work.distribution = distribution;
+    works.push(work);
   }
 
-  const ordered = [...groups.values()];
-  const checked = await mapLimit(ordered, TEST_CONCURRENCY, (group) => validateAndLint(client, group));
-  report.configs = ordered.map((group, index) => ({ path: group.path, ...checked[index]!, testFiles: group.files.map((file) => file.input.path) }));
+  const checked = await mapLimit(works, TEST_CONCURRENCY, (work) => validateAndLint(client, work));
+  report.configs = works.map((work, index) => ({ path: work.path, ...checked[index]!, testFiles: work.files.map((file) => file.input.path) }));
 
-  const jobs = ordered.flatMap((group, index) =>
-    group.files.flatMap((file) => file.tests.map((test) => ({ group, file, test, validation: checked[index]!.validation }))),
-  );
-  report.tests = await mapLimit(jobs, TEST_CONCURRENCY, async ({ group, file, test, validation }) => {
-    if (group.conflict !== undefined) return { file: file.input.path, name: test.name, config: group.path, outcome: "skipped", message: CONFLICT_SKIP_MESSAGE };
-    if (validation.outcome === "failed") {
-      return { file: file.input.path, name: test.name, config: group.path, outcome: "skipped", message: CONFIG_INVALID_SKIP_MESSAGE };
-    }
-    return runOne(client, group, file, test, options);
+  const jobs = works.flatMap((work, index) => work.files.flatMap((file) => file.tests.map((test) => ({ work, file, test, validation: checked[index]!.validation }))));
+  report.tests = await mapLimit(jobs, TEST_CONCURRENCY, async ({ work, file, test, validation }): Promise<TestResult> => {
+    const skipped = (message: string): TestResult => ({ file: file.input.path, name: test.name, config: work.path, outcome: "skipped", message });
+    if ("error" in work.standard) return skipped(STANDARD_FILE_SKIP_MESSAGE);
+    if (validation.outcome === "failed") return skipped(CONFIG_INVALID_SKIP_MESSAGE);
+    return runOne(client, work, file, test, options);
   });
 
-  if (options.outputFolder !== undefined) {
-    const stems = new Map(loaded.map((file) => [file.input.path, stemOf(file.input)]));
-    await saveOutputs(client, report.tests, stems, options.outputFolder);
-  }
+  if (options.outputFolder !== undefined) await saveOutputs(client, report.tests, stems, options.outputFolder);
   return report;
 }
 
-/** 1 if anything wasn't checked, else 4 if anything failed (a test file that couldn't be read too), else 0. */
+/** 1 if anything wasn't checked, else 4 if anything failed (a test file or config with errors too), else 0. */
 export function exitCodeOf(report: CheckReport): ExitCode {
   const outcomes = [
     ...report.configs.flatMap((config) => [config.validation.outcome, config.lint.outcome]),

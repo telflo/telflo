@@ -12,7 +12,7 @@
  * documented as stable.
  */
 
-import { cell, describeDetail } from "../commands/test.js";
+import { cell, describeDetail } from "../ops/test-results.js";
 import type { CheckReport, ConfigResult, Outcome, TestResult } from "./check.js";
 
 export interface RunContext {

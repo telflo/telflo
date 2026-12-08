@@ -38,14 +38,13 @@ import { requireId } from "@telflo/login";
 import { readInput } from "../input.js";
 import { assertTestTargetUsage, testRunClock } from "../ops/test-runs.js";
 import { COLLECTOR_REFUSED_CODES, describePin } from "../ops/validate.js";
-import { emit, EXIT, ExitError, isJsonMode, printTable, terminalText, writeErr, writeNote, writeOut } from "../output.js";
+import { cell, describeDetail, namedResults, type NamedResult } from "../ops/test-results.js";
+import { emit, EXIT, ExitError, isJsonMode, printTable, writeErr, writeNote, writeOut } from "../output.js";
 import { checkTestFiles, exitCodeOf, type TestFileInput } from "../test-files/check.js";
 import { indexTestFiles } from "../test-files/discover.js";
 import { changesSince, gitRoot, listFiles, NOT_A_REPOSITORY_MESSAGE } from "../test-files/git.js";
 import { NO_TEST_CONFIGURATION_LINE, REMOVED_LINE, renderReport, reportDocument, type RunContext } from "../test-files/render.js";
 import { selectTestFiles } from "../test-files/select.js";
-
-type RuleResult = NonNullable<TestRun["validationResults"]>[number];
 
 export const SAVE_AND_SAVED_MESSAGE = "Give at most one of --save and --saved.";
 export const CHOOSE_WHAT_TO_TEST_MESSAGE = "Choose what to test: test files, --changed-since <ref>, or --all.";
@@ -68,8 +67,7 @@ export const RULES_FAILED_MESSAGE = "The test run's rules didn't all pass.";
 export const NO_OUTPUT_MESSAGE = "The run has no output to save.";
 export const OUTPUT_NOT_SAVED_MESSAGE = (path: string): string => `Couldn't save the run's output to ${path}.`;
 
-/** A cell's most characters in the human table (`--json` has them whole). */
-const MAXIMUM_CELL_LENGTH = 300;
+export { cell, describeDetail, namedResults, type NamedResult } from "../ops/test-results.js";
 
 /** A whole number from 1 (`--version`, `--timeout`): commander's usage error otherwise. */
 export function positiveInteger(what: string): (value: string) => number {
@@ -77,41 +75,6 @@ export function positiveInteger(what: string): (value: string) => number {
     if (!/^\d{1,9}$/.test(value) || Number(value) < 1) throw new InvalidArgumentError(`${what} must be a whole number from 1.`);
     return Number(value);
   };
-}
-
-/**
- * Server text (or a spec's) as one line for the terminal: C0 and C1 control
- * characters out (no escape sequence reaches the terminal), long text cut.
- * Every server string printed outside `--json` goes through it; `--output`
- * writes the run's output as it is.
- */
-export function cell(text: string | null | undefined): string {
-  if (text === null || text === undefined) return "";
-  // Line breaks and tabs become spaces (one line), then terminalText removes every other control character.
-  const flat = terminalText(text.replace(/[\t\n\v\f\r\u0085\u2028\u2029]+/g, " ")).trim();
-  return flat.length > MAXIMUM_CELL_LENGTH ? `${flat.slice(0, MAXIMUM_CELL_LENGTH)}…` : flat;
-}
-
-/** A result's detail in a few words: its kind and counts, never its snippets or samples. */
-export function describeDetail(detail: RuleResult["detail"]): string {
-  if (detail === null) return "";
-  switch (detail.kind) {
-    case "no_match":
-      return `no match in ${detail.source} (${detail.searchedCharacters} characters searched)`;
-    case "unexpected_match":
-      return `${detail.totalMatchCount}${detail.moreMatches ? "+" : ""} unexpected matches in ${detail.source}`;
-    case "record_mismatch":
-      return `${detail.missCount} of ${detail.totalCount} ${detail.context} records missed (${detail.matchedCount} matched)`;
-    case "distinct_mismatch":
-      return `${detail.distinctCount} distinct values in ${detail.matchedCount} of ${detail.totalCount} records`;
-  }
-}
-
-/** A rule's result with the name the person knows it by: its own, or `rule N` when it has none. */
-export type NamedResult = RuleResult;
-
-export function namedResults(results: TestRun["validationResults"]): NamedResult[] {
-  return (results ?? []).map((result) => ({ ...result, name: result.name === "" ? `rule ${result.position}` : result.name }));
 }
 
 /** A 422 `configuration_invalid` with its errors' fixed words (`--saved` with none saved, a pipeline the text lacks): exit 1. */
