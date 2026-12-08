@@ -28,9 +28,10 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { InvalidArgumentError, type Command } from "commander";
+import { parse } from "yaml";
 import { parseTestSpec, specRuleRefusal, TelfloApiError, type RunTestsInput, type SavedRules, type TestRun } from "@telflo/client";
 import { requireClient } from "../context.js";
 import { requireId } from "@telflo/login";
@@ -38,10 +39,24 @@ import { readInput } from "../input.js";
 import { assertTestTargetUsage, testRunClock } from "../ops/test-runs.js";
 import { COLLECTOR_REFUSED_CODES, describePin } from "../ops/validate.js";
 import { emit, EXIT, ExitError, isJsonMode, printTable, terminalText, writeErr, writeNote, writeOut } from "../output.js";
+import { checkTestFiles, exitCodeOf, type TestFileInput } from "../test-files/check.js";
+import { indexTestFiles } from "../test-files/discover.js";
+import { changesSince, gitRoot, listFiles, NOT_A_REPOSITORY_MESSAGE } from "../test-files/git.js";
+import { NO_TEST_CONFIGURATION_LINE, REMOVED_LINE, renderReport, reportDocument, type RunContext } from "../test-files/render.js";
+import { selectTestFiles } from "../test-files/select.js";
 
 type RuleResult = NonNullable<TestRun["validationResults"]>[number];
 
 export const SAVE_AND_SAVED_MESSAGE = "Give at most one of --save and --saved.";
+export const CHOOSE_WHAT_TO_TEST_MESSAGE = "Choose what to test: test files, --changed-since <ref>, or --all.";
+export const ONE_SELECTION_MESSAGE = "Give only one of: test files, --changed-since <ref>, --all.";
+export const SINGLE_FILE_FLAGS_MESSAGE = "-f, --config, --version, --save and --saved test one test file: name exactly one.";
+export const MULTI_TEST_TARGET_MESSAGE = "-f and --config run a single-test file; a file with tests: runs on its config: line.";
+export const OUTPUT_FOLDER_MESSAGE = "--output names a folder when test files run (one output file a test), not a file.";
+export const TESTING_ALL_LINE = "Testing all: TELFLO_TEST_ALL is set, so --changed-since is ignored.";
+export const NOTHING_TO_TEST_LINE = "No test files to run.";
+export const TEST_FILES_FAILED_MESSAGE = "A check failed: see the report.";
+export const TEST_FILES_NOT_CHECKED_MESSAGE = "Some checks couldn't be made: see the report.";
 export const SAVED_NEEDS_VERSION_MESSAGE = "--save and --saved need a stored version (--config), not -f.";
 export const SAVE_NEEDS_VERSION_NUMBER_MESSAGE = "--save writes the rules to a version: name it with --version <n>.";
 /** The stored version a run tests, said before it waits. */
@@ -130,7 +145,13 @@ export async function namingRefusals<T>(call: () => Promise<T>): Promise<T> {
 }
 
 export interface TestCommandOptions {
-  spec: string;
+  /** Test files named as arguments. */
+  files?: string[];
+  spec?: string;
+  specsFrom?: string;
+  changedSince?: string;
+  all?: boolean;
+  filter?: string;
   file?: string;
   config?: string;
   version?: number;
@@ -190,8 +211,8 @@ function renderRun(run: TestRun, results: readonly NamedResult[]): string {
   return lines.join("\n");
 }
 
-/** `telflo test`. */
-export async function runTestCommand(options: TestCommandOptions, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+/** One test file with today's single-file flags (`-f`, `--config`, `--version`, `--save`, `--saved`). */
+async function runSingleTest(options: TestCommandOptions & { spec: string }, env: NodeJS.ProcessEnv): Promise<void> {
   assertTestTargetUsage({ hasYaml: options.file !== undefined, configurationId: options.config, version: options.version });
   const save = options.save === true;
   const saved = options.saved === true;
@@ -201,6 +222,7 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
   if (options.spec === "-" && options.file === "-") throw new ExitError(ONE_STDIN_MESSAGE, EXIT.USAGE);
 
   const specText = await readInput(options.spec);
+  if (hasTests(specText)) throw new ExitError(MULTI_TEST_TARGET_MESSAGE, EXIT.USAGE);
   // A spec's `sample:` file is relative to the spec's folder (stdin's: the working one).
   const specFolder = options.spec === "-" ? process.cwd() : dirname(resolve(options.spec));
   const spec = await parseTestSpec(specText, { readFile: (path) => readFile(resolve(specFolder, path), "utf8"), allowMissingRules: saved });
@@ -263,19 +285,134 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
   if (run.status === "validation_failed") throw new ExitError(RULES_FAILED_MESSAGE, EXIT.FAILED, "test_run_validation_failed");
 }
 
+/** Whether a test file's text has `tests:` (several tests): today's single-file flags don't take one. */
+function hasTests(text: string): boolean {
+  try {
+    const raw: unknown = parse(text, { logLevel: "error" });
+    return typeof raw === "object" && raw !== null && !Array.isArray(raw) && "tests" in raw;
+  } catch {
+    // Not YAML: parseTestSpec says so, by line and column.
+    return false;
+  }
+}
+
+/** A path as shown: from the repo's root (or the working folder), with forward slashes. */
+function shownPath(displayRoot: string, absolutePath: string): string {
+  return relative(displayRoot, absolutePath).split(sep).join("/");
+}
+
+/** The test files named: arguments, `--spec`, and `--specs-from`'s lines (blank lines skipped). */
+async function namedFiles(options: TestCommandOptions): Promise<string[]> {
+  const files = [...(options.files ?? []), ...(options.spec === undefined ? [] : [options.spec])];
+  if (options.specsFrom !== undefined) {
+    if (options.specsFrom === "-" && files.includes("-")) throw new ExitError(ONE_STDIN_MESSAGE, EXIT.USAGE);
+    const listed = (await readInput(options.specsFrom)).split(/\r?\n/).map((line) => line.trim());
+    files.push(...listed.filter((line) => line !== ""));
+  }
+  if (files.filter((file) => file === "-").length > 1) throw new ExitError(ONE_STDIN_MESSAGE, EXIT.USAGE);
+  return files;
+}
+
+/** `telflo test`: today's single test file, or a set of test files (named, changed since a ref, or all). */
+export async function runTestCommand(options: TestCommandOptions, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const files = await namedFiles(options);
+  const changedSince = options.changedSince;
+  const all = options.all === true;
+  const singleFileFlags = [options.file, options.config, options.version, options.save, options.saved].some((flag) => flag !== undefined);
+  if (singleFileFlags) {
+    if (files.length !== 1 || changedSince !== undefined || all) throw new ExitError(SINGLE_FILE_FLAGS_MESSAGE, EXIT.USAGE);
+    return runSingleTest({ ...options, spec: files[0]! }, env);
+  }
+  const selections = (files.length > 0 ? 1 : 0) + (changedSince !== undefined ? 1 : 0) + (all ? 1 : 0);
+  if (selections === 0) throw new ExitError(CHOOSE_WHAT_TO_TEST_MESSAGE, EXIT.USAGE);
+  if (selections > 1) throw new ExitError(ONE_SELECTION_MESSAGE, EXIT.USAGE);
+  if (options.output !== undefined) {
+    let isFile = false;
+    try {
+      isFile = !statSync(options.output).isDirectory();
+    } catch {
+      // Not there yet: the folder is made once the runs end.
+    }
+    if (isFile) throw new ExitError(OUTPUT_FOLDER_MESSAGE, EXIT.USAGE);
+  }
+
+  // What runs, before any login (a missing repo or ref, a file that can't be read: exit 2).
+  const cwd = process.cwd();
+  const forcedAll = changedSince !== undefined && env.TELFLO_TEST_ALL?.trim().toLowerCase() === "true";
+  const root = await gitRoot(cwd);
+  if (files.length === 0 && root === null) throw new ExitError(NOT_A_REPOSITORY_MESSAGE, EXIT.USAGE);
+  const displayRoot = root ?? cwd;
+  const context: RunContext = { mode: files.length > 0 ? "paths" : all || forcedAll ? "all" : "changed", unmatched: [], removed: [] };
+  let paths: string[];
+  if (files.length > 0) {
+    paths = files;
+  } else {
+    const index = await indexTestFiles(root!, await listFiles(root!));
+    if (context.mode === "all") {
+      if (forcedAll) {
+        context.forcedAll = true;
+        writeNote(TESTING_ALL_LINE);
+      }
+      paths = index.map((file) => join(root!, file.path));
+    } else {
+      context.ref = changedSince!;
+      const selection = selectTestFiles(index, await changesSince(root!, changedSince!));
+      context.unmatched = selection.unmatched;
+      context.removed = selection.removed;
+      paths = selection.selected.map((path) => join(root!, path));
+    }
+  }
+  const inputs: TestFileInput[] = [];
+  for (const path of paths) {
+    const source = await readInput(path);
+    if (path === "-") inputs.push({ path: "-", absolutePath: cwd, source, baseFolder: cwd });
+    else {
+      const absolutePath = resolve(cwd, path);
+      inputs.push({ path: shownPath(displayRoot, absolutePath), absolutePath, source, baseFolder: dirname(absolutePath) });
+    }
+  }
+
+  const empty = { configs: [], tests: [], fileErrors: [] };
+  if (inputs.length === 0) {
+    const hints = [...context.unmatched.map((path) => NO_TEST_CONFIGURATION_LINE(cell(path))), ...context.removed.map((path) => REMOVED_LINE(cell(path)))];
+    emit(reportDocument(empty, context), () => [NOTHING_TO_TEST_LINE, ...hints].join("\n"));
+    return;
+  }
+
+  const clock = testRunClock();
+  const client = requireClient(env, { sleep: (milliseconds) => clock.sleep(milliseconds), now: () => clock.now() });
+  const report = await checkTestFiles(client, inputs, {
+    displayRoot,
+    filter: options.filter,
+    collectorVersion: options.collectorVersion,
+    distribution: options.distribution,
+    timeoutSeconds: options.timeout,
+    outputFolder: options.output === undefined ? undefined : resolve(cwd, options.output),
+  });
+  emit(reportDocument(report, context), () => renderReport(report, context));
+  const code = exitCodeOf(report);
+  if (code === EXIT.FAILED) throw new ExitError(TEST_FILES_FAILED_MESSAGE, EXIT.FAILED, "test_files_failed");
+  if (code === EXIT.API) throw new ExitError(TEST_FILES_NOT_CHECKED_MESSAGE, EXIT.API, "test_files_not_checked");
+}
+
 export function registerTestCommand(program: Command): void {
   program
     .command("test")
-    .description("Run a test (a sample and OTTL rules) on a configuration in the sandbox")
-    .requiredOption("--spec <file>", "the test spec's YAML file, or - for stdin")
-    .option("-f, --file <file>", "the configuration's YAML file, or - for stdin")
-    .option("--config <id>", "a stored configuration to test; with -f, only its collector pin is used")
+    .description("Run test files (samples and OTTL rules) in the sandbox: named, changed since a Git ref, or all")
+    .argument("[files...]", "test files (*.test.yaml), or - for stdin")
+    .option("--spec <file>", "a test file (the same as naming it), or - for stdin")
+    .option("--specs-from <file>", "read test file paths from a file, one a line, or - for stdin")
+    .option("--changed-since <ref>", "the test files a change since this Git ref touches (its test file, config or sample; uncommitted files count)")
+    .option("--all", "every test file in the Git repository (TELFLO_TEST_ALL=true turns --changed-since into this)")
+    .option("--filter <text>", "only the tests whose name holds this text (ignoring case)")
+    .option("-f, --file <file>", "one single-test file: the configuration's YAML file, or - for stdin")
+    .option("--config <id>", "one single-test file: a stored configuration to test; with -f, only its collector pin is used")
     .option("--version <n>", "the version to test (with --config; default the latest)", positiveInteger("--version"))
-    .option("--collector-version <version>", "the collector version to run on (over the spec's and the pin's)")
-    .option("--distribution <distribution>", "the collector distribution to run on (over the spec's and the pin's)")
+    .option("--collector-version <version>", "the collector version to run on (over the test file's and the pin's)")
+    .option("--distribution <distribution>", "the collector distribution to run on (over the test file's and the pin's)")
     .option("--save", "save the spec's rules as the version's validation rules for its pipeline, then run them (needs --version; telflo config rules show reads them)")
     .option("--saved", "run the version's saved validation rules instead of the spec's")
-    .option("--output <file>", "save the run's output to a file")
-    .option("--timeout <seconds>", "how long to wait for the run (default its duration and 120 s)", positiveInteger("--timeout"))
-    .action((options: TestCommandOptions) => runTestCommand(options));
+    .option("--output <path>", "save the runs' output: a file for one test with -f or --config, else a folder (one file a test)")
+    .option("--timeout <seconds>", "how long to wait for each run (default its duration and 120 s)", positiveInteger("--timeout"))
+    .action((files: string[], options: TestCommandOptions) => runTestCommand({ ...options, files }));
 }

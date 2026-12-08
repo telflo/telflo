@@ -406,7 +406,6 @@ describe("telflo test's refusals", () => {
     [["--save", "-f", "x.yaml", "--config", CONFIGURATION], SAVED_NEEDS_VERSION_MESSAGE],
     [["--save", "--config", CONFIGURATION], SAVE_NEEDS_VERSION_NUMBER_MESSAGE],
     [["--saved", "-f", "x.yaml"], SAVED_NEEDS_VERSION_MESSAGE],
-    [[], "Give -f <file>, --config <id>, or both"],
     [["-f", "x.yaml", "--version", "2"], "--version needs --config <id>."],
   ])("usage %j is exit 2 before any call", async (args, message) => {
     const result = await cli(["test", "--spec", specFile(), ...args]);
