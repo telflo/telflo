@@ -3,9 +3,9 @@ import { parseTestFile, readTestFileLinks } from "./test-file.js";
 import { TestSpecError } from "./test-spec.js";
 
 /*
- * A test file: a single test, several (`tests:`), or none (validate only),
- * with the `config:` it tests. Structure only, as test-spec.ts: the API
- * checks values and limits.
+ * A test file: a single test or several (`tests:`). Its config is the
+ * layout's (../config.yaml), never named in it. Structure only, as
+ * test-spec.ts: the API checks values and limits.
  */
 
 const readFile = vi.fn(async (path: string) => `${path}-contents`);
@@ -28,7 +28,6 @@ const RULE = `
 const CONVERTED_RULE = { kind: "ottl", target: "output", name: "none left", ottl: { context: "log", quantifier: "none", condition: 'IsMatch(body, "@")' } };
 
 const MULTI = `
-config: ../config.yaml
 signal: logs
 pipeline: logs/in
 duration: 7
@@ -42,13 +41,12 @@ tests:
 `;
 
 describe("parseTestFile", () => {
-  it("reads a single-test file as one test with its config", async () => {
+  it("reads a single-test file as one test", async () => {
     const file = await parseTestFile(
-      `config: ../config.yaml\nname: pii\nsignal: logs\npipeline: logs/in\nsample: fixtures/a.json\nrules:\n  - name: none left\n    context: log\n    quantifier: none\n    condition: IsMatch(body, "@")\n`,
+      `name: pii\nsignal: logs\npipeline: logs/in\nsample: fixtures/a.json\nrules:\n  - name: none left\n    context: log\n    quantifier: none\n    condition: IsMatch(body, "@")\n`,
       { readFile },
     );
     expect(file).toEqual({
-      config: "../config.yaml",
       tests: [{ name: "pii", signal: "logs", pipeline: "logs/in", sample: "fixtures/a.json-contents", rules: [CONVERTED_RULE] }],
     });
   });
@@ -58,20 +56,15 @@ describe("parseTestFile", () => {
     expect(file.tests[0]?.name).toBe("");
   });
 
-  it("reads a validate-only file", async () => {
-    expect(await parseTestFile("config: ../c.yaml\n", { readFile })).toEqual({ config: "../c.yaml", tests: [] });
-  });
-
-  it("rejects signal, pipeline or sample without rules", async () => {
-    for (const extra of ["signal: logs", "pipeline: logs/in", "sample: a.json", "sample_text: x"]) {
-      const error = await refusal(parseTestFile(`config: ../c.yaml\n${extra}\n`, { readFile }));
+  it("refuses a file with neither rules nor tests", async () => {
+    for (const text of ["signal: logs\npipeline: logs/in\nsample: a.json\n", "name: x\n"]) {
+      const error = await refusal(parseTestFile(text, { readFile }));
       expect(error.field).toBe("rules");
     }
   });
 
   it("reads a multi-test file with defaults and overrides", async () => {
     const file = await parseTestFile(MULTI, { readFile });
-    expect(file.config).toBe("../config.yaml");
     expect(file.tests).toEqual([
       { name: "emails are masked", signal: "logs", pipeline: "logs/in", durationSeconds: 7, sample: "fixtures/app.json-contents", rules: [CONVERTED_RULE] },
       { name: "DEBUG logs are dropped", signal: "logs", pipeline: "logs/in", durationSeconds: 7, sample: "fixtures/debug.json-contents", rules: [CONVERTED_RULE] },
@@ -123,9 +116,10 @@ describe("parseTestFile", () => {
     expect(error.field).toBe("tests");
   });
 
-  it("refuses a config that isn't text", async () => {
-    const error = await refusal(parseTestFile("config: 3\n", { readFile }));
+  it("refuses a config key: the config is the layout's", async () => {
+    const error = await refusal(parseTestFile(`config: ../config.yaml\n${MULTI}`, { readFile }));
     expect(error.field).toBe("config");
+    expect(error.message).toContain("../config.yaml");
   });
 
   it("keeps collector_version and distribution at file level", async () => {
@@ -143,14 +137,14 @@ describe("parseTestFile", () => {
 });
 
 describe("readTestFileLinks", () => {
-  it("lists config and every sample path, never reading a file", () => {
+  it("lists every sample path, never reading a file", () => {
     const reader = vi.fn();
     const links = readTestFileLinks(MULTI.replace("  - name: emails are masked\n", "  - name: emails are masked\n    sample_text: inline\n"));
-    expect(links).toEqual({ config: "../config.yaml", samples: ["fixtures/app.json", "fixtures/debug.json"] });
+    expect(links).toEqual({ samples: ["fixtures/app.json", "fixtures/debug.json"] });
     expect(reader).not.toHaveBeenCalled();
   });
 
-  it("answers no config and no samples for a file without them", () => {
+  it("answers no samples for a file without them", () => {
     expect(readTestFileLinks("signal: logs\n")).toEqual({ samples: [] });
   });
 

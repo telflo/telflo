@@ -2,12 +2,11 @@ import { parse, YAMLParseError } from "yaml";
 import { normalizeTestSpec, TestSpecError, type ParseTestSpecOptions, type TestSpec } from "./test-spec.js";
 
 /*
- * A test file: what `telflo test` reads from a repo. It names the collector
- * config it tests (`config:`, a path the caller resolves against the file's
- * folder) and holds one test, several, or none:
+ * A test file: what `telflo test` reads from a repo's layout
+ * (configs/<name>/tests/*.test.yaml). Its config is the layout's
+ * (../config.yaml, with its collector in ../telflo.json), never named in it.
+ * It holds one test or several:
  *
- *   config: ../config.yaml          # one config a file
- *   collector_version: 0.115.0      # optional, once a file
  *   signal: logs                    # the tests' defaults:
  *   pipeline: logs/in               #   signal, pipeline, duration,
  *   sample: fixtures/app.json       #   sample or sample_text
@@ -19,9 +18,9 @@ import { normalizeTestSpec, TestSpecError, type ParseTestSpecOptions, type TestS
  *       rules: [...]                #   changes the pipeline or signal)
  *
  * Without `tests:`, a file with `rules:` is one test (test-spec.ts's
- * format), and a file with neither only validates and lints its config: it
- * then takes no signal, pipeline or sample, so a test that lost its rules
- * isn't silently a validation.
+ * format). A file with neither is refused, and so is a `config:` key. The
+ * file-level `collector_version` and `distribution` are still read (the
+ * single-file `telflo test -f` takes them); a repo's check refuses them.
  *
  * As test-spec.ts: only the structure is checked, errors name the field
  * (`tests[1].rules[0].context`) and never the file's text.
@@ -33,24 +32,19 @@ export interface NamedTest extends TestSpec {
 }
 
 export interface TestFile {
-  /** `config:` as written: a path, resolved by the caller. */
-  config?: string;
   collectorVersion?: string;
   distribution?: string;
-  /** None: the file only validates and lints its config. */
+  /** At least one. */
   tests: NamedTest[];
 }
 
-/** The paths a file points to, as written: what a change to the repo is matched against. */
+/** The sample paths a file points to, as written: what a change to the repo is matched against. */
 export interface TestFileLinks {
-  config?: string;
   samples: string[];
 }
 
 /** The keys a test of `tests:` takes. */
 const TEST_KEYS = new Set(["name", "rules", "pipeline", "signal", "duration", "sample", "sample_text"]);
-/** The keys that make a test run: without rules or tests, a file takes none of them. */
-const RUN_KEYS = ["signal", "pipeline", "sample", "sample_text"];
 /** The defaults a file gives its tests. */
 const DEFAULT_KEYS = ["signal", "pipeline", "duration", "sample", "sample_text"];
 
@@ -130,9 +124,8 @@ async function multiTests(raw: Record<string, unknown>, options: Pick<ParseTestS
 /** A test file's text, parsed and checked, its samples read (`readFile`, by the path as written). */
 export async function parseTestFile(source: string, options: Pick<ParseTestSpecOptions, "readFile">): Promise<TestFile> {
   const raw = parseYaml(source);
+  if (raw.config !== undefined) throw new TestSpecError("config isn't a test file's: its config is ../config.yaml.", "config");
   const file: TestFile = { tests: [] };
-  const config = optionalText(raw, "config");
-  if (config !== undefined) file.config = config;
   const collectorVersion = optionalText(raw, "collector_version");
   if (collectorVersion !== undefined) file.collectorVersion = collectorVersion;
   const distribution = optionalText(raw, "distribution");
@@ -143,8 +136,8 @@ export async function parseTestFile(source: string, options: Pick<ParseTestSpecO
   } else if (raw.rules !== undefined) {
     const { collectorVersion: _version, distribution: _distribution, name, ...spec } = await normalizeTestSpec(raw, options);
     file.tests = [{ ...spec, name: name ?? "" }];
-  } else if (RUN_KEYS.some((key) => raw[key] !== undefined)) {
-    throw new TestSpecError("rules is needed: a file without rules only validates its config, so it takes no signal, pipeline or sample.", "rules");
+  } else {
+    throw new TestSpecError("rules is needed: a test file holds one test (rules) or several (tests).", "rules");
   }
   return file;
 }
@@ -153,7 +146,6 @@ export async function parseTestFile(source: string, options: Pick<ParseTestSpecO
 export function readTestFileLinks(source: string): TestFileLinks {
   const raw = parseYaml(source);
   const links: TestFileLinks = { samples: [] };
-  if (typeof raw.config === "string") links.config = raw.config;
   if (typeof raw.sample === "string") links.samples.push(raw.sample);
   if (Array.isArray(raw.tests)) {
     for (const entry of raw.tests) {

@@ -96,5 +96,6 @@ export {
   type TestSpecRule,
 } from "./spec/test-spec.js";
 export { parseTestFile, readTestFileLinks, type NamedTest, type TestFile, type TestFileLinks } from "./spec/test-file.js";
+export { parseStandardFile, StandardFileError, type StandardFile } from "./spec/standard-file.js";
 export { splitExpressions } from "./spec/expressions.js";
 export { specRuleRefusal } from "./spec/rule-refusal.js";
