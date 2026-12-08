@@ -233,18 +233,20 @@ them in the named version's Validation tab (`telflo test --spec test.yaml
 --config <id> --version <n> --save`); rules people wrote there are kept. `--saved` runs what is
 saved.
 
-In a repository, test files name their config (`config: ../config.yaml`)
-and can hold several named tests (`tests:`). Then:
+In a repository, `configs/<name>/` holds a config: `config.yaml`,
+`telflo.json` (`{"format": 1, "collectorVersion": "…", "configurationId": ""}`)
+and `tests/*.test.yaml` (no config path: the config is `../config.yaml`; one
+test, or several under `tests:`). Then:
 
 ```bash
-telflo test --changed-since main   # the test files a change touches (uncommitted files count)
-telflo test --all                  # every test file in the repository
-telflo test a.test.yaml b.test.yaml
+telflo test --changed-since main   # what a change touches (uncommitted files count)
+telflo test --all                  # every config under configs/
+telflo test configs/logs/tests/pii.test.yaml
 ```
 
-Each config is validated and linted once and every test runs; nothing is
-written to Telflo. Exit 1 means something couldn't be checked, 4 that
-something failed.
+Each config is validated and linted once on `telflo.json`'s collector and
+every test runs; nothing is written to Telflo. Exit 1 means something
+couldn't be checked, 4 that something failed.
 
 ## Common failures
 

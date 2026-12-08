@@ -49,12 +49,13 @@ optional `name` is read but not sent.
 
 ## Test files in a repository
 
-A test file names the collector config it tests, so `telflo test` needs no
-`-f`:
+A repository's configs live in `configs/<name>/`: `config.yaml`,
+`telflo.json` and `tests/`. A test file there names no config: its config is
+`../config.yaml`, on the collector `../telflo.json` names
+(`{"format": 1, "collectorVersion": "0.147.0", "configurationId": ""}`;
+`configurationId` is `""` until the configuration exists in Telflo).
 
 ```yaml
-config: ../config.yaml        # from this file's folder; one config a file
-collector_version: 0.147.0    # optional, once a file
 signal: logs                  # the tests' defaults: signal, pipeline,
 pipeline: logs/in             #   duration, sample or sample_text
 sample: fixtures/app.json
@@ -66,18 +67,14 @@ tests:
     rules: [...]                  #   changes the pipeline or signal)
 ```
 
-- A test may set its own `pipeline`, `signal`, `duration` and `sample`;
-  not `collector_version` or `distribution`.
+- A test may set its own `pipeline`, `signal`, `duration` and `sample`.
 - Without `tests:`, a file with `rules:` is one test (the format above).
-- A file with only `config:` (no rules, signal, pipeline or sample)
-  validates and lints its config and runs nothing.
-- Test files that point to the same config must name the same collector
-  version, or that config fails.
+- `collector_version` and `distribution` belong in `telflo.json`: a test
+  file in the layout naming them is refused.
 - `--filter <text>` runs the tests whose name holds the text.
 
-`-f`, `--config`, `--save` and `--saved` take one single-test file: a
-multi-test file runs only on its `config:` line, and can't be saved to a
-version yet.
+`-f`, `--config`, `--save` and `--saved` take one single-test file and run
+it as before; a multi-test file can't be saved to a version yet.
 
 ## Rules for good tests
 

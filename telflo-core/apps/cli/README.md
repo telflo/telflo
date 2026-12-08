@@ -234,14 +234,28 @@ run on a stored version says which one on stderr ("Testing configuration
 sent. Exit code 4 means a rule failed (or the run did). The full format
 ships with the CLI in `skills/telflo-cli/references/testing.md`.
 
-### Test files in a repo
+### Checking a repo of configs
 
-A test file can name the collector config it tests with `config:` (a path
-from the test file's folder), and hold several named tests:
+In a repository, `configs/` holds one folder per config:
+
+```
+configs/<name>/
+  config.yaml          the collector config
+  telflo.json          its collector version (and, later, its Telflo configuration and deploy targets)
+  tests/
+    *.test.yaml        test files; their config is ../config.yaml
+    fixtures/          samples
+```
+
+```json
+{ "format": 1, "collectorVersion": "0.147.0", "configurationId": "", "distribution": "otelcol-contrib", "targets": {} }
+```
+
+`configurationId` is `""` until the configuration exists in Telflo. A test
+file holds one test (`rules:`) or several named ones:
 
 ```yaml
 # configs/logs/tests/pii.test.yaml
-config: ../config.yaml
 signal: logs
 pipeline: logs/in
 sample: fixtures/app-logs.json      # the tests' default sample
@@ -253,23 +267,22 @@ tests:
     rules: [...]
 ```
 
-A test file with only `config:` validates and lints its config, and runs
-nothing.
-
 ```bash
 telflo test configs/logs/tests/pii.test.yaml   # these test files
-telflo test --changed-since main               # the test files a change touches
-telflo test --all                              # every test file in the repository
+telflo test --changed-since main               # what a change touches
+telflo test --all                              # every config under configs/
 ```
 
-`telflo test` takes exactly one of these. `--changed-since` compares the
-files on disk with where the branch left the ref: committed, uncommitted
-and untracked files count, and a test file runs when it, its config or its
-sample changed. It needs the ref's Git history (in GitHub Actions,
-`fetch-depth: 0`). `TELFLO_TEST_ALL=true` turns `--changed-since` into a
-full run. Each config is validated and linted once, tests run four at a
-time, and nothing is written to Telflo. The exit code is 1 if anything
-couldn't be checked, else 4 if anything failed, else 0.
+`telflo test` takes exactly one of these. Each config is validated and
+linted once on `telflo.json`'s collector, then its tests run, four at a
+time; a config without tests is validated and linted only. Nothing is
+written to Telflo. `--changed-since` compares the files on disk with where
+the branch left the ref (committed, uncommitted and untracked files count):
+a changed `config.yaml` or `telflo.json` runs the config's tests, a changed
+test file runs itself, a changed sample runs the test files that use it. It
+needs the ref's Git history (in GitHub Actions, `fetch-depth: 0`).
+`TELFLO_TEST_ALL=true` turns `--changed-since` into a full run. The exit
+code is 1 if anything couldn't be checked, else 4 if anything failed, else 0.
 
 ### Installing collectors
 
