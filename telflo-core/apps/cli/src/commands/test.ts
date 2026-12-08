@@ -40,11 +40,10 @@ import { assertTestTargetUsage, testRunClock } from "../ops/test-runs.js";
 import { COLLECTOR_REFUSED_CODES, describePin } from "../ops/validate.js";
 import { cell, describeDetail, namedResults, type NamedResult } from "../ops/test-results.js";
 import { emit, EXIT, ExitError, isJsonMode, printTable, writeErr, writeNote, writeOut } from "../output.js";
-import { checkTestFiles, exitCodeOf, type TestFileInput } from "../test-files/check.js";
-import { indexTestFiles } from "../test-files/discover.js";
+import { checkConfigs, configsOfTestFiles, exitCodeOf, type ConfigInput, type TestFileInput } from "../test-files/check.js";
 import { changesSince, gitRoot, listFiles, NOT_A_REPOSITORY_MESSAGE } from "../test-files/git.js";
+import { indexConfigs, selectChanged, type ConfigSelection } from "../test-files/layout.js";
 import { NO_TEST_CONFIGURATION_LINE, REMOVED_LINE, renderReport, reportDocument, type RunContext } from "../test-files/render.js";
-import { selectTestFiles } from "../test-files/select.js";
 
 export const SAVE_AND_SAVED_MESSAGE = "Give at most one of --save and --saved.";
 export const CHOOSE_WHAT_TO_TEST_MESSAGE = "Choose what to test: test files, --changed-since <ref>, or --all.";
@@ -306,37 +305,46 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
   if (files.length === 0 && root === null) throw new ExitError(NOT_A_REPOSITORY_MESSAGE, EXIT.USAGE);
   const displayRoot = root ?? cwd;
   const context: RunContext = { mode: files.length > 0 ? "paths" : all || forcedAll ? "all" : "changed", unmatched: [], removed: [] };
-  let paths: string[];
+  /** A test file's input: `-` is stdin, read against the working folder. */
+  const inputOf = async (path: string): Promise<TestFileInput> => {
+    const source = await readInput(path);
+    if (path === "-") return { path: "-", absolutePath: cwd, source, baseFolder: cwd };
+    const absolutePath = resolve(cwd, path);
+    return { path: shownPath(displayRoot, absolutePath), absolutePath, source, baseFolder: dirname(absolutePath) };
+  };
+  let configs: ConfigInput[];
   if (files.length > 0) {
-    paths = files;
+    const inputs: TestFileInput[] = [];
+    for (const path of files) inputs.push(await inputOf(path));
+    configs = configsOfTestFiles(inputs);
   } else {
-    const index = await indexTestFiles(root!, await listFiles(root!));
+    const index = await indexConfigs(root!, await listFiles(root!));
+    let selected: ConfigSelection[];
     if (context.mode === "all") {
       if (forcedAll) {
         context.forcedAll = true;
         writeNote(TESTING_ALL_LINE);
       }
-      paths = index.map((file) => join(root!, file.path));
+      selected = index.map((config) => ({ folder: config.folder, tests: "all" }));
     } else {
       context.ref = changedSince!;
-      const selection = selectTestFiles(index, await changesSince(root!, changedSince!));
+      const selection = selectChanged(index, await changesSince(root!, changedSince!));
       context.unmatched = selection.unmatched;
       context.removed = selection.removed;
-      paths = selection.selected.map((path) => join(root!, path));
+      selected = selection.configs;
     }
-  }
-  const inputs: TestFileInput[] = [];
-  for (const path of paths) {
-    const source = await readInput(path);
-    if (path === "-") inputs.push({ path: "-", absolutePath: cwd, source, baseFolder: cwd });
-    else {
-      const absolutePath = resolve(cwd, path);
-      inputs.push({ path: shownPath(displayRoot, absolutePath), absolutePath, source, baseFolder: dirname(absolutePath) });
+    configs = [];
+    for (const choice of selected) {
+      const config = index.find((each) => each.folder === choice.folder)!;
+      const paths = choice.tests === "all" ? config.testFiles.map((file) => file.path) : choice.tests;
+      const testFiles: TestFileInput[] = [];
+      for (const path of paths) testFiles.push(await inputOf(join(root!, path)));
+      configs.push({ folder: join(root!, choice.folder), testFiles });
     }
   }
 
   const empty = { configs: [], tests: [], fileErrors: [] };
-  if (inputs.length === 0) {
+  if (configs.length === 0) {
     const hints = [...context.unmatched.map((path) => NO_TEST_CONFIGURATION_LINE(cell(path))), ...context.removed.map((path) => REMOVED_LINE(cell(path)))];
     emit(reportDocument(empty, context), () => [NOTHING_TO_TEST_LINE, ...hints].join("\n"));
     return;
@@ -344,7 +352,7 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
 
   const clock = testRunClock();
   const client = requireClient(env, { sleep: (milliseconds) => clock.sleep(milliseconds), now: () => clock.now() });
-  const report = await checkTestFiles(client, inputs, {
+  const report = await checkConfigs(client, configs, {
     displayRoot,
     filter: options.filter,
     collectorVersion: options.collectorVersion,
@@ -361,18 +369,18 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
 export function registerTestCommand(program: Command): void {
   program
     .command("test")
-    .description("Run test files (samples and OTTL rules) in the sandbox: named, changed since a Git ref, or all")
-    .argument("[files...]", "test files (*.test.yaml), or - for stdin")
+    .description("Check the configs under configs/ (validate, lint, run their test files in the sandbox): by test file, by change since a Git ref, or all")
+    .argument("[files...]", "test files (configs/<name>/tests/*.test.yaml; their config is ../config.yaml), or - for stdin")
     .option("--spec <file>", "a test file (the same as naming it), or - for stdin")
     .option("--specs-from <file>", "read test file paths from a file, one a line, or - for stdin")
-    .option("--changed-since <ref>", "the test files a change since this Git ref touches (its test file, config or sample; uncommitted files count)")
-    .option("--all", "every test file in the Git repository (TELFLO_TEST_ALL=true turns --changed-since into this)")
+    .option("--changed-since <ref>", "what a change since this Git ref touches: a config.yaml or telflo.json, a test file, a sample (uncommitted files count)")
+    .option("--all", "every config under configs/ (TELFLO_TEST_ALL=true turns --changed-since into this)")
     .option("--filter <text>", "only the tests whose name holds this text (ignoring case)")
     .option("-f, --file <file>", "one single-test file: the configuration's YAML file, or - for stdin")
     .option("--config <id>", "one single-test file: a stored configuration to test; with -f, only its collector pin is used")
     .option("--version <n>", "the version to test (with --config; default the latest)", positiveInteger("--version"))
-    .option("--collector-version <version>", "the collector version to run on (over the test file's and the pin's)")
-    .option("--distribution <distribution>", "the collector distribution to run on (over the test file's and the pin's)")
+    .option("--collector-version <version>", "the collector version to run on (over telflo.json's, the spec's and the pin's)")
+    .option("--distribution <distribution>", "the collector distribution to run on (over telflo.json's, the spec's and the pin's)")
     .option("--save", "save the spec's rules as the version's validation rules for its pipeline, then run them (needs --version; telflo config rules show reads them)")
     .option("--saved", "run the version's saved validation rules instead of the spec's")
     .option("--output <path>", "save the runs' output: a file for one test with -f or --config, else a folder (one file a test)")

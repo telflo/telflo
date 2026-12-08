@@ -27,6 +27,7 @@ import {
  */
 
 const SERVER = "https://telflo.example";
+const STANDARD = JSON.stringify({ format: 1, collectorVersion: "0.147.0", configurationId: "" });
 const ORGANIZATION = "0b7e8a9c-1d2e-4f30-8a4b-5c6d7e8f9a0b";
 
 const fake = useFakeApi();
@@ -43,8 +44,8 @@ function write(path: string, text: string): void {
   writeFileSync(join(root, path), text);
 }
 
-function testFile(name: string, config = "../config.yaml"): string {
-  return `config: ${config}\nname: ${name}\nsignal: logs\npipeline: logs/in\nsample_text: '${name}-sample'\nrules:\n  - context: log\n    quantifier: any\n    condition: "true"\n`;
+function testFile(name: string): string {
+  return `name: ${name}\nsignal: logs\npipeline: logs/in\nsample_text: '${name}-sample'\nrules:\n  - context: log\n    quantifier: any\n    condition: "true"\n`;
 }
 
 function run(id: string, status: TestRun["status"]): TestRun {
@@ -92,8 +93,10 @@ beforeEach(() => {
   // Two configs, committed on main; work happens on a branch.
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
   write("configs/logs/config.yaml", "receivers: {logs: {}}\n");
+  write("configs/logs/telflo.json", STANDARD);
   write("configs/logs/tests/pii.test.yaml", testFile("pii"));
   write("configs/traces/config.yaml", "receivers: {traces: {}}\n");
+  write("configs/traces/telflo.json", STANDARD);
   write("configs/traces/tests/sampling.test.yaml", testFile("sampling"));
   git("add", ".");
   git("commit", "-q", "-m", "base");
@@ -135,7 +138,7 @@ describe("telflo test: choosing what runs", () => {
   });
 
   it("-f with a multi-test file is a usage error", async () => {
-    write("configs/logs/tests/m.test.yaml", "config: ../config.yaml\ntests:\n  - name: a\n    rules: []\n");
+    write("configs/logs/tests/m.test.yaml", "tests:\n  - name: a\n    rules: []\n");
     const result = await cli(["test", "configs/logs/tests/m.test.yaml", "-f", "configs/logs/config.yaml"]);
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(`error: ${MULTI_TEST_TARGET_MESSAGE}\n`);
@@ -167,7 +170,7 @@ describe("telflo test: running test files", () => {
     serverAnswers();
     const result = await cli(["test", "configs/logs/tests/pii.test.yaml"]);
     expect(result.code).toBe(0);
-    expect(fake.api.validation.validate).toHaveBeenCalledWith({ yaml: "receivers: {logs: {}}\n" });
+    expect(fake.api.validation.validate).toHaveBeenCalledWith({ yaml: "receivers: {logs: {}}\n", collectorVersion: "0.147.0" });
     expect(fake.api.testRuns.queue.mock.calls[0]![0]).toMatchObject({ yaml: "receivers: {logs: {}}\n", sample: "pii-sample" });
     expect(result.stdout).toContain("configs/logs/config.yaml (collector 0.147.0)");
     expect(result.stdout).toContain("  PASS  pii  configs/logs/tests/pii.test.yaml");
@@ -229,11 +232,37 @@ describe("telflo test: running test files", () => {
     expect(fake.clients).toEqual([]);
   });
 
-  it("a named test file without a config: line fails, saying so", async () => {
-    write("loose.test.yaml", testFile("loose").replace("config: ../config.yaml\n", ""));
-    const result = await cli(["test", "loose.test.yaml"]);
+  it("a named test file whose folder above has no config fails, saying so", async () => {
+    write("loose/tests/x.test.yaml", testFile("loose"));
+    const result = await cli(["test", "loose/tests/x.test.yaml"]);
     expect(result.code).toBe(4);
-    expect(result.stdout).toContain("loose.test.yaml: has no config: line (the collector config it tests).");
+    expect(result.stdout).toContain("loose/tests/x.test.yaml: config not found: loose/config.yaml");
+  });
+
+  it("--all validates a config that has no tests", async () => {
+    serverAnswers();
+    write("configs/bare/config.yaml", "receivers: {bare: {}}\n");
+    write("configs/bare/telflo.json", STANDARD);
+    const result = await cli(["test", "--all"]);
+    expect(result.code).toBe(0);
+    expect(fake.api.validation.validate).toHaveBeenCalledWith({ yaml: "receivers: {bare: {}}\n", collectorVersion: "0.147.0" });
+    expect(queuedSamples()).toEqual(["pii-sample", "sampling-sample"]);
+    expect(result.stdout).toContain("configs/bare/config.yaml (collector 0.147.0)");
+  });
+
+  it("--changed-since runs one changed test file, not its config's others", async () => {
+    serverAnswers();
+    // On main, so it isn't the branch's change.
+    git("switch", "-q", "main");
+    write("configs/logs/tests/other.test.yaml", testFile("other"));
+    git("add", ".");
+    git("commit", "-q", "-m", "other");
+    git("switch", "-q", "feature");
+    git("rebase", "-q", "main");
+    write("configs/logs/tests/pii.test.yaml", testFile("pii").replace("'pii-sample'", "'pii-edited'"));
+    const result = await cli(["test", "--changed-since", "main"]);
+    expect(result.code).toBe(0);
+    expect(queuedSamples()).toEqual(["pii-edited"]);
   });
 
   it("nothing selected still lists changed YAML no test file points to", async () => {
