@@ -2,8 +2,12 @@
   "name": "@telflo/mcp",
   "version": "0.1.0",
   "description": "The Telflo MCP server: Telflo's configurations, validation, tests and fleets as tools for an AI assistant",
-  "private": true,
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/telflo/telflo.git",
+    "directory": "telflo-core/apps/mcp"
+  },
   "type": "module",
   "bin": {
     "telflo-mcp": "dist/index.js"
@@ -13,6 +17,9 @@
   ],
   "engines": {
     "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "node scripts/build.mjs",

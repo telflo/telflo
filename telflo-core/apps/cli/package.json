@@ -2,8 +2,12 @@
   "name": "@telflo/cli",
   "version": "0.3.1",
   "description": "The Telflo CLI: validate, test, push and deploy OpenTelemetry Collector configurations",
-  "private": true,
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/telflo/telflo.git",
+    "directory": "telflo-core/apps/cli"
+  },
   "type": "module",
   "bin": {
     "telflo": "dist/index.js"
@@ -14,6 +18,9 @@
   ],
   "engines": {
     "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
