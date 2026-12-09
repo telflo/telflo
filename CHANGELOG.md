@@ -7,7 +7,7 @@ release's images, Helm chart and Compose install are on its
 
 ## Unreleased
 
-## 0.2.7 - 2026-12-04
+## 0.2.7 - 2026-12-09
 
 ### Added
 
