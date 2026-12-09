@@ -39,14 +39,17 @@
 #       version must be on the registry with the record's integrity and a
 #       provenance attestation; then latest moves to it, `npm dist-tag add
 #       <name>@<version> latest` (tools.sh's npm, trusted publishing), unless
-#       it is there already; then read back until latest is that version.
-#       next is left where it is
+#       it is there already, or latest is a higher version (a patch of an
+#       older line keeps the newest line latest); then read back until
+#       latest is that version. next is left where it is
 #   npm.sh spent --commit <sha> [--registry <url>]
 #       the owner's, read only (steps.sh abandon-stage calls it): each
 #       package's version at <sha> (its package.json there) asked of the
 #       registry: absent, nothing spent; its latest, a release shipped it
-#       already; otherwise spent, and the `npm deprecate` command a maintainer
-#       runs with their own npm login is printed (never run here)
+#       already; otherwise it was never released: the `npm deprecate` command
+#       a maintainer runs with their own npm login, once the fix gives that
+#       package a new version, is printed (never run here); a package the fix
+#       doesn't change is reused as it is by the next stage (same bytes)
 #
 # --registry: https://registry.npmjs.org/ (the default) or a loopback
 # http://127.0.0.1:<port>/ (the self-test's). Exit 0 done; 1 failed; 2 usage
@@ -106,6 +109,17 @@ registry_arg() { # <value>
 }
 
 integrity_of() { printf 'sha512-%s' "$(openssl dgst -sha512 -binary "$1" | openssl base64 -A)"; }
+# version_newer <a> <b>: exit 0 when <a> is a higher x.y.z version than <b>.
+version_newer() {
+  local a b i
+  IFS=. read -r -a a <<<"$1"
+  IFS=. read -r -a b <<<"$2"
+  for i in 0 1 2; do
+    if [ "${a[$i]}" -gt "${b[$i]}" ]; then return 0; fi
+    if [ "${a[$i]}" -lt "${b[$i]}" ]; then return 1; fi
+  done
+  return 1
+}
 
 # tarballs <dir>: sets TGZ_<n> (n = 0, 1) to <dir>'s one tarball of each package, refusing
 # a folder holding none or more than one.
@@ -416,6 +430,11 @@ latest() {
       note "$name's latest is $version already: skipped"
       continue
     fi
+    # A patch of an older line never takes latest from a newer one (the GitHub Release's rule).
+    if telflo_version_ok "$current" && version_newer "$current" "$version"; then
+      note "$name's latest is $current, a higher version: kept ($version stays on its own dist-tags)"
+      continue
+    fi
     note "$name: latest ${current:-unset} -> $version (trusted publishing)"
     npm_run dist-tag add "$name@$version" latest </dev/null >"$tmp/dist-tag.log" 2>&1 \
       || { tail -n 20 "$tmp/dist-tag.log" >&2; fail "npm dist-tag add $name@$version latest failed"; }
@@ -458,8 +477,9 @@ spent() {
       continue
     fi
     tags="$(jq -r --arg v "$version" '[."dist-tags" | to_entries[] | select(.value == $v) | .key] | join(", ")' "$tmp/packument.json")"
-    echo "$PROGRAM: $name@$version is on npm (dist-tags: ${tags:-none}) and was never released: it is spent, never published again; the fix ships as $name's next patch version"
-    echo "$PROGRAM:   a maintainer deprecates it with their own npm login: npm deprecate $name@$version \"Never released: its release stage was abandoned. Install the latest version.\""
+    echo "$PROGRAM: $name@$version is on npm (dist-tags: ${tags:-none}) and was never released: it is never published again"
+    echo "$PROGRAM:   if the fix changes $name, its next version replaces it; then a maintainer deprecates this one with their own npm login: npm deprecate $name@$version \"Never released: its release stage was abandoned. Install the latest version.\""
+    echo "$PROGRAM:   if the fix doesn't change $name, the next stage packs the same bytes and reuses $version: leave it as it is"
   done
   [ "$problems" -eq 0 ] || fail "$problems package(s) couldn't be checked on npm"
 }

@@ -1,0 +1,12 @@
+# Breaks one rule: npm.sh publish twice in the publish job.
+file: release.yml
+rule: npm-steps
+<<<
+        run: bash scripts/release/npm.sh publish --release "$RUNNER_TEMP/release" --out "$RUNNER_TEMP/release/npm.txt"
+===
+        run: bash scripts/release/npm.sh publish --release "$RUNNER_TEMP/release" --out "$RUNNER_TEMP/release/npm.txt"
+      - env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker
+          HELM_REGISTRY_CONFIG: ${{ runner.temp }}/helm/registry/config.json
+        run: bash scripts/release/npm.sh publish --release "$RUNNER_TEMP/release" --out "$RUNNER_TEMP/release/npm.txt"
+>>>

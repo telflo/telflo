@@ -1,0 +1,8 @@
+# Breaks one rule: npm.sh publish with another argument than its spec's.
+file: release.yml
+rule: npm-steps
+<<<
+--out "$RUNNER_TEMP/release/npm.txt"
+===
+--out "$RUNNER_TEMP/release/npm-again.txt"
+>>>

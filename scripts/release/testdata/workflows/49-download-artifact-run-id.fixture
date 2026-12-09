@@ -2,7 +2,7 @@
 file: release.yml
 rule: with-keys
 <<<
-      - run: bash scripts/release/tools.sh fetch crane
+        run: bash scripts/release/tools.sh fetch npm
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: image-*
@@ -12,7 +12,7 @@ rule: with-keys
         with:
           name: release-files
 ===
-      - run: bash scripts/release/tools.sh fetch crane
+        run: bash scripts/release/tools.sh fetch npm
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: image-*

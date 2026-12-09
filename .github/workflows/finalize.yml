@@ -4,9 +4,12 @@
 # digests.txt read; every staged image and the chart copied from
 # ghcr.io/telflo/telflo-staging to ghcr.io/telflo/telflo by digest, each
 # copy checked by digest (scripts/release/promote.sh); the public tags pulled
-# back against those digests; then the draft published. Nothing is built,
-# packaged or re-tagged here: the only inputs are the version and the
-# draft's digests.txt, the record of the bytes the release workflow staged.
+# back against those digests; npm's latest moved to the versions the draft's
+# npm.txt records (scripts/release/npm.sh latest: their bytes checked first;
+# trusted publishing); then the draft published. Nothing is built, packaged
+# or re-tagged here: the only inputs are the version and the draft's
+# digests.txt and npm.txt, the records of the bytes the release workflow
+# staged.
 #
 # Every `run:` is tool setup or one call of a committed script
 # (scripts/release/rehearse.sh runs the same scripts locally); the version
@@ -34,8 +37,10 @@ concurrency:
 
 jobs:
   # The `release` environment's reviewer approves the job before it starts.
-  # The only token is this job's GITHUB_TOKEN; Docker's and Helm's logins go
-  # to files under the runner's temporary folder, never the runner's home.
+  # The only token is this job's GITHUB_TOKEN, and npm's trusted publishing
+  # trades the job's OIDC token for a short-lived npm one; Docker's and
+  # Helm's logins go to files under the runner's temporary folder, never the
+  # runner's home.
   finalize:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -43,6 +48,7 @@ jobs:
     permissions:
       contents: write # the GitHub Release
       packages: write # the images and the chart, in GHCR
+      id-token: write # npm's trusted publishing: the dist-tag latest
     env:
       # crane is tools.sh's checked one only.
       TELFLO_CRANE: ""
@@ -52,12 +58,16 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
       - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
         with:
           version: v4.2.1
       - run: bash scripts/release/tools.sh fetch crane
+      - run: bash scripts/release/tools.sh fetch npm
       - run: mkdir -p "$RUNNER_TEMP/finalize"
-      - name: The draft Release, its tag on main, and its digests.txt
+      - name: The draft Release, its tag on main, and its digests.txt and npm.txt
         env:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -94,6 +104,11 @@ jobs:
           DOCKER_CONFIG: ${{ runner.temp }}/docker
           HELM_REGISTRY_CONFIG: ${{ runner.temp }}/helm/registry/config.json
         run: bash scripts/release/verify-collector-artifacts.sh
+      - name: npm's latest to the recorded versions (their bytes checked first; trusted publishing)
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker
+          HELM_REGISTRY_CONFIG: ${{ runner.temp }}/helm/registry/config.json
+        run: bash scripts/release/npm.sh latest --record "$RUNNER_TEMP/finalize/npm.txt"
       # The tag and the draft asked of GitHub's API once more first.
       - name: The GitHub Release published (last)
         env:

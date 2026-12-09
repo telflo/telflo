@@ -36,18 +36,22 @@
 #     build     tools.sh docker-config, steps.sh builder (telflo-release),
 #               publish-platform-images.sh --build-oci (the five images)
 #     package   publish-chart.sh --chart telflo --package,
-#               build-compose-archive.sh, steps.sh release-files
+#               build-compose-archive.sh, npm.sh pack (the CLI's and the MCP
+#               server's tarballs), steps.sh release-files
 #     smokes    load-images.sh (the five, and the default collector from
 #               collector-archive's file; each the engine's own platform,
 #               natively: linux/arm64 on an Apple-silicon Mac, where the
 #               workflows name linux/amd64, the runner's), then steps.sh
-#               stack-smoke (oss), archive-smoke and kind-smoke, as
+#               stack-smoke (oss, the CLI installed from its tarball),
+#               archive-smoke and kind-smoke, as
 #               release.yml calls them (each smoke's output through
 #               redact.sh)
 #     publish   the stage: --push-oci and --push-package with --namespace
 #               telflo-staging, pull-back.sh of the stage,
 #               verify-collector-artifacts.sh, all against the registry,
-#               steps.sh digests into <work>/digests.txt (the stage's record)
+#               steps.sh digests into <work>/digests.txt (the stage's record),
+#               npm.sh record into <work>/npm.txt (the npm record, from the
+#               tarballs: nothing reaches npm, no publish, no registry read)
 #               and release-notes.sh into <work>/release-notes.md (no Release)
 #   finalize.yml:
 #     finalize  promote.sh from that digests.txt (the stage copied to the
@@ -133,7 +137,7 @@
 # .../collector:<v>, absent before the run: rehearse.state records each
 # one's image id right after the step that loads it, and it is removed only
 # while its id is still that one), and everything in <work> except the logs
-# (rehearse.log, logs/, summary.txt, release-notes.md, digests.txt,
+# (rehearse.log, logs/, summary.txt, release-notes.md, digests.txt, npm.txt,
 # rehearse.state, static/logs and static/summary.txt). --keep leaves the registry, <work>,
 # the images and the builder for inspection (its marker is removed), says
 # what it kept, and names the command that removes them:
@@ -455,10 +459,11 @@ for image in $IMAGES; do
 done
 add package-chart "$B" scripts/publish-chart.sh --chart telflo --package "$W/release"
 add package-archive "$B" scripts/release/build-compose-archive.sh --out "$W/release"
+add package-npm "$B" scripts/release/npm.sh pack --out "$W/release"
 add package-files "$B" scripts/release/steps.sh release-files --out "$W/release"
 add smokes-load "$B" scripts/release/load-images.sh --oci "$W/oci" --version "$version"
 add smokes-load-collector "$B" scripts/release/load-images.sh --oci "$W/collector" --version "$collector_default" --image collector
-add stack-smoke "$B" scripts/release/steps.sh stack-smoke --version "$version" --work "$W/stack-smoke" --project "$PREFIX-stack" --port-base "$port_base"
+add stack-smoke "$B" scripts/release/steps.sh stack-smoke --version "$version" --release "$W/release" --work "$W/stack-smoke" --project "$PREFIX-stack" --port-base "$port_base"
 add archive-smoke "$B" scripts/release/steps.sh archive-smoke --version "$version" --release "$W/release" --work "$W/archive-smoke" \
   --project "$PREFIX-archive" --http-port $((port_base + 100)) --agent-port $((port_base + 101)) --mailpit-port $((port_base + 102))
 add kind-smoke "$B" scripts/release/steps.sh kind-smoke --version "$version" --release "$W/release" --work "$W/kind-smoke" \
@@ -468,7 +473,8 @@ add publish-chart "$B" scripts/publish-chart.sh --chart telflo --push-package "$
 add publish-pull-back "$B" scripts/release/pull-back.sh --oci "$W/oci" --version "$version" --chart "$W/release/telflo-$version.tgz" --registry "$reg" --namespace telflo-staging ${attest[@]+"${attest[@]}"}
 add publish-collectors "$B" scripts/release/verify-collector-artifacts.sh --registry "$reg"
 add publish-digests "$B" scripts/release/steps.sh digests --oci "$W/oci" --version "$version" --chart "$W/release/telflo-$version.tgz" --out "$W/digests.txt" --registry "$reg"
-add publish-notes "$B" scripts/release/release-notes.sh --oci "$W/oci" --chart "$W/release/telflo-$version.tgz" --version "$version"
+add publish-npm-record "$B" scripts/release/npm.sh record --release "$W/release" --out "$W/npm.txt"
+add publish-notes "$B" scripts/release/release-notes.sh --oci "$W/oci" --chart "$W/release/telflo-$version.tgz" --version "$version" --npm "$W/npm.txt"
 add finalize-promote "$B" scripts/release/promote.sh --version "$version" --digests "$W/digests.txt" --registry "$reg"
 add finalize-pull-back "$B" scripts/release/pull-back.sh --digests "$W/digests.txt" --version "$version" --registry "$reg" --namespace telflo ${attest[@]+"${attest[@]}"}
 add finalize-collectors "$B" scripts/release/verify-collector-artifacts.sh --registry "$reg"
@@ -701,7 +707,7 @@ finish() {
     for entry in * .[!.]*; do
       [ -e "$entry" ] || continue
       case "$entry" in
-        rehearse.log | logs | summary.txt | release-notes.md | digests.txt | rehearse.state) ;;
+        rehearse.log | logs | summary.txt | release-notes.md | digests.txt | npm.txt | rehearse.state) ;;
         static)
           for inner in static/* static/.[!.]*; do
             [ -e "$inner" ] || continue

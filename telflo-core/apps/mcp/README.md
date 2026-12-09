@@ -14,17 +14,23 @@ Desktop. It talks to a Telflo server's public API
 
 ## Install
 
-This version (0.1.0) isn't on npm yet: it is installed from its package
-file (`telflo-mcp-0.1.0.tgz`, made with `npm pack`). Install it into a
-folder of its own:
+An assistant can run it with `npx`, which fetches `@telflo/mcp` from npm
+the first time:
 
 ```bash
-npm install -g --prefix ~/.local/telflo-mcp ./telflo-mcp-0.1.0.tgz
-~/.local/telflo-mcp/bin/telflo-mcp --version    # 0.1.0
+npx -y @telflo/mcp --version
+```
+
+Or install it once, so it starts without a download:
+
+```bash
+npm install -g @telflo/mcp
+telflo-mcp --version
 ```
 
 It has no dependencies to download: everything it runs is in its
-`dist/index.js`. Remove it with `rm -rf ~/.local/telflo-mcp`.
+`dist/index.js`. Each version on npm carries a provenance attestation
+naming the commit and the GitHub Actions run that published it.
 
 ## Add it to an assistant
 
@@ -34,20 +40,22 @@ its standard input and output.
 Claude Code, for every project:
 
 ```bash
-claude mcp add --scope user telflo -- ~/.local/telflo-mcp/bin/telflo-mcp
+claude mcp add --scope user telflo -- npx -y @telflo/mcp
 ```
 
 Claude Desktop: add it to `claude_desktop_config.json` (Settings ›
-Developer › Edit Config), with the full path to the bin, then restart
-Claude Desktop:
+Developer › Edit Config), then restart Claude Desktop:
 
 ```json
 {
   "mcpServers": {
-    "telflo": { "command": "/Users/you/.local/telflo-mcp/bin/telflo-mcp" }
+    "telflo": { "command": "npx", "args": ["-y", "@telflo/mcp"] }
   }
 }
 ```
+
+Installed with `npm install -g`, the command is `telflo-mcp` instead (with
+its full path for Claude Desktop, which may not see your shell's PATH).
 
 ## Sign in
 

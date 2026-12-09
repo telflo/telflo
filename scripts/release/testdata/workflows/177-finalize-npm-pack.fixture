@@ -1,0 +1,9 @@
+# Breaks one rule: the finalize packing npm tarballs (it never builds or packages).
+file: finalize.yml
+rule: finalize-only
+<<<
+      - run: bash scripts/release/tools.sh fetch npm
+===
+      - run: bash scripts/release/tools.sh fetch npm
+      - run: bash scripts/release/npm.sh pack --out "$RUNNER_TEMP/finalize"
+>>>

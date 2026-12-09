@@ -23,15 +23,15 @@ release's images, Helm chart and Compose install are on its
   named group a named published version, and run a test spec on a text or
   a stored version (its rules, saved first, or the version's saved ones)
   and wait for the run to end.
-- The Telflo MCP server (`telflo-core/apps/mcp`, `telflo-mcp` 0.1.0),
-  not yet published: Telflo's configurations, validation, OTTL lint,
+- The Telflo MCP server (`telflo-core/apps/mcp`, published to npm as
+  `@telflo/mcp` 0.1.0, bin `telflo-mcp`): Telflo's configurations, validation, OTTL lint,
   pipeline tests, flows and fleets as 20 tools for an AI assistant such as
   Claude Code or Claude Desktop, over stdio. It acts with the `telflo`
   CLI's login (`telflo login`) or `TELFLO_TOKEN`, `TELFLO_SERVER` and
   `TELFLO_ORG`, through `@telflo/client`, so it and the CLI act alike. No
   tool returns an install command (it holds the fleet's credentials):
-  that stays `telflo fleet install`. It installs from its package file,
-  with no dependencies to download (its README).
+  that stays `telflo fleet install`. An assistant runs it with `npx -y
+  @telflo/mcp`, with no dependencies to download (its README).
 - `@telflo/login` (`telflo-core/packages/login`), private: the CLI's
   login (the credentials file, the server and HTTPS rules, the
   environment's token), shared by the CLI and the MCP server.
@@ -51,6 +51,15 @@ release's images, Helm chart and Compose install are on its
 - Public API: `GET /fleets/{id}` reads one fleet, as the list answers it.
   Creating a fleet or a collector group answers its `Location`, and
   queuing a test run answers the run's (the path to poll).
+- Releases publish the `telflo` CLI (`@telflo/cli`) and the MCP server
+  (`@telflo/mcp`) to npm (`npm install -g @telflo/cli`, `npx -y
+  @telflo/mcp`), through npm's trusted publishing, with provenance and no
+  npm token: the tag's stage publishes the tarballs its stack smoke
+  installed under the dist-tag `next`, and the finalize moves `latest` to
+  them. A package keeps its own version; one npm holds with other bytes
+  fails the tag's run (`docs/releasing.md`). The two tarballs and their
+  record, `npm.txt`, are attached to the GitHub Release and listed in
+  `SHA256SUMS`.
 - Public API: the flows (`GET /flows`, `GET /flows/{slug}`) need no
   `X-Telflo-Org` with a personal token, as `/whoami` and `/orgs` don't; a
   header that is sent is still checked.

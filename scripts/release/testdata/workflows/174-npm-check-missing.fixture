@@ -1,0 +1,10 @@
+# Breaks one rule: the package job without the npm check (a spent version found only at the publish).
+file: release.yml
+rule: required-steps
+<<<
+      - name: Each npm version unpublished, or published with these bytes (a read of the registry)
+        run: bash scripts/release/npm.sh check --release "$RUNNER_TEMP/release"
+
+===
+
+>>>

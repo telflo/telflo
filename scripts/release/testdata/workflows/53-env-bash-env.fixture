@@ -2,10 +2,10 @@
 file: release.yml
 rule: env-names
 <<<
-      - name: The stack smoke (oss)
+      - name: The stack smoke (oss), with the CLI from its npm tarball
         env:
 ===
-      - name: The stack smoke (oss)
+      - name: The stack smoke (oss), with the CLI from its npm tarball
         env:
           BASH_ENV: /tmp/x
 >>>

@@ -9,9 +9,11 @@ and each block is one command.
 
 ## What it is
 
-- **The package:** `telflo-core/apps/cli`, the workspace `@telflo/cli`
-  (the root package is already `telflo`), version `0.3.1`, `"private":
-  true`, `"license": "Apache-2.0"` (as the repository, with its own
+- **The package:** `telflo-core/apps/cli`, published to npm as
+  `@telflo/cli` (the release's, below), version `0.3.1`, no `"private"`,
+  its `repository` this one's (`git+https://github.com/telflo/telflo.git`,
+  directory `telflo-core/apps/cli`: npm's provenance checks it) and its
+  `publishConfig` `{"access": "public"}`, `"license": "Apache-2.0"` (as the repository, with its own
   copy of `LICENSE` so the tarball carries it), ESM, Node 22 or newer, the
   bin `telflo` (`dist/index.js`). It declares no runtime dependency:
   `commander` and `yaml` are pinned dev dependencies, bundled into
@@ -146,11 +148,15 @@ bash ../scripts/check-cli-package.sh
 `docs/conventions/mcp.md`.)
 
 It packs `@telflo/cli` (`npm pack`, which builds it) with a temporary HOME,
-npm config and `TELFLO_CLI_CONFIG_DIR`, then checks:
+npm config and `TELFLO_CLI_CONFIG_DIR` (or, with `--tarball <file>`, checks
+that tarball: the release's stack smoke checks the one it publishes), then
+checks:
 - the tarball holds only `package.json`, `README.md`, `LICENSE`, `dist/**`
   and `skills/**` (no declarations, maps, build info or tests);
-- its manifest keeps `"private": true`, `Apache-2.0` and `bin.telflo`, and
-  declares no runtime dependency; no `dist/**/*.js` imports `@telflo/`;
+- its manifest is `@telflo/cli`, `Apache-2.0` and `bin.telflo`, has no
+  `"private"`, names this repository (with its directory) and the
+  `publishConfig` `{"access": "public"}` and nothing more, and declares no
+  runtime dependency; no `dist/**/*.js` imports `@telflo/`;
 - it installs alone, `-g --offline` into a prefix of its own, with an empty
   npm cache, and its `node_modules` holds nothing;
 - the installed `telflo -V` prints the package's version and `--help`
@@ -175,8 +181,10 @@ fails at once when the CLI is missing or its `-V` fails.
 
 ## Installing a build by hand (the walkthrough)
 
-Nothing is on npm yet: a person installs the tarball into a prefix of its
-own, so it never replaces another `telflo` bin on the `PATH`:
+A release is installed from npm (`npm i -g @telflo/cli`; a stage's from
+`@telflo/cli@next`, `docs/releasing.md`). A build of this checkout is
+installed from its tarball into a prefix of its own, so it never replaces
+another `telflo` bin on the `PATH`:
 
 ```bash
 mkdir -p /tmp/telflo-cli-pack
@@ -196,37 +204,41 @@ npm install -g --prefix /tmp/telflo-cli-install /tmp/telflo-cli-pack/telflo-cli-
 
 ## Releasing
 
-Nothing is published yet, and npm's `telflo` package is maintained by one
-account (`anasmilhem`) only. **Each publish happens only on the
-maintainers' explicit yes.** No agent runs `npm publish`,
-`npm login`, `npm adduser`, `npm token`, `npm dist-tag` or any registry
-write, and `"private": true` stays until the maintainers say otherwise.
-The checklist, for a publish:
+The release publishes the CLI (`docs/releasing.md`): the tag's run packs
+`@telflo/cli` once (`scripts/release/npm.sh pack`), the stack smoke installs
+that tarball, and the stage publishes it to npm with the dist-tag `next`,
+through npm's trusted publishing (the job's OIDC token, no npm token; npm
+attaches the provenance); the finalize then moves `latest` to it. **Each
+publish happens only on the maintainers' explicit yes**: the tag's push,
+the stage's approval and the finalize's. No agent runs `npm publish`, `npm
+login`, `npm adduser`, `npm token`, `npm dist-tag`, `npm deprecate` or any
+other registry write. npm's unscoped `telflo` package is an older,
+unrelated CLI another account holds: this one is `@telflo/cli`.
 
-1. **The npm account** is settled: who publishes `telflo`
-   (today's one maintainer is `anasmilhem`) and how the project holds it.
-2. **The name:** the package becomes `telflo` (it is `@telflo/cli` only
-   because the workspace root is `telflo`), `"private": true` removed, in
-   a reviewed commit.
-3. **The version:** bump `version` in `apps/cli/package.json` (npm never
-   takes a version twice, even after an unpublish). The build writes
+For a release:
+
+1. **The version:** when the CLI changed since its last release, bump
+   `version` in `apps/cli/package.json` in the release's pull request (npm
+   never takes a version twice, even after an unpublish: the tag's run
+   fails when npm holds it with other bytes). The build writes
    `package.json`'s version into `dist/index.js`, which `telflo -V`
    prints; `src/version.test.ts` checks the source reads the same and
-   pins the number, so it changes with the bump.
-4. **The hosted server:** the CLI has no default server, but
+   pins the number, so it changes with the bump. An unchanged CLI keeps
+   its version: its tarball is the same bytes, and npm isn't asked again.
+2. **The hosted server:** the CLI has no default server, but
    `https://telflo.com` is the one most people will name: it must answer
    the platform's `/api/public/v1/whoami`, and `/cli-auth` must be live
    there.
-5. **The gates:** from a clean checkout of `main`, the cli project's tests
-   with its coverage, typecheck, lint, the naming check, the license
-   check, and `bash ../scripts/check-cli-package.sh`; the stack smoke with
-   the tarball's install.
-6. **The contents:** `npm pack --dry-run -w @telflo/cli` lists only
-   `package.json`, `README.md`, `dist/**` and `skills/**`; the README and
-   the skill describe this version's commands.
-7. **The publish itself**, by a maintainer or on a maintainer's yes, from
-   that checkout, after the dry run: one version, never pushed again (a
-   fix is a new version). Then `npm view telflo` shows it.
+3. **The gates:** the cli project's tests with its coverage, typecheck,
+   lint, the naming check, the license check, and `bash
+   ../scripts/check-cli-package.sh`; the release's own stack smoke runs
+   the tarball it publishes.
+4. **The contents:** `npm pack --dry-run -w @telflo/cli` lists only
+   `package.json`, `README.md`, `LICENSE`, `dist/**` and `skills/**`; the
+   README and the skill describe this version's commands.
+5. **A stage abandoned after its publish** leaves its version on npm under
+   `next`, spent: the fix ships as the next patch version
+   (`docs/releasing.md`, "When a run fails").
 
 The MCP server (`apps/mcp`, `docs/conventions/mcp.md`) shares
 `@telflo/client` and `@telflo/login` with the CLI, not this package.

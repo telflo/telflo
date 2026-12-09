@@ -1,0 +1,9 @@
+# Breaks one rule: npm.sh publish in the package job (no OIDC token, before the smokes).
+file: release.yml
+rule: npm-steps
+<<<
+        run: bash scripts/release/npm.sh check --release "$RUNNER_TEMP/release"
+===
+        run: bash scripts/release/npm.sh check --release "$RUNNER_TEMP/release"
+      - run: bash scripts/release/npm.sh publish --release "$RUNNER_TEMP/release" --out "$RUNNER_TEMP/release/npm.txt"
+>>>

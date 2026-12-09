@@ -1,0 +1,13 @@
+# Breaks one rule: the stage without its npm publish (the draft would name packages npm doesn't hold).
+file: release.yml
+rule: required-steps
+<<<
+      - name: The npm packages, next (trusted publishing), and their record (npm.txt)
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker
+          HELM_REGISTRY_CONFIG: ${{ runner.temp }}/helm/registry/config.json
+        run: bash scripts/release/npm.sh publish --release "$RUNNER_TEMP/release" --out "$RUNNER_TEMP/release/npm.txt"
+
+===
+
+>>>

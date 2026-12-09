@@ -164,9 +164,10 @@
 #       deletes nothing. gh's token needs read:packages and delete:packages.
 #       npm is never written: when the checkout holds the tag v<v>, the
 #       CLI's and the MCP server's versions there are asked of the registry
-#       (scripts/release/npm.sh spent): one the stage published is spent (npm
-#       never takes a version twice), and the `npm deprecate` command a
-#       maintainer runs with their own npm login is printed (--npm-registry:
+#       (scripts/release/npm.sh spent): one the stage published can't be
+#       published again (npm never takes a version twice), and the `npm
+#       deprecate` command a maintainer runs with their own npm login, once
+#       the fix replaces it, is printed (--npm-registry:
 #       npm.sh's --registry, a loopback one for the self-test)
 #
 # Exit 0 done; 1 failed; 2 usage or refused. Registries: ghcr.io (the

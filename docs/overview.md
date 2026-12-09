@@ -69,6 +69,3 @@ bundles both.
 - **No offline bundle.** The images come from GHCR and Docker Hub. A
   mirror works through the image settings, but no air-gapped package is
   part of the open source.
-- **The CLI and the MCP server aren't on npm yet.** Each installs from
-  its package file ([the CLI's README](../telflo-core/apps/cli/README.md),
-  [the MCP server's](../telflo-core/apps/mcp/README.md)).

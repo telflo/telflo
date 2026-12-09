@@ -244,6 +244,11 @@ check "latest: npm dist-tag add @telflo/cli@1.2.3 latest --registry <it>" \
 : >"$npmlog"
 run "${ACTIONS[@]}" -- latest --record "$tmp/p1.txt" --registry "$REG"
 check "latest again (a re-run): both there already, no npm call" "[ $rc -eq 0 ] && [ \$(calls) -eq 0 ]"
+document cli "{\"name\":\"@telflo/cli\",\"versions\":{\"1.2.3\":{\"dist\":{\"integrity\":\"$cli_i\",$PROV}},\"1.10.0\":{}},\"dist-tags\":{\"latest\":\"1.10.0\",\"next\":\"1.2.3\"}}"
+: >"$npmlog"
+run "${ACTIONS[@]}" -- latest --record "$tmp/p1.txt" --registry "$REG"
+check "latest: a higher version is latest (a patch of an older line): kept, no npm call" \
+  "[ $rc -eq 0 ] && [ \$(calls) -eq 0 ] && has 'latest is 1.10.0, a higher version: kept' && jq -e '.\"dist-tags\".latest == \"1.10.0\"' $reg/@telflo/cli >/dev/null"
 document cli "{\"name\":\"@telflo/cli\",\"versions\":{\"1.2.3\":{\"dist\":{\"integrity\":\"$other_i\",$PROV}}},\"dist-tags\":{\"latest\":\"0.0.0\"}}"
 : >"$npmlog"
 run "${ACTIONS[@]}" -- latest --record "$tmp/p1.txt" --registry "$REG"
@@ -268,7 +273,7 @@ document cli "{\"name\":\"@telflo/cli\",\"versions\":{\"0.0.0\":{},\"$cli_v\":{}
 document mcp "{\"name\":\"@telflo/mcp\",\"versions\":{\"$mcp_v\":{}},\"dist-tags\":{\"latest\":\"$mcp_v\"}}"
 run -- spent --commit "$head" --registry "$REG"
 check "spent: the CLI published to next only: spent, the deprecate command printed; the MCP server latest: nothing spent" \
-  "[ $rc -eq 0 ] && has '@telflo/cli@$cli_v is on npm (dist-tags: next) and was never released' && has 'npm deprecate @telflo/cli@$cli_v' && has '@telflo/mcp@$mcp_v is @telflo/mcp'\''s latest'"
+  "[ $rc -eq 0 ] && has '@telflo/cli@$cli_v is on npm (dist-tags: next) and was never released' && has 'npm deprecate @telflo/cli@$cli_v' && has 'reuses $cli_v: leave it as it is' && has '@telflo/mcp@$mcp_v is @telflo/mcp'\''s latest'"
 run -- spent --commit "$head" --registry "$DEAD"
 check "spent: a registry that doesn't answer: exit 1, named" "[ $rc -eq 1 ] && has 'check @telflo/cli@$cli_v by hand'"
 

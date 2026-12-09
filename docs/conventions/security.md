@@ -2071,9 +2071,11 @@ The steps for whoever releases are in `docs/releasing.md`.
 Three workflows publish, and nothing else does:
 `.github/workflows/release.yml`, on a `v*` tag, stages a release (the five
 platform images and the chart `telflo` in `ghcr.io/telflo/telflo-staging`,
-and a draft GitHub Release); `.github/workflows/finalize.yml`, started by
-hand once the end-to-end tests have passed on that stage, copies the same
-bytes by digest to `ghcr.io/telflo/telflo` and publishes the Release; and
+the CLI `@telflo/cli` and the MCP server `@telflo/mcp` on npm under the
+dist-tag `next`, and a draft GitHub Release); `.github/workflows/finalize.yml`,
+started by hand once the end-to-end tests have passed on that stage, copies
+the same bytes by digest to `ghcr.io/telflo/telflo`, moves npm's `latest` to
+the staged versions and publishes the Release; and
 `.github/workflows/collector.yml`, started by hand, publishes the collector
 images and the supervisor-collector chart. Every step of each is tool
 setup, moving artifacts, or one call of a committed script, so each rule
@@ -2082,9 +2084,17 @@ below is held by a script and its self-test, and
 files themselves.
 
 - **The job's own `GITHUB_TOKEN`, and nothing else.** No repository or
-  organization secret, no personal token, no deploy key: a publish logs
-  in to GHCR with the token GitHub makes for that job and revokes when it
-  ends (`docker/login-action`; `helm registry login --password-stdin`).
+  organization secret, no personal token, no deploy key, no npm token: a
+  publish logs in to GHCR with the token GitHub makes for that job and
+  revokes when it ends (`docker/login-action`; `helm registry login
+  --password-stdin`), and publishes to npm through npm's trusted
+  publishing, which trades the job's OIDC token for a short-lived npm one
+  that only the configured package, workflow file (`release.yml` to
+  publish, `finalize.yml` to move a dist-tag) and environment (`release`)
+  can get. `scripts/release/npm.sh` refuses to run with `NODE_AUTH_TOKEN`,
+  `NPM_TOKEN` or any `npm_config_*` set, and runs npm from an empty folder
+  with a temporary HOME, user config and cache, the registry named on its
+  command line.
   The repository's default token is read-only, and Actions may not create
   or approve pull requests (repository settings, `docs/releasing.md`).
 - **Least privilege.** The top-level `permissions: {}`; each job asks for
@@ -2092,7 +2102,8 @@ files themselves.
   read` (they read the packages); only the jobs that publish hold
   `packages: write`, and only the release workflow's `publish` and the
   finalize workflow's job `contents: write` (the draft GitHub Release, and
-  publishing it).
+  publishing it) and `id-token: write` (npm's trusted publishing): no other
+  job, and nothing in `ci.yml` or `collector.yml`, can get an OIDC token.
 - **The triggers.** `release.yml` runs only on `push: tags: ["v*"]`;
   `collector.yml` only on `workflow_dispatch`, from `main`, its `publish`
   input false by default; `finalize.yml` only on `workflow_dispatch`, from
@@ -2107,9 +2118,11 @@ files themselves.
   never promoted by mistake). Pushing the tag is the maintainers' yes to
   stage. The publishing jobs run in the protected `release` environment
   (admitting only `v*` tags and `main`), whose required reviewer, a
-  maintainer, must approve each one: the stage, and again the finalize
-  that makes it public. A collector run with `publish: true` is a
-  maintainer's yes alike.
+  maintainer, must approve each one: the stage (which publishes the npm
+  versions under `next`), and again the finalize that makes it public (and
+  moves `latest`). npm's trusted publishers name that environment, so a
+  run that skipped the approval couldn't publish either. A collector run
+  with `publish: true` is a maintainer's yes alike.
 - **Two fixed namespaces, and nothing else.** The release scripts name a
   repository only through `scripts/release/oci.sh`'s
   `telflo_namespace_path`: `telflo` is `ghcr.io/telflo/telflo` (what users
@@ -2121,6 +2134,17 @@ files themselves.
   and the Compose file's `TELFLO_IMAGE_REGISTRY` default to the public
   registry, and point an end-to-end test at the stage only at install
   time.
+- **npm: two packages, two dist-tags.** The npm steps
+  (`scripts/release/npm.sh`) name only `@telflo/cli` and `@telflo/mcp`, on
+  `https://registry.npmjs.org/` (a loopback registry for the self-test
+  only). The stage publishes with `--tag next` only, and `latest` moves
+  only in the finalize, to the versions the draft's `npm.txt` records,
+  never down to a lower version than `latest` already is. A version npm
+  holds is never published again: one there with the same bytes (npm's
+  sha512 `integrity`) is skipped, one with other bytes fails the run in the
+  package job, before anything is staged. npm itself is `tools.lock`'s
+  pinned tarball (11.21.3), checked by `tools.sh` like crane, never the
+  runner's.
 - **Every action pinned by its full commit SHA**, its version in a
   comment, and the same SHA as the opamp-server's workflow where the action
   is the same. The repository's Actions setting allows only the selected
@@ -2195,7 +2219,14 @@ files themselves.
   version's content digest with the file's sha256 first.
   `scripts/release/pull-back.sh` compares once more before the draft
   GitHub Release is made, and `steps.sh digests` records the staged digests
-  in its `digests.txt`. The finalize workflow builds, packages and re-tags
+  in its `digests.txt`. The npm tarballs are packed once, in the package
+  job; the stack smoke installs the CLI's from that artifact (and both pass
+  the package check); the publish job publishes those same files, reads
+  each version back (its integrity the file's, a SLSA provenance
+  attestation on it) and records them in `npm.txt`, which `steps.sh
+  github-release` checks is exactly the tarballs' record before the draft
+  holds it. The finalize checks each recorded version's integrity and
+  provenance on npm before it moves `latest`. The finalize workflow builds, packages and re-tags
   nothing: its only inputs are the version and that `digests.txt`
   (`check-workflows.sh` holds its `run:` steps to the copy, the checks and
   their setup). `scripts/release/promote.sh` checks the whole stage against
@@ -2211,7 +2242,12 @@ files themselves.
   workflow (no workflow token can delete a package version), refuses when
   anything of the version is public, and deletes only the staged versions
   tagged with it (and their referrers' fallback tags) and the draft
-  Release: never a tag, never a public package version.
+  Release: never a tag, never a public package version. It never writes to
+  npm: an npm version the stage published stays published (npm never frees
+  a version, even after an unpublish), so it lists each one, read only
+  (`npm.sh spent`), and prints the `npm deprecate` command a maintainer
+  runs with their own login once the fix replaces that version (one the
+  fix doesn't change is reused by the next stage, the same bytes).
 - **One run at a time.** The workflow's concurrency group, never canceled
   part way and shared with the finalize workflow, keeps two runs of a
   version from both passing the "absent" check before either pushes, and a
@@ -2248,6 +2284,10 @@ files themselves.
   comes from the same Release, so it catches a broken download, not a
   changed Release; docs/compose.md says so and shows how to read the
   script before running it.
+- **A bad npm version is deprecated**, by a maintainer with their own npm
+  login and its two-factor authentication (never a workflow, never an
+  agent), and its fix is the package's next version: unpublishing wouldn't
+  free the number.
 - **A bad version is deleted.** A package's visibility covers every
   version, so a version found bad is deleted from GHCR, with the
   `sha256-<digest>` tags crane leaves beside its images (the OCI

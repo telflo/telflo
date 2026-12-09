@@ -656,7 +656,9 @@ polls.
 gates run the smoke from a `git archive` copy with no build, so the CLI is
 the one `TELFLO_SMOKE_CLI` names (the full suite sets it to the package
 check's install of the tarball,
-`<keep>/lib/node_modules/@telflo/cli/dist/index.js`); by default it is the
+`<keep>/lib/node_modules/@telflo/cli/dist/index.js`, and the release's
+`steps.sh stack-smoke` to its install of the tarball the release
+publishes); by default it is the
 checkout's own `telflo-core/apps/cli/dist/index.js` (`npm run build -w
 @telflo/cli` first), run with `node`. Before any step the smoke checks it is
 there and prints its `-V`, or fails at once in fixed words. The steps sit in
@@ -1569,11 +1571,14 @@ A change is not complete until all of these pass:
 - The CLI's build and package check: `npm run build -w @telflo/cli` (in
   `telflo-core`) and `bash scripts/check-cli-package.sh` (the `npm pack`
   tarball holds only `package.json`, `README.md`, `LICENSE`, `dist/**` and
-  `skills/**`, keeps `"private": true` and `Apache-2.0`, imports nothing
+  `skills/**`, is `@telflo/cli` and `Apache-2.0` with no `"private"`,
+  names this repository and the `publishConfig` `{"access": "public"}`
+  (what npm's provenance and the publish need), imports nothing
   from `@telflo/`, declares no dependency, installs alone and offline
   into a prefix of its own, its `telflo -V` and `--help` run, and its
   `dist/index.js` runs copied alone; `--keep <dir>` keeps the install
-  for the smoke; `docs/conventions/cli.md`); the MCP server's the same:
+  for the smoke, and `--tarball <file>` checks a given tarball, the
+  release's; `docs/conventions/cli.md`); the MCP server's the same:
   `npm run build -w @telflo/mcp` and `bash scripts/check-cli-package.sh
   --workspace mcp` (`package.json`, `README.md`, `LICENSE` and `dist/**`,
   no dependency, and its `telflo-mcp --version` runs;
@@ -1742,23 +1747,30 @@ call of a committed script: the tag's checks
 (`scripts/gates/static.sh`: everything above under "CI gates" that is
 static, the discovered self-tests and checks included); the five images'
 builds for both processor types into OCI archives with their attestations;
-the chart's package, the Compose archive, `create-secrets.sh`,
+the chart's package, the Compose archive, the CLI's and the MCP server's
+npm tarballs (`scripts/release/npm.sh pack`, then `npm.sh check`: each
+version absent from npm or there with the same bytes), `create-secrets.sh`,
 `install.sh` and `SHA256SUMS`; then, on the amd64 images taken from those
 archives (`scripts/release/load-images.sh`), the stack smoke in `oss` mode
-only, the archive smoke followed by the install-script smoke, and the kind
+only (the CLI installed from its tarball, both tarballs through
+`scripts/check-cli-package.sh --tarball`), the archive smoke followed by
+the install-script smoke, and the kind
 smoke with `--images` and `--chart`, each
 through `scripts/release/steps.sh`, its output through
 `scripts/gates/redact.sh`; and only after all of them, the stage
 (`--push-oci` and `--push-package` with `--namespace telflo-staging`,
 `scripts/release/pull-back.sh` of the stage, `steps.sh digests` writing
-`digests.txt`, the draft GitHub Release with
-`scripts/release/release-notes.sh`'s notes). **What
+`digests.txt`, `npm.sh publish` publishing the tarballs with the dist-tag
+`next`, reading each back and writing `npm.txt`, the draft GitHub Release
+with `scripts/release/release-notes.sh`'s notes). **What
 `.github/workflows/finalize.yml` runs**, by hand once the end-to-end tests
 have passed on the stage: the draft and its tag checked (`steps.sh
 finalize-check`), the stage copied to the public namespace by digest and
 each copy checked by digest (`scripts/release/promote.sh`), the public
 tags pulled back against `digests.txt` (`pull-back.sh --digests`), the
-collector check, and the draft published (`steps.sh finalize-publish`).
+collector check, npm's `latest` moved to `npm.txt`'s versions once their
+bytes and provenance on npm are checked (`npm.sh latest`), and the draft
+published (`steps.sh finalize-publish`).
 It builds and tests nothing itself: the end-to-end tests are the owner's,
 against the stage (`docs/releasing.md`, "Installing a staged release").
 
@@ -1784,11 +1796,13 @@ own, each action's `with:` keys, each job's keys and every `env:` name
 from allow-lists, and `load-images.sh` named `--platform linux/amd64`; and
 each matrix and each job's own `env:` pinned exactly, with the collector
 chart job's one allow-listed `!cancelled()` the only status function;
-the publish job staging only (`--namespace telflo-staging`, a draft
-Release with `digests.txt`), and `finalize.yml` copying only, its `run:`
-steps its required ones and their tool setup, nothing that builds,
-packages or pushes an archive (`docs/conventions/security.md`, "The
-release pipeline"). It holds
+the publish job staging only (`--namespace telflo-staging`, npm's `next`,
+a draft Release with `digests.txt`), and `finalize.yml` copying only, its
+`run:` steps its required ones and their tool setup, nothing that builds,
+packages or pushes an archive; `id-token: write` on exactly those two
+jobs, `npm.sh publish` only in the first and `npm.sh latest` only in the
+second, once each, and no npm token or `npm_config_*` in any `env:`
+(`docs/conventions/security.md`, "The release pipeline"). It holds
 `ci.yml` to its own, lighter set: only `pull_request` and pushes to
 `main`; `permissions: {}`, each job `contents: read` (the `ci` job's
 none); no secret, token or login; every action on the allow-list and
@@ -1811,12 +1825,13 @@ take `--registry` for a loopback address only, so it never names GHCR as a
 push target): the tag's checks on a throwaway clone with a local annotated
 tag, the collector path (its images and chart pushed to the local
 registry, then `verify-collector-artifacts.sh` against it), the static
-gates, the five builds, the packages, the loads (the machine's own
-platform: `linux/arm64` on an Apple-silicon Mac, natively, where the
-workflow loads `linux/amd64`), the three smokes, then the stage
-(`--push-oci`, `--push-package` and `pull-back.sh` with `--namespace
-telflo-staging` against the local registry, `digests.txt`) and the
-notes, and then the finalize's copy (`promote.sh` from that
+gates, the five builds, the packages (the npm tarballs among them), the
+loads (the machine's own platform: `linux/arm64` on an Apple-silicon Mac,
+natively, where the workflow loads `linux/amd64`), the three smokes (the
+stack smoke on the CLI's tarball), then the stage (`--push-oci`,
+`--push-package` and `pull-back.sh` with `--namespace telflo-staging`
+against the local registry, `digests.txt`, `npm.txt` written from the
+tarballs: nothing reaches npm) and the notes, and then the finalize's copy (`promote.sh` from that
 `digests.txt`) and `pull-back.sh --digests` of the local registry's public
 namespace. `--no-attest` is only for a builder too old to attest, and the run
 records it. It fetches its private tools and pulls `tools.lock`'s images

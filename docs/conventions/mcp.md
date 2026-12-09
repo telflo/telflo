@@ -10,8 +10,11 @@ and each block is one command.
 
 ## What it is
 
-- **The package:** `telflo-core/apps/mcp`, the workspace `@telflo/mcp`,
-  version `0.1.0`, `"private": true`, `"license": "Apache-2.0"` (with its
+- **The package:** `telflo-core/apps/mcp`, published to npm as
+  `@telflo/mcp` (the release's, below), version `0.1.0`, no `"private"`,
+  its `repository` this one's (directory `telflo-core/apps/mcp`: npm's
+  provenance checks it) and its `publishConfig` `{"access": "public"}`,
+  `"license": "Apache-2.0"` (with its
   own copy of `LICENSE`), ESM, Node 22 or newer, the bin `telflo-mcp`
   (`dist/index.js`). It has no runtime dependencies: the build bundles
   everything it runs.
@@ -105,8 +108,10 @@ bash ../scripts/check-cli-package.sh --workspace mcp
 
 The CLI's check (`docs/conventions/cli.md`), for this package: the tarball
 holds only `package.json`, `README.md`, `LICENSE` and `dist/**`; its
-manifest keeps `"private": true`, `Apache-2.0` and `bin.telflo-mcp`, with
-no dependency at all; no `dist/**/*.js` imports `@telflo/`; it installs
+manifest is `@telflo/mcp`, `Apache-2.0` and `bin.telflo-mcp`, has no
+`"private"`, names this repository and the `publishConfig` `{"access":
+"public"}` and nothing more, with no dependency at all; no
+`dist/**/*.js` imports `@telflo/`; it installs
 alone, offline, into a prefix of its own, the installed
 `telflo-mcp --version` prints the package's version, and so does
 `dist/index.js` copied alone into an empty folder. The full suite's
@@ -114,9 +119,16 @@ static gates run `mcp-build` and `mcp-package` after the CLI's.
 
 ## Releasing
 
-Nothing is published. As for the CLI, **each publish happens only on the
-maintainers' explicit yes**, no agent writes to a registry, and
-`"private": true` stays until the maintainers say otherwise. A version
-bump changes `version` in `apps/mcp/package.json`; the build writes it
-into `dist/index.js`, where `--version` and the server's
-`serverInfo.version` read it.
+The release publishes the MCP server as it publishes the CLI
+(`docs/conventions/cli.md`, "Releasing"; `docs/releasing.md`): one tarball
+packed per release, checked by the stack smoke's package check, published
+to npm with the dist-tag `next` by the stage (trusted publishing, with
+provenance), and moved to `latest` by the finalize. **Each publish happens
+only on the maintainers' explicit yes** (the tag, the stage's approval, the
+finalize's), and no agent writes to a registry. When the server changed
+since its last release, the release's pull request bumps `version` in
+`apps/mcp/package.json` (npm never takes a version twice); the build writes
+it into `dist/index.js`, where `--version` and the server's
+`serverInfo.version` read it. An unchanged server keeps its version. A
+stage abandoned after its publish leaves its version spent on npm under
+`next`: the fix is the next patch version.

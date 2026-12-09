@@ -12,20 +12,26 @@ or an AI coding agent. It talks to a Telflo server's public API
 
 ## Install
 
-This version (0.3.1) isn't on npm yet: it is installed from its package
-file (`telflo-cli-0.3.1.tgz`, made with `npm pack`). Install it into a
-folder of its own, so it can't clash with another `telflo` on your PATH:
-
 ```bash
-npm install -g --prefix ~/.local/telflo-cli ./telflo-cli-0.3.1.tgz
-export PATH="$HOME/.local/telflo-cli/bin:$PATH"   # in your shell's profile, to keep it
-telflo -V                                          # 0.3.1
+npm install -g @telflo/cli
+telflo -V
 ```
 
 The package has no dependencies to download: everything the CLI runs is
-in its one file, `dist/index.js`, so the install works offline. `telflo
--V` (or `--cli-version`) prints the CLI's version. Remove it with `rm -rf
-~/.local/telflo-cli`.
+in its one file, `dist/index.js`. `telflo -V` (or `--cli-version`) prints
+the CLI's version. Remove it with `npm uninstall -g @telflo/cli`.
+
+npm's unscoped `telflo` package is a different program. To keep this one
+apart from any other `telflo` on your PATH, install it into a folder of
+its own:
+
+```bash
+npm install -g --prefix ~/.local/telflo-cli @telflo/cli
+export PATH="$HOME/.local/telflo-cli/bin:$PATH"   # in your shell's profile, to keep it
+```
+
+Each version on npm carries a provenance attestation naming the commit and
+the GitHub Actions run that published it.
 
 ## Log in
 
