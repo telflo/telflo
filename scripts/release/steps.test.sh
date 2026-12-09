@@ -833,7 +833,7 @@ if $reg_ok; then
   run "${RC[@]}" -- digests --oci "$gh_oci" --version 0.1.0 --chart "$dg/telflo-0.1.0.tgz" --out "$dg/digests.txt" --registry "$REG"
   check "digests: a stage's record written: the images' digest files, the staged chart's OCI digest, its package's sha256 (exit 0)" \
     "[ $rc -eq 0 ] && [ \"\$(cat '$dg/digests.txt')\" = \"\$(record_of '$gh_oci' '$staged_chart' 'sha256:$(sha "$dg/telflo-0.1.0.tgz")')\" ] && has '$REG/telflo/telflo-staging/charts/telflo:0.1.0 $staged_chart'"
-  "$shell" "$root/scripts/release/release-notes.sh" --oci "$gh_oci" --chart "$dg/telflo-0.1.0.tgz" --version 0.1.0 >"$dg/notes.md" 2>/dev/null
+  "$shell" "$root/scripts/release/release-notes.sh" --oci "$gh_oci" --chart "$dg/telflo-0.1.0.tgz" --version 0.1.0 --npm "$rel/npm.txt" >"$dg/notes.md" 2>/dev/null
   notes_match=true
   for i in api otelcol-testing otelcol-validator ottl-evaluator web; do
     grep -qF "| \`ghcr.io/telflo/telflo/$i:0.1.0\` | \`$(awk -v n="$i" '$1 == n { print $2 }' "$dg/digests.txt")\` |" "$dg/notes.md" || notes_match=false
