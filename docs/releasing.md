@@ -40,42 +40,66 @@ The version is written in these places, all equal, and
 - `docs/kubernetes.md`: the chart's `--version <version>` and the
   download address.
 
+A release also ships the CLI (`@telflo/cli`, `telflo-core/apps/cli`) and
+the MCP server (`@telflo/mcp`, `telflo-core/apps/mcp`) to npm. Each keeps
+its own version, in its `package.json` (`0.3.1` and `0.1.0` in Telflo
+0.2.7), not the platform's. npm never takes a version twice, even after an
+unpublish, so a package changed since its last release needs a new version
+in the release's pull request; an unchanged one is packed byte for byte
+the same and isn't published again.
+
 A `v*` tag starts `.github/workflows/release.yml`. It checks the tag, runs
 the static gates, builds the five platform images (`api`, `web`,
 `otelcol-validator`, `otelcol-testing`, `ottl-evaluator`) once for
 `linux/amd64` and `linux/arm64` with their SBOM and provenance, packages
-the chart and the Compose archive, runs the three smokes on those amd64
-images (each one's output through `scripts/gates/redact.sh`), and only
-then stages, in the namespace `ghcr.io/telflo/telflo-staging`:
+the chart, the Compose archive and the two npm tarballs (`npm pack`, once:
+`scripts/release/npm.sh pack`), asks npm whether each package's version is
+there already (absent, or there with these exact bytes; other bytes fail
+the run: `npm.sh check`), runs the three smokes on those amd64 images (the
+stack smoke with the CLI installed from its tarball; each one's output
+through `scripts/gates/redact.sh`), and only then stages, in the namespace
+`ghcr.io/telflo/telflo-staging` and on npm's dist-tag `next`:
 - the images, `ghcr.io/telflo/telflo-staging/<name>:<version>`, the same
   bytes the smokes ran (every digest kept);
 - the chart, `oci://ghcr.io/telflo/telflo-staging/charts/telflo`, at
   `<version>`;
+- the CLI and the MCP server on npm, the tarballs the smokes installed,
+  published with the dist-tag `next` (never `latest`) through npm's
+  trusted publishing, which attaches their provenance (`npm.sh publish`);
 - a **draft** GitHub Release `v<version>` holding
   `telflo-compose-<version>.tar.gz`, `create-secrets.sh`, `install.sh`
   (`deploy/install.sh` with its `TELFLO_VERSION` line set to
-  `<version>`), `SHA256SUMS` and `digests.txt`, with notes naming each image's public reference and
-  digest, the chart and the collector versions it was checked against.
+  `<version>`), `telflo-cli-<v>.tgz`, `telflo-mcp-<v>.tgz`, `SHA256SUMS`,
+  `npm.txt` and `digests.txt`, with notes naming each image's public
+  reference and digest, the chart, each npm package's version and
+  integrity, and the collector versions it was checked against.
 
-It pulls each one back by digest from the stage before it makes the draft.
-`digests.txt` is the stage's record: one `<name> sha256:<hex>` line for
-each image's index digest, then the chart's OCI digest (`charts/telflo`)
-and its package's sha256 (`charts/telflo.tgz`).
+It pulls each image and the chart back by digest from the stage, and reads
+each npm version back (its integrity, and its provenance attestation),
+before it makes the draft. `digests.txt` is the stage's record: one `<name>
+sha256:<hex>` line for each image's index digest, then the chart's OCI
+digest (`charts/telflo`) and its package's sha256 (`charts/telflo.tgz`).
+`npm.txt` is the npm record: `<package> <version> <integrity>`, the CLI's
+line, then the MCP server's.
 
 Then, once the end-to-end tests have passed on the stage,
 `.github/workflows/finalize.yml`, started by hand, copies exactly those
 digests to the public namespace (`scripts/release/promote.sh`: by digest,
 so the attestations come along, each copy checked by digest), pulls the
-public tags back against `digests.txt`, and publishes the draft:
+public tags back against `digests.txt`, moves npm's `latest` to the
+versions `npm.txt` records once their bytes on npm are checked against it
+(`npm.sh latest`), and publishes the draft:
 - the images, `ghcr.io/telflo/telflo/<name>:<version>`;
 - the chart, `oci://ghcr.io/telflo/telflo/charts/telflo`, at `<version>`;
+- `@telflo/cli` and `@telflo/mcp` at `latest` (unless a higher version
+  is `latest`: a patch of an older line); `next` stays where it is;
 - the GitHub Release `v<version>`, a normal release (never marked
   pre-release), latest unless a higher version's Release is.
 
-It never builds, packages or re-tags anything. The collector images and
-the supervisor-collector chart are not part of a release: the collector
-workflow publishes them (below) to the public namespace only, and the
-release only checks they exist.
+It never builds, packages, publishes to npm or re-tags anything. The
+collector images and the supervisor-collector chart are not part of a
+release: the collector workflow publishes them (below) to the public
+namespace only, and the release only checks they exist.
 
 ## Once, before the first release
 
@@ -280,6 +304,69 @@ order. Each `gh api` line runs with that admin's own GitHub CLI login.
    with an opamp-server release. The render tests (against `tools.lock`)
    and `scripts/release/check-compose-install.sh` (the Compose file against
    the chart) hold the copies equal.
+7. **npm: the organization and the trusted publishers.** No npm token is
+   kept anywhere: the publish and finalize jobs publish through npm's
+   trusted publishing (their `id-token: write`), which npm sets per
+   package, on a package that exists already. So a maintainer, with their
+   own npm account and its two-factor authentication, does this once:
+   1. **The organization** `telflo` on npmjs.com (Add Organization, the
+      free plan: public packages only). It owns the `@telflo` scope. Make
+      at least two maintainers its owners.
+   2. **The placeholders:** each package published once by hand as an
+      empty `0.0.0`, so it exists. From a new folder outside the
+      repository, logged in as yourself:
+
+      ```sh
+      npm login
+      ```
+
+      then the CLI's, in its own folder:
+
+      ```sh
+      mkdir telflo-cli-placeholder && cd telflo-cli-placeholder
+      ```
+
+      ```sh
+      printf '%s\n' '{"name":"@telflo/cli","version":"0.0.0","description":"Reserved for the Telflo CLI: its first release follows.","license":"Apache-2.0","repository":{"type":"git","url":"git+https://github.com/telflo/telflo.git","directory":"telflo-core/apps/cli"}}' >package.json
+      ```
+
+      ```sh
+      printf '# @telflo/cli\n\nReserved for the Telflo CLI. Its first release follows; this version holds no command.\n' >README.md
+      ```
+
+      ```sh
+      npm publish --access public
+      ```
+
+      and the MCP server's the same way, with `mcp`, `@telflo/mcp`,
+      `telflo-core/apps/mcp` and "the Telflo MCP server". Each `0.0.0` is
+      `latest` until the first finalize moves `latest`, so until then
+      `npm i -g @telflo/cli` installs no command. Check: `npm view
+      @telflo/cli dist-tags` and `npm view @telflo/mcp dist-tags` both
+      answer `{ latest: '0.0.0' }`.
+   3. **The trusted publishers**, two for each package (npmjs.com: the
+      package › Settings › Trusted publishing › GitHub Actions):
+
+      | Workflow filename | Organization or user | Repository | Environment | Allows |
+      |---|---|---|---|---|
+      | `release.yml` | `telflo` | `telflo` | `release` | publish |
+      | `finalize.yml` | `telflo` | `telflo` | `release` | npm dist-tag only |
+
+      npm drops a new trusted publisher unless a publish through it
+      succeeds within 2 days, so set `release.yml`'s within 2 days before
+      the first tag is pushed, and `finalize.yml`'s within 2 days before
+      the first finalize (npm doesn't say whether one allowing only
+      dist-tags expires too: if the finalize's npm step is refused, set it
+      again and run the finalize again).
+   4. **After the first finalize:** deprecate each placeholder,
+
+      ```sh
+      npm deprecate @telflo/cli@0.0.0 "A placeholder, never a release: install the latest version."
+      ```
+
+      (and `@telflo/mcp@0.0.0` alike), and set each package's Settings ›
+      Publishing access to "Require two-factor authentication and disallow
+      tokens": trusted publishing keeps working, and no token can publish.
 
 ## The collector workflow
 
@@ -499,7 +586,11 @@ step if one isn't there.
 
 1. **The release pull request**, on a branch from `main`: the version in
    every place above (`scripts/release/check-version.sh` passes), and
-   `CHANGELOG.md`'s "Unreleased" notes under the version, dated. Before it
+   `CHANGELOG.md`'s "Unreleased" notes under the version, dated. The CLI's
+   and the MCP server's `package.json` versions are bumped when the
+   package changed since its last release (`npm view @telflo/cli versions`
+   lists what npm holds), never reusing one: a version npm holds with other
+   bytes fails the tag's run. Before it
    merges, the
    local full suite (`docs/conventions/testing.md`, "CI gates": the unit
    suites, coverage, the browser tests, the static gates, the three
@@ -543,17 +634,42 @@ step if one isn't there.
    which any image or the chart is already public, and a version staged
    already and not abandoned (`scripts/release/verify-tag.sh`, which asks
    both namespaces); and it fails when a collector image or the
-   supervisor-collector chart it needs is missing.
+   supervisor-collector chart it needs is missing. The package job fails,
+   before anything is staged, when npm holds the CLI's or the MCP
+   server's version with other bytes (`scripts/release/npm.sh check`:
+   bump that package's version and tag again).
 5. **Approve the stage.** Once every test job has passed, the publish job
    waits for the `release` environment's reviewer to **Approve** it
    (Actions › the run › Review deployments). It pushes to
-   `ghcr.io/telflo/telflo-staging` only and makes the draft Release:
-   nothing is public yet.
+   `ghcr.io/telflo/telflo-staging` only, publishes the CLI and the MCP
+   server to npm with the dist-tag `next`, and makes the draft Release.
+   Nothing is public yet but those npm versions, under `next` only (npm's
+   `latest` doesn't move); once published, an npm version is spent. Check
+   them: `next` at the new versions (a package unchanged since its last
+   release keeps its version, skipped),
+
+   ```sh
+   npm view @telflo/cli dist-tags
+   ```
+
+   ```sh
+   npm view @telflo/mcp dist-tags
+   ```
+
+   and each with its provenance attestation (`npm.sh publish` checked it
+   too):
+
+   ```sh
+   npm view @telflo/cli@next dist.attestations.provenance.predicateType
+   ```
+
 6. **The end-to-end tests against the stage**: install `0.1.0` from the
-   stage with Helm and with Compose ([Installing a staged
-   release](#installing-a-staged-release)) and run them. If they fail,
-   nothing of the version is public: abandon the stage ([When a run
-   fails](#when-a-run-fails)), fix it, and tag the same version again.
+   stage with Helm and with Compose, and the CLI and the MCP server from
+   npm's `next` ([Installing a staged release](#installing-a-staged-release)),
+   and run them. If they fail, nothing of the version is public but the
+   npm versions under `next`: abandon the stage ([When a run
+   fails](#when-a-run-fails)), fix it, and tag the same version again (a
+   package npm took that the fix changes needs its next version).
 7. **Run Finalize** once they pass, from `main`, with the version:
 
    ```sh
@@ -568,24 +684,58 @@ step if one isn't there.
 
    Its job waits for the `release` environment's reviewer to **Approve**
    it. It refuses a version with no draft Release, a draft without
-   `digests.txt`, a tag that isn't annotated or isn't on `main`, a staged
-   image or chart that isn't the record's digest, and a public tag that
-   holds another digest; then it copies the stage by digest, pulls the
-   public tags back against `digests.txt`, and publishes the Release last.
+   `digests.txt` or `npm.txt`, a tag that isn't annotated or isn't on
+   `main`, a staged image or chart that isn't the record's digest, a
+   public tag that holds another digest, and an npm version whose bytes
+   or provenance aren't the record's; then it copies the stage by digest,
+   pulls the public tags back against `digests.txt`, moves npm's `latest`
+   to `npm.txt`'s versions, and publishes the Release last.
 8. **Check what was published:** the Release's files and notes,
 
    ```sh
    gh release view v0.1.0 -R telflo/telflo
    ```
 
-   and, from a new folder, the README's Quick start from those files.
+   npm's `latest` at the new versions,
+
+   ```sh
+   npm view @telflo/cli dist-tags
+   ```
+
+   ```sh
+   npm view @telflo/mcp dist-tags
+   ```
+
+   and, from a new folder, the README's Quick start from those files, and
+   a fresh install of each package (`npm i -g @telflo/cli`, then `telflo
+   -V`; `npx -y @telflo/mcp --version`).
 
 ## Installing a staged release
 
 What the end-to-end tests install: the version's own chart and archive,
-the stage's bytes, with the registry an install-time setting. Nothing
-staged names the stage: the chart's `image.registry` and the Compose
-file's `TELFLO_IMAGE_REGISTRY` point it there for the test only.
+the stage's bytes, with the registry an install-time setting, and the CLI
+and the MCP server from npm's `next`. Nothing staged names the stage: the
+chart's `image.registry` and the Compose file's `TELFLO_IMAGE_REGISTRY`
+point it there for the test only.
+
+**The CLI and the MCP server:** the versions the stage published, from
+`next` (`npm.txt` on the draft names them):
+
+```sh
+npm i -g @telflo/cli@next
+```
+
+```sh
+telflo -V
+```
+
+```sh
+npx -y @telflo/mcp@next --version
+```
+
+Then `telflo login` against the staged install, and the CLI's commands
+against it. Afterwards, `npm i -g @telflo/cli` (once finalized) or `npm
+rm -g @telflo/cli` leaves no staged CLI behind.
 
 If the stage's packages are private, sign in first with a read-only token
 (`read:packages` only), the token on standard input: for Helm,
@@ -656,7 +806,8 @@ install kept for later would go on pulling from the stage.
   twice. A finalize that stopped part way is run again the same way
   (step 7): the copy skips every public tag already holding its digest.
 - **The stage failed its end-to-end tests** (or was staged by mistake):
-  nothing of it is public, so the version isn't spent. A repository admin
+  nothing of it is public but its npm versions under `next`, so the
+  platform's version isn't spent. A repository admin
   abandons the stage, on their own machine with their GitHub CLI login
   ([the packages scopes](#once-before-the-first-release)): the staged
   package versions tagged `0.1.0` and the draft Release are deleted, and
@@ -676,6 +827,24 @@ install kept for later would go on pulling from the stage.
   It never deletes the tag: delete it as above (on GitHub, then locally),
   fix the fault through a pull request, and tag the same version again on
   the new `main`.
+
+  **npm keeps what the stage published.** A version npm took can never be
+  published again, even after an unpublish. `abandon-stage` never writes
+  to npm, but, from a checkout holding the tag, lists each CLI or MCP
+  server version the stage published under `next` (`scripts/release/npm.sh
+  spent`):
+  - a package the fix changes needs its next version (`0.3.2`) in the
+    fix's pull request, even when the platform tags the same version
+    again; once that is staged, a maintainer deprecates the replaced one
+    with their own npm login:
+
+    ```sh
+    npm deprecate @telflo/cli@0.3.1 "Never released: its release stage was abandoned. Install the latest version."
+    ```
+
+  - a package the fix doesn't change keeps its version: the next stage
+    packs the same bytes, finds them on npm and reuses them, so it is
+    never deprecated.
 - **After something was published** (a finalize copied anything to the
   public namespace): that version is spent. A fault in what was published
   is fixed in the next patch version (`0.1.1`), a new release through all
@@ -708,7 +877,9 @@ yet:
    releases page's "Latest" (and `releases/latest`) keeps naming the
    newest line: `steps.sh finalize-publish` passes `--latest=false`
    whenever the Release marked latest names a higher version, and
-   `--latest=true` otherwise.
+   `--latest=true` otherwise. npm alike: `npm.sh latest` leaves `latest`
+   on a higher version, so the patch's packages stay on their own
+   versions (installed by number).
 
 One thing in today's workflows stands in the way, so a patch release
 from a release branch needs it changed first, through a pull request: the

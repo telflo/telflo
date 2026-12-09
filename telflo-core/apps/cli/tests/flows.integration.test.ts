@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogueDefaults, truncateAll } from "@telflo/db/testing";
-import { deleteCredentials } from "../src/credentials.js";
+import { deleteCredentials } from "@telflo/login";
 import { runCli, serviceAccountWithToken, useApiServer, type CliRun } from "./harness.js";
 
 /*

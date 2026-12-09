@@ -1,16 +1,19 @@
 /*
  * `telflo test`: a spec's sample and OTTL rules run in the sandbox on a text
- * (`-f`) or a stored version (`--config [--version]`), on routes 26-28.
+ * (`-f`) or a stored version (`--config [--version]`): the client's
+ * parseTestSpec, runTests and waitForRun.
  *
- * - The spec's rules are converted and checked first (`test-spec-file.ts`):
- *   exit 2 naming the rule's index and field. The server's own refusal of a
- *   rule (400 `invalid_request` at `rules.N…`, or `validation_rule_invalid`
- *   with its `ruleIndex`) is named the same way.
- * - `--save` replaces the version's API-owned rules on the spec's pipeline
- *   (route 14, no pipeline `name`), then runs the saved rules; `--saved`
- *   runs them as they are. Saved rules' results are matched by id, named
- *   from route 14's reply or route 13; inline rules' by position, named
- *   from the spec.
+ * - The spec's rules are converted and checked first (the client's
+ *   parseTestSpec): exit 2 naming the rule's index and field. The server's
+ *   own refusal of a rule (400 `invalid_request` at `rules.N…`, or
+ *   `validation_rule_invalid` with its `ruleIndex`) is named the same way
+ *   (specRuleRefusal).
+ * - `--save` replaces the API-owned rules on the spec's pipeline of the
+ *   version `--version` names (required: it writes), then runs the saved
+ *   rules; `--saved` runs them as they are. A run on a stored version says
+ *   which on stderr, the latest when `--version` is left out. Each result
+ *   carries its rule's name and place, from the run's own copy of its
+ *   rules; an unnamed rule is `rule N`.
  * - `succeeded` exits 0; `failed` and `validation_failed` exit 4; a run
  *   that hasn't ended by the deadline (`--timeout`, else the run's duration
  *   and 120 s) exits 1. `--saved` with no saved rules is the API's 422
@@ -24,37 +27,29 @@
  * printed in the human table, flattened to one line.
  */
 
+import { readFile } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { InvalidArgumentError, type Command } from "commander";
-import type { PublicReplacedValidationRules, PublicTestRun, ValidationRuleResult, ValidationRuleResultDetail } from "@telflo/contracts";
-import { ApiError } from "../api.js";
+import { parseTestSpec, specRuleRefusal, TelfloApiError, type RunTestsInput, type SavedRules, type TestRun } from "@telflo/client";
 import { requireClient } from "../context.js";
-import { requireId } from "../ids.js";
+import { requireId } from "@telflo/login";
 import { readInput } from "../input.js";
-import { listValidationPipelines, replaceApiOwnedRules } from "../ops/pipelines.js";
-import {
-  assertTestTargetUsage,
-  buildTestRunBody,
-  DEFAULT_WAIT_MARGIN_SECONDS,
-  getTestRunOutput,
-  queueTestRun,
-  resolveTestTarget,
-  testRunClock,
-  waitForTestRun,
-} from "../ops/test-runs.js";
-import { COLLECTOR_REFUSED_CODES } from "../ops/validate.js";
+import { assertTestTargetUsage, testRunClock } from "../ops/test-runs.js";
+import { COLLECTOR_REFUSED_CODES, describePin } from "../ops/validate.js";
 import { emit, EXIT, ExitError, isJsonMode, printTable, terminalText, writeErr, writeNote, writeOut } from "../output.js";
-import { describePin } from "../pin.js";
-import { parseTestSpec, rulePlace, type TestSpec } from "../test-spec-file.js";
+
+type RuleResult = NonNullable<TestRun["validationResults"]>[number];
 
 export const SAVE_AND_SAVED_MESSAGE = "Give at most one of --save and --saved.";
 export const SAVED_NEEDS_VERSION_MESSAGE = "--save and --saved need a stored version (--config), not -f.";
+export const SAVE_NEEDS_VERSION_NUMBER_MESSAGE = "--save writes the rules to a version: name it with --version <n>.";
+/** The stored version a run tests, said before it waits. */
+export const TESTING_VERSION_LINE = (configurationId: string, versionNumber: number, chosen: "given" | "latest"): string =>
+  `Testing configuration ${configurationId} v${versionNumber}${chosen === "latest" ? " (the latest)" : ""}.`;
 export const ONE_STDIN_MESSAGE = "Only one of --spec and -f can read stdin (-).";
 export const RUN_FAILED_MESSAGE = "The test run failed.";
 export const RULES_FAILED_MESSAGE = "The test run's rules didn't all pass.";
-export const NOT_ENDED_MESSAGE = (runId: string, seconds: number, lastStatus: string | null): string =>
-  `Test run ${cell(runId)} didn't end within ${seconds} s (its last status: ${cell(lastStatus ?? "unknown")}).`;
 export const NO_OUTPUT_MESSAGE = "The run has no output to save.";
 export const OUTPUT_NOT_SAVED_MESSAGE = (path: string): string => `Couldn't save the run's output to ${path}.`;
 
@@ -83,7 +78,7 @@ export function cell(text: string | null | undefined): string {
 }
 
 /** A result's detail in a few words: its kind and counts, never its snippets or samples. */
-export function describeDetail(detail: ValidationRuleResultDetail | null): string {
+export function describeDetail(detail: RuleResult["detail"]): string {
   if (detail === null) return "";
   switch (detail.kind) {
     case "no_match":
@@ -97,79 +92,22 @@ export function describeDetail(detail: ValidationRuleResultDetail | null): strin
   }
 }
 
-/** A rule's result with the name the person knows it by. */
-export interface NamedResult extends ValidationRuleResult {
-  position: number;
-  name: string;
-}
+/** A rule's result with the name the person knows it by: its own, or `rule N` when it has none. */
+export type NamedResult = RuleResult;
 
-/**
- * Results named: inline rules' by position from the spec (their ids are fresh
- * per run); saved rules' by id from the saved pipeline. An unnamed rule is
- * `rule N`.
- */
-export function nameResults(
-  results: readonly ValidationRuleResult[] | null,
-  names: { byPosition: readonly (string | undefined)[] } | { byId: ReadonlyMap<string, string> },
-): NamedResult[] {
-  return (results ?? []).map((result, index) => {
-    const name = "byId" in names ? names.byId.get(result.id) : names.byPosition[index];
-    return { ...result, position: index + 1, name: name === undefined || name === "" ? `rule ${index + 1}` : name };
-  });
-}
-
-function isInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
-}
-
-/** The spec's own field names for an issue's path below a rule (`ottl.count.value` → `count.value`). */
-const RULE_FIELDS = new Set(["name", "context", "quantifier", "condition", "expression", "count", "operator", "value", "value2"]);
-
-function specFieldOf(path: readonly unknown[]): string | undefined {
-  const parts = path[0] === "ottl" ? path.slice(1) : path;
-  if (parts.length === 0 || !parts.every((part) => typeof part === "string" && RULE_FIELDS.has(part))) return undefined;
-  return parts.join(".");
-}
-
-/**
- * The server's refusal of one of the spec's rules, named as the CLI's own
- * check names it (exit 2): a 400 `invalid_request` whose issue is at
- * `rules.N…`, or `validation_rule_invalid` with its `ruleIndex` (the
- * evaluator's problems quote the rule: only their fields are named).
- */
-export function ruleRefusalOf(error: unknown): ExitError | undefined {
-  if (!(error instanceof ApiError) || error.status !== 400) return undefined;
-  if (error.code === "validation_rule_invalid") {
-    const details = error.details as { ruleIndex?: unknown; problems?: unknown } | undefined;
-    if (!isInteger(details?.ruleIndex)) return undefined;
-    const fields = Array.isArray(details.problems)
-      ? details.problems
-          .map((problem: unknown) => (problem as { field?: unknown } | null)?.field)
-          .map((field) => (typeof field === "string" ? specFieldOf(field.split(".")) : undefined))
-          .filter((field): field is string => field !== undefined)
-      : [];
-    const where = fields.length === 0 ? "" : ` (${[...new Set(fields)].join(", ")})`;
-    return new ExitError(`test spec: ${rulePlace(details.ruleIndex)} isn't a valid rule${where}: the server's rule check refused it.`, EXIT.USAGE, error.code, error.status);
-  }
-  if (error.code === "invalid_request" && Array.isArray(error.details)) {
-    for (const issue of error.details as unknown[]) {
-      const path = (issue as { path?: unknown } | null)?.path;
-      if (!Array.isArray(path) || path[0] !== "rules" || !isInteger(path[1])) continue;
-      return new ExitError(`test spec: the server refused ${rulePlace(path[1], specFieldOf(path.slice(2)))}.`, EXIT.USAGE, error.code, error.status);
-    }
-  }
-  return undefined;
+export function namedResults(results: TestRun["validationResults"]): NamedResult[] {
+  return (results ?? []).map((result) => ({ ...result, name: result.name === "" ? `rule ${result.position}` : result.name }));
 }
 
 /** A 422 `configuration_invalid` with its errors' fixed words (`--saved` with none saved, a pipeline the text lacks): exit 1. */
-export function configurationRefusalOf(error: unknown): ApiError | undefined {
-  if (!(error instanceof ApiError) || error.status !== 422 || error.code !== "configuration_invalid") return undefined;
+export function configurationRefusalOf(error: unknown): TelfloApiError | undefined {
+  if (!(error instanceof TelfloApiError) || error.status !== 422 || error.code !== "configuration_invalid") return undefined;
   const errors = (error.details as { errors?: unknown } | undefined)?.errors;
   const words = Array.isArray(errors)
     ? errors.map((item: unknown) => (item as { message?: unknown } | null)?.message).filter((message): message is string => typeof message === "string")
     : [];
   if (words.length === 0) return undefined;
-  return new ApiError(error.status, error.code, cell(`${error.message} ${words.join(" ")}`), error.details);
+  return new TelfloApiError(error.status, error.code, cell(`${error.message} ${words.join(" ")}`), error.details);
 }
 
 /**
@@ -178,16 +116,16 @@ export function configurationRefusalOf(error: unknown): ApiError | undefined {
  * validate's (a deliberate mapping: its code and status kept).
  */
 export function collectorRefusalOf(error: unknown): ExitError | undefined {
-  if (!(error instanceof ApiError) || error.status !== 400 || !COLLECTOR_REFUSED_CODES.has(error.code ?? "")) return undefined;
+  if (!(error instanceof TelfloApiError) || error.status !== 400 || !COLLECTOR_REFUSED_CODES.has(error.code ?? "")) return undefined;
   return new ExitError(error.message, EXIT.USAGE, error.code ?? undefined, error.status);
 }
 
 /** A call whose refusal may name a spec's rule, a text's error or an unknown collector. */
-async function namingRefusals<T>(call: () => Promise<T>): Promise<T> {
+export async function namingRefusals<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    throw ruleRefusalOf(error) ?? configurationRefusalOf(error) ?? collectorRefusalOf(error) ?? error;
+    throw specRuleRefusal(error) ?? configurationRefusalOf(error) ?? collectorRefusalOf(error) ?? error;
   }
 }
 
@@ -205,7 +143,7 @@ export interface TestCommandOptions {
 }
 
 /** What `--save` did, as `--json` reports it. */
-function savedSummary(saved: PublicReplacedValidationRules) {
+export function savedSummary(saved: SavedRules) {
   return {
     id: saved.id,
     pipeline: saved.pipeline,
@@ -220,14 +158,18 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+/** What a save did, in one line: `--save`'s, and `config rules save`'s. */
+export const SAVED_LINE = (ruleCount: number, pipeline: string, versionNumber: number, saved: Pick<SavedRules, "rulesReplaced" | "rulesKept">): string =>
+  `Saved ${ruleCount} rules to the ${cell(pipeline)} validation pipeline of version ${versionNumber} (${savedCounts(saved)}).`;
+
 /** `--save`'s counts, or fixed words when the reply's aren't counts. */
-export function savedCounts(saved: Pick<PublicReplacedValidationRules, "rulesReplaced" | "rulesKept">): string {
+export function savedCounts(saved: Pick<SavedRules, "rulesReplaced" | "rulesKept">): string {
   return isCount(saved.rulesReplaced) && isCount(saved.rulesKept)
     ? `replaced ${saved.rulesReplaced} API-owned, kept ${saved.rulesKept}`
     : "the server's counts were unreadable";
 }
 
-function renderRun(run: PublicTestRun, results: readonly NamedResult[]): string {
+function renderRun(run: TestRun, results: readonly NamedResult[]): string {
   const lines = [`Run ${cell(run.id)}: ${cell(run.status)}${isCount(run.durationMs) ? ` (${run.durationMs} ms)` : ""}`];
   if (run.errorMessage !== null) lines.push(`Error: ${cell(run.errorMessage)}`);
   if (results.length > 0) {
@@ -255,81 +197,65 @@ export async function runTestCommand(options: TestCommandOptions, env: NodeJS.Pr
   const saved = options.saved === true;
   if (save && saved) throw new ExitError(SAVE_AND_SAVED_MESSAGE, EXIT.USAGE);
   if ((save || saved) && options.file !== undefined) throw new ExitError(SAVED_NEEDS_VERSION_MESSAGE, EXIT.USAGE);
+  if (save && options.version === undefined) throw new ExitError(SAVE_NEEDS_VERSION_NUMBER_MESSAGE, EXIT.USAGE);
   if (options.spec === "-" && options.file === "-") throw new ExitError(ONE_STDIN_MESSAGE, EXIT.USAGE);
 
   const specText = await readInput(options.spec);
-  const spec: TestSpec = parseTestSpec(specText, options.spec === "-" ? process.cwd() : dirname(resolve(options.spec)), {
-    allowMissingRules: saved,
-  });
+  // A spec's `sample:` file is relative to the spec's folder (stdin's: the working one).
+  const specFolder = options.spec === "-" ? process.cwd() : dirname(resolve(options.spec));
+  const spec = await parseTestSpec(specText, { readFile: (path) => readFile(resolve(specFolder, path), "utf8"), allowMissingRules: saved });
   if (saved && spec.rules.length > 0) {
     writeNote(`Ignoring the spec's ${spec.rules.length} rules: --saved runs the version's saved rules.`);
   }
 
   // Every usage check before the login (a file that can't be read, a malformed --config: exit 2).
   const yaml = options.file === undefined ? undefined : await readInput(options.file);
-  if (options.config !== undefined) requireId(options.config, "configuration");
-  const client = requireClient(env, { sleep: (milliseconds) => testRunClock().sleep(milliseconds) });
-  const target = await resolveTestTarget(client, {
-    yaml,
-    configurationId: options.config,
-    version: options.version,
-    collectorVersion: options.collectorVersion,
-    distribution: options.distribution,
-  });
-  if (target.storedPin !== undefined && !isJsonMode()) {
-    const { collectorVersion, distribution } = target.pin;
-    writeErr(
-      `Testing on ${cell(describePin({ collectorVersion: collectorVersion ?? "", distribution: distribution ?? "" }))} ` +
-        `(the pin of configuration ${target.storedPin.configurationId} v${target.storedPin.versionNumber}).`,
-    );
-  }
+  const configurationId = options.config === undefined ? undefined : requireId(options.config, "configuration");
+  const clock = testRunClock();
+  const { api, workflows } = requireClient(env, { sleep: (milliseconds) => clock.sleep(milliseconds), now: () => clock.now() });
+  const collector = { collectorVersion: options.collectorVersion, distribution: options.distribution };
+  const input: RunTestsInput =
+    yaml === undefined
+      ? { spec, collector, source: { configurationId: configurationId!, version: options.version }, rules: save ? "save" : saved ? "saved" : "inline" }
+      : { spec, collector, source: configurationId === undefined ? { yaml } : { yaml, configurationId, version: options.version } };
+  const started = await namingRefusals(() => workflows.runTests(input));
 
-  let names: Parameters<typeof nameResults>[1] = { byPosition: spec.rules.map((rule) => rule.name) };
-  let savedPipeline: PublicReplacedValidationRules | undefined;
-  if ((save || saved) && "configurationId" in target.source) {
-    const { configurationId, versionNumber } = target.source;
-    if (save) {
-      savedPipeline = await namingRefusals(() =>
-        replaceApiOwnedRules(client, configurationId, versionNumber, spec.pipeline, { signal: spec.signal, rules: spec.rules }),
+  if (!isJsonMode()) {
+    const pinnedFrom = started.collector.pinnedFrom;
+    if (pinnedFrom !== undefined) {
+      const { collectorVersion, distribution } = started.collector;
+      writeErr(
+        `Testing on ${cell(describePin({ collectorVersion: collectorVersion ?? "", distribution: distribution ?? "" }))} ` +
+          `(the pin of configuration ${pinnedFrom.configurationId} v${pinnedFrom.versionNumber}).`,
       );
-      names = { byId: new Map(savedPipeline.rules.map((rule) => [rule.id, rule.name])) };
-      if (!isJsonMode()) {
-        writeOut(
-          `Saved ${spec.rules.length} rules to the ${cell(spec.pipeline)} validation pipeline of version ${versionNumber} ` +
-            `(${savedCounts(savedPipeline)}).`,
-        );
-      }
-    } else {
-      const pipelines = await listValidationPipelines(client, configurationId, versionNumber);
-      const pipeline = pipelines.find((each) => each.pipeline === spec.pipeline);
-      names = { byId: new Map((pipeline?.rules ?? []).map((rule) => [rule.id, rule.name])) };
     }
+    if (started.source.kind === "version") {
+      writeErr(TESTING_VERSION_LINE(started.source.configurationId, started.source.versionNumber, started.source.chosen));
+    }
+    if (started.saved !== undefined && started.source.kind === "version") {
+      writeOut(SAVED_LINE(spec.rules.length, spec.pipeline, started.source.versionNumber, started.saved));
+    }
+    writeErr(`Test run ${cell(started.runId)} queued: waiting for it to end.`);
   }
 
-  const body = buildTestRunBody(spec, target.source, { useSavedRules: save || saved, pin: target.pin });
-  const runId = await namingRefusals(() => queueTestRun(client, body));
-  if (!isJsonMode()) writeErr(`Test run ${cell(runId)} queued: waiting for it to end.`);
-
-  const timeoutSeconds = options.timeout ?? spec.duration + DEFAULT_WAIT_MARGIN_SECONDS;
-  const outcome = await waitForTestRun(client, runId, { timeoutMs: timeoutSeconds * 1000 });
-  if (!outcome.finished) throw new ExitError(NOT_ENDED_MESSAGE(runId, timeoutSeconds, outcome.lastStatus), EXIT.API, "test_run_not_ended");
-  const run = outcome.run;
+  const timeoutMs = options.timeout === undefined ? started.waitTimeoutMs : options.timeout * 1000;
+  const run = await workflows.waitForRun(started.runId, { timeoutMs });
 
   if (options.output !== undefined) {
     try {
-      writeFileSync(options.output, await getTestRunOutput(client, runId));
+      writeFileSync(options.output, await api.testRuns.output(started.runId));
     } catch (error) {
-      writeNote(error instanceof ApiError && error.status === 404 ? NO_OUTPUT_MESSAGE : OUTPUT_NOT_SAVED_MESSAGE(options.output));
+      writeNote(error instanceof TelfloApiError && error.status === 404 ? NO_OUTPUT_MESSAGE : OUTPUT_NOT_SAVED_MESSAGE(options.output));
     }
   }
 
-  const results = nameResults(run.validationResults, names);
+  const results = namedResults(run.validationResults);
   emit(
     {
       ...run,
       rulesSource: save || saved ? "saved" : "inline",
       results,
-      ...(savedPipeline === undefined ? {} : { savedPipeline: savedSummary(savedPipeline) }),
+      ...(started.saved === undefined ? {} : { savedPipeline: savedSummary(started.saved) }),
     },
     () => renderRun(run, results),
   );
@@ -347,7 +273,7 @@ export function registerTestCommand(program: Command): void {
     .option("--version <n>", "the version to test (with --config; default the latest)", positiveInteger("--version"))
     .option("--collector-version <version>", "the collector version to run on (over the spec's and the pin's)")
     .option("--distribution <distribution>", "the collector distribution to run on (over the spec's and the pin's)")
-    .option("--save", "save the spec's rules as the version's validation rules for its pipeline, then run them")
+    .option("--save", "save the spec's rules as the version's validation rules for its pipeline, then run them (needs --version; telflo config rules show reads them)")
     .option("--saved", "run the version's saved validation rules instead of the spec's")
     .option("--output <file>", "save the run's output to a file")
     .option("--timeout <seconds>", "how long to wait for the run (default its duration and 120 s)", positiveInteger("--timeout"))

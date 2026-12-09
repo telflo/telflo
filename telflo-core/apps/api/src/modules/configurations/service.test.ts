@@ -27,6 +27,8 @@ import type {
 import type { IConfigurationVersionSelectionRepository } from "./repositories/configuration-version-selection-repository.js";
 import { OpampServerMisconfigurationError } from "../../opamp-server/client.js";
 import { createConfigurationService, type ConfigurationTransaction, type FleetUsageAnswer } from "./service.js";
+import type { ConfigurationValidation } from "./validation.js";
+import { entityTagOf, parseIfMatch } from "../../http/entity-tags.js";
 
 const NOW = new Date("2030-01-01T00:00:00.000Z");
 const EARLIER = new Date("2029-06-01T00:00:00.000Z");
@@ -425,6 +427,26 @@ function buildHarness() {
   let transactionsOpen = 0;
   const transactionsOpenAtUsage: number[] = [];
 
+  /**
+   * The validated writes' check: valid on the pin named, else the version's
+   * own, unless a test says otherwise; each call in `calls`.
+   */
+  const validation = {
+    validateVersion: vi.fn(
+      async (
+        _actor: Actor,
+        _organizationId: string,
+        _configurationId: string,
+        versionId: string,
+        input: { yaml: string; collectorVersion?: string | undefined },
+      ): Promise<ConfigurationValidation> => {
+        calls.push("validation.validateVersion");
+        const collectorVersion = input.collectorVersion ?? versionRows.get(versionId)?.collectorVersion ?? CATALOGUE_DEFAULTS.version;
+        return { status: "valid", collectorVersion, errors: [], requirements: [] };
+      },
+    ),
+  };
+
   const service = createConfigurationService({
     withTransaction: async (context, work) => {
       contexts.push(context);
@@ -441,6 +463,7 @@ function buildHarness() {
     },
     fleetUsage,
     log,
+    validation,
   });
 
   /** A member of the organization, in `role`, signed in to it. */
@@ -532,6 +555,7 @@ function buildHarness() {
     catalogue,
     audit: transaction.audit,
     service,
+    validation,
     memberActor,
     configuration,
     version,
@@ -556,6 +580,11 @@ async function expectRefusal(promise: Promise<unknown>, statusCode: number, code
 const ORGANIZATION_NOT_FOUND = [404, "organization_not_found", "Organization not found"] as const;
 const CONFIGURATION_NOT_FOUND = [404, "configuration_not_found", "Configuration not found"] as const;
 const VERSION_NOT_FOUND = [404, "configuration_version_not_found", "Version not found"] as const;
+const PRECONDITION_FAILED = [
+  412,
+  "precondition_failed",
+  "This changed since it was read. Nothing was saved: read it again, then retry.",
+] as const;
 const VERSION_PUBLISHED = [
   409,
   "configuration_version_published",
@@ -667,7 +696,7 @@ describe("createConfigurationService", () => {
         "listWithFacts",
         (h: Harness, actor: Actor, organizationId: string) => h.service.listWithFacts(actor, organizationId, { limit: 50 }),
       ],
-      ["getDetail", (h: Harness, actor: Actor, organizationId: string) => h.service.getDetail(actor, organizationId, randomUUID())],
+      ["getWithFacts", (h: Harness, actor: Actor, organizationId: string) => h.service.getWithFacts(actor, organizationId, randomUUID())],
       [
         "versionIdOf",
         (h: Harness, actor: Actor, organizationId: string) => h.service.versionIdOf(actor, organizationId, randomUUID(), 1),
@@ -2057,29 +2086,207 @@ describe("createConfigurationService", () => {
       expect(harness.auditEvents).toEqual([]);
     });
 
-    it("patchVersion with expectedUpdatedAt writes only over that save: a save since is 409 configuration_version_changed, nothing written", async () => {
+    it("[3.11] patchVersion with ifMatch writes only over the save it names: another is 412 precondition_failed, nothing written", async () => {
       const actor = harness.memberActor();
       const row = harness.configuration();
       const stored = harness.version(row.id, { yamlContent: "stored: 1\n", updatedAt: EARLIER });
       for (const change of [{ yamlContent: "patched: 1\n" }, {}]) {
-        await expectRefusal(
-          harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, {
-            ...change,
-            expectedUpdatedAt: new Date(EARLIER.getTime() - 1),
-          }),
-          409,
-          "configuration_version_changed",
-          "This version changed while it was being validated. Nothing was saved. Try again.",
-        );
+        for (const header of [entityTagOf(new Date(EARLIER.getTime() - 1)), `W/${entityTagOf(EARLIER)}`]) {
+          await expectRefusal(
+            harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, { ...change, ifMatch: parseIfMatch(header)! }),
+            ...PRECONDITION_FAILED,
+          );
+        }
       }
       expect(harness.versions.save).not.toHaveBeenCalled();
       expect(harness.auditEvents).toEqual([]);
 
       await harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, {
         yamlContent: "patched: 1\n",
-        expectedUpdatedAt: new Date(EARLIER.getTime()),
+        ifMatch: parseIfMatch(`"1", ${entityTagOf(EARLIER)}`)!,
       });
       expect(harness.versions.save).toHaveBeenCalledTimes(1);
+      await harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, { yamlContent: "again: 1\n", ifMatch: { kind: "any" } });
+      expect(harness.versions.save).toHaveBeenCalledTimes(2);
+    });
+
+    it("[3.11] patchVersion answers a published version 409 before its ifMatch", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration({ createdByUserId: actor.context.userId });
+      const published = harness.version(row.id, PUBLISHED);
+      for (const validate of [false, true]) {
+        await expectRefusal(
+          harness.service.patchVersion(actor, harness.organizationId, row.id, published.id, { yamlContent: "x", validate, ifMatch: parseIfMatch('"1"')! }),
+          ...VERSION_PUBLISHED,
+        );
+      }
+      expect(harness.validation.validateVersion).not.toHaveBeenCalled();
+    });
+
+    it("[3.7] patchVersion with validate checks the merged text on the pin it would have, then writes over the save it read", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration();
+      const stored = harness.version(row.id, { yamlContent: "stored: 1\n", updatedAt: EARLIER });
+
+      await harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, { collectorVersion: OFFERED_VERSION, validate: true });
+      expect(harness.validation.validateVersion).toHaveBeenCalledWith(actor, harness.organizationId, row.id, stored.id, {
+        yaml: "stored: 1\n",
+        collectorVersion: OFFERED_VERSION,
+      });
+      expect(harness.calls.indexOf("validation.validateVersion")).toBeLessThan(harness.calls.indexOf("configurations.lockForUpdate"));
+      expect(harness.versions.save).toHaveBeenCalledWith(row.id, stored.id, expect.objectContaining({ collectorVersion: OFFERED_VERSION }), NOW);
+    });
+
+    it("[3.7] patchVersion with validate: invalid is 422 configuration_invalid with the errors, retired 400, nothing written", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration();
+      const stored = harness.version(row.id);
+      const errors = [{ message: "unknown receiver", componentPath: "receivers.nope" }];
+      harness.validation.validateVersion.mockResolvedValueOnce({ status: "invalid", collectorVersion: "1.2.3", errors, requirements: [] });
+      const invalid = await refusal(harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, { yamlContent: "x", validate: true }));
+      expect(invalid).toMatchObject({ statusCode: 422, code: "configuration_invalid", message: "The configuration is not valid.", details: { errors } });
+      harness.validation.validateVersion.mockResolvedValueOnce({ status: "retired", collectorVersion: "1.0.0", errors: [], requirements: [] });
+      await expectRefusal(
+        harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, { yamlContent: "x", validate: true }),
+        400,
+        "collector_version_retired",
+        expect.any(String) as unknown as string,
+      );
+      expect(harness.versions.save).not.toHaveBeenCalled();
+    });
+
+    it("[3.15] patchVersion with validate and a stale ifMatch is 412 before validating", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration();
+      const stored = harness.version(row.id, { updatedAt: EARLIER });
+      await expectRefusal(
+        harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, { yamlContent: "x", validate: true, ifMatch: parseIfMatch('"1"')! }),
+        ...PRECONDITION_FAILED,
+      );
+      expect(harness.validation.validateVersion).not.toHaveBeenCalled();
+      expect(harness.versions.save).not.toHaveBeenCalled();
+    });
+
+    it("[3.7] patchVersion with validate: a save landing while validating is 409 configuration_version_changed, or 412 with ifMatch; nothing written", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration();
+      const stored = harness.version(row.id, { yamlContent: "stored: 1\n", updatedAt: EARLIER });
+      const saveMeanwhile = () =>
+        harness.validation.validateVersion.mockImplementationOnce(async (_a, _o, _c, versionId) => {
+          harness.versionRows.set(versionId, { ...harness.versionRows.get(versionId)!, updatedAt: NOW });
+          return { status: "valid", collectorVersion: "1.2.3", errors: [], requirements: [] };
+        });
+      saveMeanwhile();
+      await expectRefusal(
+        harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, { yamlContent: "x", validate: true }),
+        409,
+        "configuration_version_changed",
+        "This version changed while it was being validated. Nothing was saved. Try again.",
+      );
+      harness.versionRows.set(stored.id, { ...harness.versionRows.get(stored.id)!, updatedAt: EARLIER });
+      saveMeanwhile();
+      await expectRefusal(
+        harness.service.patchVersion(actor, harness.organizationId, row.id, stored.id, {
+          yamlContent: "x",
+          validate: true,
+          ifMatch: parseIfMatch(entityTagOf(EARLIER))!,
+        }),
+        ...PRECONDITION_FAILED,
+      );
+      expect(harness.versions.save).not.toHaveBeenCalled();
+    });
+
+    it("[3.5] appendVersion with validate checks the text on the latest's pin, then appends from it", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration();
+      harness.version(row.id);
+      const latest = harness.version(row.id, { versionNumber: 2, collectorVersion: OFFERED_VERSION });
+
+      const version = await harness.service.appendVersion(actor, harness.organizationId, row.id, { yamlContent: "appended: 1\n", validate: true });
+
+      expect(harness.validation.validateVersion).toHaveBeenCalledWith(actor, harness.organizationId, row.id, latest.id, { yaml: "appended: 1\n" });
+      expect(harness.calls.indexOf("validation.validateVersion")).toBeLessThan(harness.calls.indexOf("configurations.lockForUpdate"));
+      expect(version).toMatchObject({ versionNumber: 3, collectorVersion: OFFERED_VERSION });
+    });
+
+    it("[3.5] appendVersion with validate: invalid is 422 with the errors, retired 400, nothing written", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration();
+      harness.version(row.id);
+      const errors = [{ message: "unknown receiver", componentPath: null }];
+      harness.validation.validateVersion.mockResolvedValueOnce({ status: "invalid", collectorVersion: "1.2.3", errors, requirements: [] });
+      const invalid = await refusal(harness.service.appendVersion(actor, harness.organizationId, row.id, { yamlContent: "x", validate: true }));
+      expect(invalid).toMatchObject({ statusCode: 422, code: "configuration_invalid", details: { errors } });
+      harness.validation.validateVersion.mockResolvedValueOnce({ status: "retired", collectorVersion: "1.0.0", errors: [], requirements: [] });
+      expect(await refusal(harness.service.appendVersion(actor, harness.organizationId, row.id, { yamlContent: "x", validate: true }))).toMatchObject({
+        statusCode: 400,
+        code: "collector_version_retired",
+      });
+      expect(harness.versions.createNext).not.toHaveBeenCalled();
+      expect(harness.auditEvents).toEqual([]);
+    });
+
+    it("[3.6] appendVersion with validate: a version appended, or the latest's pin changed, while validating is 409 configuration_version_changed, nothing written", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration();
+      const first = harness.version(row.id);
+      const CHANGED = [
+        409,
+        "configuration_version_changed",
+        "The configuration's latest version changed while this one was being validated. Nothing was saved. Try again.",
+      ] as const;
+      harness.validation.validateVersion.mockImplementationOnce(async () => {
+        harness.version(row.id, { versionNumber: 2 });
+        return { status: "valid", collectorVersion: CATALOGUE_DEFAULTS.version, errors: [], requirements: [] };
+      });
+      await expectRefusal(harness.service.appendVersion(actor, harness.organizationId, row.id, { yamlContent: "x", validate: true }), ...CHANGED);
+
+      const other = harness.configuration();
+      const only = harness.version(other.id);
+      harness.validation.validateVersion.mockImplementationOnce(async () => {
+        harness.versionRows.set(only.id, { ...harness.versionRows.get(only.id)!, collectorVersion: OFFERED_VERSION });
+        return { status: "valid", collectorVersion: CATALOGUE_DEFAULTS.version, errors: [], requirements: [] };
+      });
+      await expectRefusal(harness.service.appendVersion(actor, harness.organizationId, other.id, { yamlContent: "x", validate: true }), ...CHANGED);
+      expect(harness.versions.createNext).not.toHaveBeenCalled();
+      expect(first.id).toBeDefined();
+    });
+
+    it("appendVersion without validate asks no validator", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration();
+      harness.version(row.id);
+      await harness.service.appendVersion(actor, harness.organizationId, row.id, { yamlContent: "x" });
+      await harness.service.appendVersion(actor, harness.organizationId, row.id, { yamlContent: "x", validate: false });
+      expect(harness.validation.validateVersion).not.toHaveBeenCalled();
+    });
+
+    it("[3.12] update with ifMatch checks the configuration's updatedAt first under the lock: another is 412, even with nothing to change", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration({ updatedAt: EARLIER });
+      for (const changes of [{ name: "Renamed" }, {}]) {
+        await expectRefusal(
+          harness.service.update(actor, harness.organizationId, row.id, changes, { ifMatch: parseIfMatch(entityTagOf(NOW))! }),
+          ...PRECONDITION_FAILED,
+        );
+      }
+      expect(harness.configurations.update).not.toHaveBeenCalled();
+      expect(harness.auditEvents).toEqual([]);
+      await harness.service.update(actor, harness.organizationId, row.id, { name: "Renamed" }, { ifMatch: parseIfMatch(entityTagOf(EARLIER))! });
+      expect(harness.configurations.update).toHaveBeenCalledTimes(1);
+    });
+
+    it("[3.4] listVersions with draft answers the drafts only, highest first; none is an empty list", async () => {
+      const actor = harness.memberActor();
+      const row = harness.configuration();
+      harness.version(row.id, PUBLISHED);
+      const second = harness.version(row.id, { versionNumber: 2 });
+      const third = harness.version(row.id, { versionNumber: 3 });
+      expect((await harness.service.listVersions(actor, harness.organizationId, row.id, "draft")).map((version) => version.id)).toEqual([third.id, second.id]);
+
+      const published = harness.configuration();
+      harness.version(published.id, PUBLISHED);
+      expect(await harness.service.listVersions(actor, harness.organizationId, published.id, "draft")).toEqual([]);
     });
 
     it("appendVersion creates the next version from the latest, read under the lock: its pin, an empty graph, the label given", async () => {

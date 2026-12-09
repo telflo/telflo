@@ -8,7 +8,16 @@
  * or the CLI's. Nothing prints a request, a header, a reply body or a token.
  */
 
-import { ApiError } from "./api-error.js";
+import {
+  NoSuchVersion,
+  RunTimedOut,
+  SavedNotPublished,
+  TelfloApiError,
+  TelfloArgumentError,
+  TelfloTransportError,
+  TestSpecError,
+} from "@telflo/client";
+import { LoginError, type LoginErrorKind } from "@telflo/login";
 
 export const EXIT = { OK: 0, API: 1, USAGE: 2, AUTH: 3, FAILED: 4 } as const;
 
@@ -211,20 +220,41 @@ function sentence(text: string): string {
 const LOGIN_AGAIN = "Run telflo login.";
 /** A read-only token on a write route (403 `insufficient_access`). */
 export const READ_ONLY_TOKEN_MESSAGE = "This token is read-only: it can't make changes.";
-/** Anything that is neither an ExitError nor an ApiError: never its own message, which could quote anything. */
+/** Anything the CLI doesn't know: never its own message, which could quote anything. */
 export const UNEXPECTED_FAILURE_MESSAGE = "Something went wrong in the CLI.";
 
+/** A version saved, then its publish refused (`config push --publish`). */
+export const SAVED_NOT_PUBLISHED_MESSAGE = (versionNumber: number, message: string): string => `Saved v${versionNumber}, but couldn't publish it: ${message}`;
+
+/** A refused login's exit code: how it was asked 2, the login itself 3, the CLI's own fault 1. */
+const LOGIN_EXIT_CODES: Readonly<Record<LoginErrorKind, ExitCode>> = { usage: EXIT.USAGE, auth: EXIT.AUTH, failure: EXIT.API };
+
+/** The transport's failures that keep a code of their own in `--json`; a redirect or an unusable reply is an API error. */
+const TRANSPORT_CODES: ReadonlySet<string> = new Set(["timeout", "unreachable", "reply_too_large"]);
+
 /**
- * How an error ends the CLI: 401 and 403 exit 3 (a 401 adds "Run telflo
- * login."; `insufficient_access` says the token is read-only), every other
- * API error 1; an ExitError keeps its own code. Any other error is fixed
- * words, exit 1: its message is never shown.
+ * How an error ends the CLI.
+ *
+ * - An ExitError keeps its own code; a refused login (LoginError) exits 2
+ *   for how it was asked, 3 for the login itself.
+ * - The API's refusal (TelfloApiError): 401 and 403 exit 3 (a 401 adds "Run
+ *   telflo login."; `insufficient_access` says the token is read-only),
+ *   every other refusal 1.
+ * - No usable reply (TelfloTransportError): exit 1; a timeout, an
+ *   unreachable server and a reply over its cap keep their kind as the code.
+ * - An argument the client refused before sending, or a test spec it can't
+ *   read (a rule the API refused included): exit 2.
+ * - The workflows' errors: the CLI's words for each, with the exit code the
+ *   same case had before the client (a version that doesn't exist 1, a run
+ *   that didn't end 1).
+ *
+ * Any other error is fixed words, exit 1: its message is never shown.
  */
 export function endingOf(error: unknown): Ending {
   if (error instanceof ExitError) {
     return { message: error.message, exitCode: error.exitCode, code: error.code ?? EXIT_NAMES[error.exitCode], status: error.status ?? null };
   }
-  if (error instanceof ApiError) {
+  if (error instanceof TelfloApiError) {
     const status = error.status;
     const code = error.code ?? EXIT_NAMES[EXIT.API];
     if (status === 401) return { message: `${sentence(error.message)} ${LOGIN_AGAIN}`, exitCode: EXIT.AUTH, code, status };
@@ -234,6 +264,27 @@ export function endingOf(error: unknown): Ending {
     }
     return { message: error.message, exitCode: EXIT.API, code, status };
   }
+  if (error instanceof TelfloTransportError) {
+    if (TRANSPORT_CODES.has(error.kind)) return { message: error.message, exitCode: EXIT.API, code: error.kind, status: null };
+    return { message: error.message, exitCode: EXIT.API, code: EXIT_NAMES[EXIT.API], status: error.status ?? null };
+  }
+  if (error instanceof LoginError) {
+    const exitCode = LOGIN_EXIT_CODES[error.kind];
+    return { message: error.message, exitCode, code: EXIT_NAMES[exitCode], status: null };
+  }
+  if (error instanceof TelfloArgumentError) return { message: error.message, exitCode: EXIT.USAGE, code: EXIT_NAMES[EXIT.USAGE], status: null };
+  if (error instanceof TestSpecError) {
+    // A rule the API refused (specRuleRefusal) keeps that refusal's code and status.
+    const refusal = error.cause instanceof TelfloApiError ? error.cause : undefined;
+    return { message: error.message, exitCode: EXIT.USAGE, code: refusal?.code ?? EXIT_NAMES[EXIT.USAGE], status: refusal?.status ?? null };
+  }
+  if (error instanceof SavedNotPublished) {
+    // The version is saved: said, with the refusal's own ending (a 401 still exits 3, a timeout keeps its code).
+    const cause = endingOf(error.cause);
+    return { ...cause, message: SAVED_NOT_PUBLISHED_MESSAGE(error.versionNumber, cause.message) };
+  }
+  if (error instanceof NoSuchVersion) return { message: error.message, exitCode: EXIT.API, code: EXIT_NAMES[EXIT.API], status: null };
+  if (error instanceof RunTimedOut) return { message: terminalText(error.message), exitCode: EXIT.API, code: "test_run_not_ended", status: null };
   return { message: UNEXPECTED_FAILURE_MESSAGE, exitCode: EXIT.API, code: EXIT_NAMES[EXIT.API], status: null };
 }
 

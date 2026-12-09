@@ -53,9 +53,9 @@ const USER_ID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a74";
 const NOW = "2026-10-11T10:00:00.000Z";
 
 /** A path and message per issue, for a refusal's assertions. */
-function issuesOf(result: { success: boolean; error?: { issues: Array<{ path: Array<string | number>; message: string }> } }) {
+function issuesOf(result: { success: boolean; error?: { issues: ReadonlyArray<{ path: readonly PropertyKey[]; message: string }> } | undefined }) {
   expect(result.success).toBe(false);
-  return (result.error?.issues ?? []).map((issue) => ({ path: issue.path.join("."), message: issue.message }));
+  return (result.error?.issues ?? []).map((issue) => ({ path: issue.path.map(String).join("."), message: issue.message }));
 }
 
 const ALL_RULE = { kind: "ottl", target: "output", ottl: { context: "log", quantifier: "all", condition: 'attributes["env"] == "prod"' } };

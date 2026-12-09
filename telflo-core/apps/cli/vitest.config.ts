@@ -1,6 +1,14 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // The workspace's @telflo/client and @telflo/login from their source, unbuilt, as tsconfig.json's `@telflo/source` condition has them.
+  resolve: {
+    alias: {
+      "@telflo/client": fileURLToPath(new URL("../../packages/client/src/index.ts", import.meta.url)),
+      "@telflo/login": fileURLToPath(new URL("../../packages/login/src/index.ts", import.meta.url)),
+    },
+  },
   test: {
     name: "cli",
     // Unit tests beside their modules; the integration tests and their

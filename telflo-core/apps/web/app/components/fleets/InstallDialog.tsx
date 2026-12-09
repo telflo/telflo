@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import {
   DEFAULT_INSTALL_EXECUTABLE_PATH,
   DEFAULT_INSTALL_ROOT_PATH,
+  DEFAULT_INSTALL_SYSTEMD,
   FLEETS_UNAVAILABLE_MESSAGE,
   INSTALL_ENV_MAXIMUM,
   INSTALL_ENV_NAME_PATTERN,
@@ -335,7 +336,7 @@ function InstallSession({
   const [tokenScreen, setTokenScreen] = useState<TokenScreen | null>(null);
 
   // Quick Deploy: ticked at each opening (the session is keyed per opening).
-  const [systemd, setSystemd] = useState(true);
+  const [systemd, setSystemd] = useState(DEFAULT_INSTALL_SYSTEMD);
   // The organization's public install links (on until a read says off).
   const [linksOn, setLinksOn] = useState(true);
   const linksOff = () => {

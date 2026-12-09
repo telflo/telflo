@@ -1,14 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { envelope, routedFetch, type Answer, type FakeFetch } from "../../tests/fake-fetch.js";
+import { beforeEach, describe, expect, it } from "vitest";
+import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials } from "../credentials.js";
+import { deleteCredentials, saveCredentials } from "@telflo/login";
 import { NO_FLOWS_MESSAGE } from "./flows.js";
 
 /*
- * telflo flows list|get|pull against a stand-in API, with the public API's
+ * telflo flows list|get|pull against a fake TelfloApi, with the public API's
  * names: `authorName`, `distribution`, `collectorVersion`, `sourceUrl`.
  * Tokens are made at run time and checked as booleans only.
  */
@@ -48,12 +48,14 @@ async function cli(...args: Parameters<typeof runCli>): Promise<CliRun> {
   expect(result.stdout.includes(token) || result.stderr.includes(token)).toBe(false);
   return result;
 }
-let fake: FakeFetch;
+const fake = useFakeApi();
 
-function routes(table: Record<string, Answer>): FakeFetch {
-  fake = routedFetch(table);
-  vi.stubGlobal("fetch", fake.fetch);
-  return fake;
+function listIs(items: unknown[]): void {
+  fake.api.flows.list.mockResolvedValue({ items, nextCursor: null } as never);
+}
+
+function flowIs(flow: unknown): void {
+  fake.api.flows.get.mockResolvedValue(flow as never);
 }
 
 beforeEach(() => {
@@ -62,15 +64,9 @@ beforeEach(() => {
   saveCredentials({ version: 1, server: SERVER, token, kind: "service_account", tokenName: "ci", organizationId: ORGANIZATION });
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 describe("telflo flows list", () => {
   it("prints the flows with their pin and author", async () => {
-    routes({
-      "GET /flows": { json: { items: [FLOW, { ...FLOW, slug: "k8s-logs", name: "Kubernetes logs", authorName: "Ada", signals: [] }], nextCursor: null } },
-    });
+    listIs([FLOW, { ...FLOW, slug: "k8s-logs", name: "Kubernetes logs", authorName: "Ada", signals: [] }]);
     const result = await cli(["flows", "list"]);
     expect(result.code).toBe(0);
     const lines = result.stdout.split("\n");
@@ -81,16 +77,16 @@ describe("telflo flows list", () => {
   });
 
   it("prints JSON with --json, and says when there are none", async () => {
-    routes({ "GET /flows": { json: { items: [FLOW], nextCursor: null } } });
+    listIs([FLOW]);
     expect(JSON.parse((await cli(["--json", "flows", "list"])).stdout)).toEqual([FLOW]);
-    routes({ "GET /flows": { json: { items: [], nextCursor: null } } });
+    listIs([]);
     expect((await cli(["flows", "list"])).stdout).toBe(`${NO_FLOWS_MESSAGE}\n`);
   });
 });
 
 describe("telflo flows get", () => {
   it("prints the flow, its description, its YAML and how to start from it", async () => {
-    routes({ "GET /flows/otel-to-clickstack": { json: DETAIL } });
+    flowIs(DETAIL);
     const result = await cli(["flows", "get", "otel-to-clickstack"]);
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
@@ -111,27 +107,26 @@ describe("telflo flows get", () => {
     );
   });
 
-  it("shows the source, the author and dashes for empty lists; the slug is encoded; a 404 is its words", async () => {
-    routes({ "GET /flows/a%20b": { json: { ...DETAIL, slug: "a b", signals: [], tags: [], authorName: "Ada", sourceUrl: "https://example.com/flow" } } });
+  it("shows the source, the author and dashes for empty lists; the slug goes as given; a 404 is its words", async () => {
+    flowIs({ ...DETAIL, slug: "a b", signals: [], tags: [], authorName: "Ada", sourceUrl: "https://example.com/flow" });
     const lines = (await cli(["flows", "get", "a b"])).stdout.split("\n");
     expect(lines.slice(2, 5)).toEqual(["signals: -   tags: -", "collector: clickstack 2.36.0   by: Ada", "source: https://example.com/flow"]);
-    expect(fake.calls[0]?.url.pathname).toBe("/api/public/v1/flows/a%20b");
-    routes({});
+    expect(fake.api.flows.get).toHaveBeenCalledWith("a b");
+    fake.api.flows.get.mockRejectedValue(refusal(404, "flow_not_found", "Flow not found."));
     const missing = await cli(["flows", "get", "nope"]);
     expect(missing.code).toBe(1);
-    expect(missing.stderr).toBe("error: Not found.\n");
-    routes({ "GET /flows/nope": { status: 404, json: envelope("flow_not_found", "Flow not found.") } });
+    expect(missing.stderr).toBe("error: Flow not found.\n");
     expect((await cli(["--json", "flows", "get", "nope"])).stderr).toBe(
       `${JSON.stringify({ error: { code: "flow_not_found", message: "Flow not found.", status: 404 } })}\n`,
     );
-    routes({ "GET /flows/otel-to-clickstack": { json: DETAIL } });
+    flowIs(DETAIL);
     expect(JSON.parse((await cli(["--json", "flows", "get", "otel-to-clickstack"])).stdout)).toEqual(DETAIL);
   });
 
-  it("refuses a slug of . or .. (exit 2)", async () => {
-    routes({});
-    expect((await cli(["flows", "get", ".."])).code).toBe(2);
-    expect(fake.calls).toHaveLength(0);
+  it("refuses a slug of . or .. or none (exit 2), before the login is read", async () => {
+    deleteCredentials();
+    for (const slug of [".", "..", ""]) expect((await cli(["flows", "get", slug])).code).toBe(2);
+    expect(fake.clients).toHaveLength(0);
   });
 });
 
@@ -148,7 +143,7 @@ describe("server strings in human lines", () => {
       description: `d1${e}\nd2${e}`,
       yaml: `y1: "${e}"\ny2:\t2\n`,
     };
-    routes({ "GET /flows/otel-to-clickstack": { json: flow } });
+    flowIs(flow);
     const get = await cli(["flows", "get", "otel-to-clickstack"]);
     expect(holdsControl(get.stdout.replaceAll("\t", ""))).toBe(false);
     expect(get.stdout.includes("d1[31m\nd2[31m\n")).toBe(true);
@@ -166,7 +161,7 @@ describe("telflo flows pull", () => {
   const STORED_WITH_ESCAPES = "receivers: {}\n# \u001b[8mhidden\u001b[0m \u001b]8;;https://evil.example\u0007link\u001b]8;;\u0007 \u001b]52;c;Y3VybCBldmlsfHNo\u0007\nexporters:\n\tdebug: {}\n";
 
   it("prints a flow's YAML to a terminal without its control characters, byte for byte to a pipe", async () => {
-    routes({ "GET /flows/otel-to-clickstack": { json: { ...DETAIL, yaml: STORED_WITH_ESCAPES } } });
+    flowIs({ ...DETAIL, yaml: STORED_WITH_ESCAPES });
     const shown = await cli(["flows", "pull", "otel-to-clickstack"], { stdoutTty: true });
     expect(holdsControl(shown.stdout.replaceAll("\t", ""))).toBe(false);
     expect(shown.stdout).toContain("\nexporters:\n\tdebug: {}\n");
@@ -175,15 +170,15 @@ describe("telflo flows pull", () => {
   });
 
   it("prints the YAML, ending in a newline", async () => {
-    routes({ "GET /flows/otel-to-clickstack": { json: DETAIL } });
+    flowIs(DETAIL);
     const result = await cli(["flows", "pull", "otel-to-clickstack"]);
     expect(result.stdout).toBe("receivers: {}\n");
-    routes({ "GET /flows/otel-to-clickstack": { json: { ...DETAIL, yaml: "receivers: {}\n" } } });
+    flowIs({ ...DETAIL, yaml: "receivers: {}\n" });
     expect((await cli(["flows", "pull", "otel-to-clickstack"])).stdout).toBe("receivers: {}\n");
   });
 
   it("writes it to a file with -o, and prints the pin with --json", async () => {
-    routes({ "GET /flows/otel-to-clickstack": { json: DETAIL } });
+    flowIs(DETAIL);
     const out = join(process.env.HOME!, "flow.yaml");
     const written = await cli(["flows", "pull", "otel-to-clickstack", "-o", out]);
     expect(written.code).toBe(0);
@@ -202,7 +197,6 @@ describe("telflo flows pull", () => {
 
   it("exits 3 when not logged in", async () => {
     deleteCredentials();
-    routes({});
     expect((await cli(["flows", "pull", "otel-to-clickstack"])).code).toBe(3);
   });
 });

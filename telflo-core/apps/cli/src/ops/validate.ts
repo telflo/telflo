@@ -1,19 +1,13 @@
 /*
- * Validation's calls and the collector's errors: `POST /validate` with a login
- * (route 15, the organization's variables filled in), or the anonymous route
- * without one. Nothing here prints. The text and the collector's errors (which
- * can quote it) are configuration text: they go to the command's own output
- * only, never into an error's message.
+ * Validation's words and the collector's errors, for `validate`, `config
+ * push`, `ottl lint` and `test`; the calls are the client's
+ * (`api.validation.validate`, `validateAnonymous`). The collector's errors
+ * (which can quote the text) are configuration text: they go to the
+ * command's own output only, never into an error's message.
  */
 
-import type { PublicValidateRequest, PublicValidateResponse } from "@telflo/contracts";
-import type { ApiClient } from "../api.js";
-import type { ApiError } from "../api-error.js";
+import type { TelfloApiError } from "@telflo/client";
 import { endingOf, ExitError, terminalText } from "../output.js";
-
-/** Route 15's path, and the anonymous route's (both below the prefix). */
-export const VALIDATE_PATH = "/validate";
-export const ANONYMOUS_VALIDATE_PATH = "/validate/anonymous";
 
 /**
  * A 400 naming a collector the catalog doesn't offer (its version or its
@@ -30,21 +24,6 @@ export const COLLECTOR_REFUSED_CODES: ReadonlySet<string> = new Set([
 export interface ValidationErrorLine {
   message: string;
   componentPath: string | null;
-}
-
-/**
- * A text checked by the collector validator: route 15 with a login, the
- * anonymous route (no token, no organization) with `anonymous`.
- */
-export async function validateConfiguration(
-  client: ApiClient,
-  body: PublicValidateRequest,
-  options: { anonymous?: boolean } = {},
-): Promise<PublicValidateResponse> {
-  if (options.anonymous === true) {
-    return client.request<PublicValidateResponse>("POST", ANONYMOUS_VALIDATE_PATH, { body, organization: false });
-  }
-  return client.request<PublicValidateResponse>("POST", VALIDATE_PATH, { body });
 }
 
 /** A 422 `configuration_invalid`'s `details.errors`, read defensively: anything not an error of the collector's is left out. */
@@ -66,7 +45,7 @@ export function validationErrorsOf(details: unknown): ValidationErrorLine[] {
  * the request to exit 2, an invalid configuration's 422 to exit 4) don't use
  * it.
  */
-export function rewordedError(error: ApiError | ExitError, words: (message: string) => string): ExitError {
+export function rewordedError(error: TelfloApiError | ExitError, words: (message: string) => string): ExitError {
   const ending = endingOf(error);
   return new ExitError(words(ending.message), ending.exitCode, ending.code, ending.status ?? undefined);
 }
@@ -76,4 +55,9 @@ export function renderValidationErrors(errors: readonly ValidationErrorLine[]): 
   return errors.map(
     (error) => `  - ${terminalText(error.message)}${error.componentPath === null ? "" : ` (${terminalText(error.componentPath)})`}`,
   );
+}
+
+/** A collector pin in human words: "otelcol-contrib 0.120.0" (both the server's strings, through terminalText). */
+export function describePin(pin: { collectorVersion: string; distribution: string }): string {
+  return `${terminalText(pin.distribution)} ${terminalText(pin.collectorVersion)}`;
 }

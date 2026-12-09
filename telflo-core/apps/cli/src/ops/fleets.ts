@@ -1,57 +1,52 @@
 /*
- * The fleet calls (routes 17-20 and 19's install), in the platform's names:
- * collector groups, the `server` type, install's `displayName` and
- * `rootPath`, its `env` a list of `{ name, value }`. Data only:
- * `commands/fleet.ts` prints.
+ * The fleet and group commands' flags and words; the calls are the client's
+ * (`api.fleets`, `workflows.createGroup`, `workflows.assignVersion`). Data
+ * only: the commands print.
  *
- * - A linux install always sends `arch` (default amd64), `rootPath`
- *   (default the web's `DEFAULT_INSTALL_ROOT_PATH`) and `systemd` (default
- *   true): the public route needs all three.
- * - Install's reply is a SECRET (its `command` holds the fleet's bearer, or
- *   a link's secret): nothing here prints it, logs it or puts it in an
- *   error. A refusal is the API's fixed words, or the CLI's for
- *   `collector_group_required` (the group ids only).
+ * - An install command's body sends Linux's `arch`, `rootPath` and
+ *   `systemd` only when given: left out, the API's defaults (amd64,
+ *   /etc/otelcol, a systemd service).
+ * - The install command's reply is a SECRET (its `command` holds the
+ *   fleet's bearer, or a link's secret): nothing here prints it, logs it or
+ *   puts it in an error. A refusal is the API's fixed words, or the CLI's
+ *   for `collector_group_required` (the group ids only).
  * - Env values are configuration text: never in an error (a malformed
  *   `--env` is named by its position, not echoed).
  *
- * The choices below copy the contracts' (no runtime import from a
- * workspace); `fleets.test.ts` checks each against them.
+ * The choices are the API's, held to the OpenAPI document at compile time
+ * (`everyOf`).
  */
 
-import type {
-  PublicCollectorGroup,
-  PublicCollectorGroups,
-  PublicCreateFleetRequest,
-  PublicFleet,
-  PublicFleetCreated,
-  PublicInstallReply,
-  PublicInstallRequestInput,
-} from "@telflo/contracts";
-import { ApiError, segment, type ApiClient } from "../api.js";
-import { canonicalIdOf, requireId } from "../ids.js";
+import { TelfloApiError, type BodyOf, type KubernetesRole } from "@telflo/client";
+import { everyOf } from "../choices.js";
+import { canonicalIdOf, requireId } from "@telflo/login";
 import { endingOf, EXIT, ExitError } from "../output.js";
 
-/** A fleet's types (the contracts' `FLEET_TYPES`). */
-export const FLEET_TYPES = ["server", "kubernetes-supervisor"] as const;
-/** A new fleet's rotate token's lifetimes (the contracts' `PUBLIC_FLEET_TOKEN_EXPIRIES`). */
-export const FLEET_TOKEN_EXPIRIES = ["180d", "1y", "2y", "never"] as const;
-/** Install's platforms (the contracts' `PUBLIC_INSTALL_PLATFORMS`). */
-export const INSTALL_PLATFORMS = ["docker", "linux", "kubernetes"] as const;
-/** A linux install's arches (the contracts' `INSTALL_ARCHES`), the first the default. */
-export const INSTALL_ARCHES = ["amd64", "arm64"] as const;
-/** A linux install's root path when none is given: the web's dialog's (the contracts' `DEFAULT_INSTALL_ROOT_PATH`). */
-export const DEFAULT_INSTALL_ROOT_PATH = "/etc/otelcol";
+type CreateFleetRequest = BodyOf<"createFleet">;
+type InstallRequest = BodyOf<"createInstallCommand">;
+type LinuxInstallRequest = Extract<InstallRequest, { platform: "linux" }>;
 
-export type FleetType = (typeof FLEET_TYPES)[number];
-export type FleetTokenExpiry = (typeof FLEET_TOKEN_EXPIRIES)[number];
-export type InstallPlatform = (typeof INSTALL_PLATFORMS)[number];
-export type InstallArch = (typeof INSTALL_ARCHES)[number];
+export type FleetType = CreateFleetRequest["type"];
+export type FleetTokenExpiry = NonNullable<CreateFleetRequest["expiresIn"]>;
+export type InstallPlatform = InstallRequest["platform"];
+export type InstallArch = NonNullable<LinuxInstallRequest["arch"]>;
+
+/** A fleet's types. */
+export const FLEET_TYPES = everyOf<FleetType>()(["server", "kubernetes-supervisor"]);
+/** A new fleet's connection token's lifetimes. */
+export const FLEET_TOKEN_EXPIRIES = everyOf<FleetTokenExpiry>()(["180d", "1y", "2y", "never"]);
+/** Where an installed collector runs. */
+export const INSTALL_PLATFORMS = everyOf<InstallPlatform>()(["docker", "linux", "kubernetes"]);
+/** A Linux host's architectures. */
+export const INSTALL_ARCHES = everyOf<InstallArch>()(["amd64", "arm64"]);
+/** A Kubernetes group's roles (a new group's only: it's fixed once made). */
+export const KUBERNETES_ROLES = everyOf<KubernetesRole>()(["node", "cluster", "gateway"]);
 
 export const ENV_FLAG_MESSAGE = (position: number): string => `--env expects NAME=value (the --env at position ${position} has no name or no =).`;
 export const LINUX_ONLY_MESSAGE = "--arch, --root-path and --no-systemd are for --platform linux.";
 export const DISPLAY_NAME_PLATFORM_MESSAGE = "--display-name is for --platform docker or linux.";
 /** A Kubernetes fleet with no group. */
-export const NO_GROUP_MESSAGE = "This fleet has no group yet: run telflo deploy first.";
+export const NO_GROUP_MESSAGE = "This fleet has no group yet: run telflo group assign first.";
 export const SEVERAL_GROUPS_MESSAGE = (groupIds: readonly string[]): string =>
   ["This fleet has several groups: pass --group <id>, one of:", ...groupIds.map((id) => `  ${id}`)].join("\n");
 
@@ -73,7 +68,7 @@ export interface FleetInstallOptions {
   env?: readonly string[] | undefined;
 }
 
-/** `--env NAME=value` flags as install's list (the value may hold `=`); a flag with no name or no `=` is exit 2, never echoed. */
+/** `--env NAME=value` flags as the install's list (the value may hold `=`); a flag with no name or no `=` is exit 2, never echoed. */
 export function parseEnvFlags(flags: readonly string[] | undefined): Array<{ name: string; value: string }> {
   return (flags ?? []).map((flag, index) => {
     const equals = flag.indexOf("=");
@@ -82,30 +77,13 @@ export function parseEnvFlags(flags: readonly string[] | undefined): Array<{ nam
   });
 }
 
-/** Every fleet of the organization, newest first (route 18, paged). */
-export function listFleets(client: ApiClient): Promise<PublicFleet[]> {
-  return client.listAll<PublicFleet>("/fleets");
+/** A new fleet's body: the lifetime only when given. */
+export function createFleetRequestOf(options: CreateFleetOptions): CreateFleetRequest {
+  return { label: options.label, type: options.type, ...(options.expiresIn === undefined ? {} : { expiresIn: options.expiresIn }) };
 }
 
-/** A new fleet (route 17): its id and rotate token's id, never a bearer. */
-export function createFleet(client: ApiClient, options: CreateFleetOptions): Promise<PublicFleetCreated> {
-  const body: PublicCreateFleetRequest = {
-    label: options.label,
-    type: options.type,
-    ...(options.expiresIn === undefined ? {} : { expiresIn: options.expiresIn }),
-  };
-  return client.request<PublicFleetCreated>("POST", "/fleets", { body });
-}
-
-/** A fleet's groups, the Default group first (route 20, one page). The id is canonicalized first (exit 2 if malformed). */
-export async function listGroups(client: ApiClient, fleetId: string): Promise<PublicCollectorGroup[]> {
-  const id = requireId(fleetId, "fleet");
-  const reply = await client.request<PublicCollectorGroups>("GET", `/fleets/${segment(id)}/groups`);
-  return reply.items;
-}
-
-/** Install's body (route 19) from the options: linux's three fields always, the other platforms' none of them. */
-export function installRequestOf(options: FleetInstallOptions): PublicInstallRequestInput {
+/** The install command's body from the flags: Linux's three fields only when given, the other platforms' none of them. */
+export function installRequestOf(options: FleetInstallOptions): InstallRequest {
   const linuxFlagGiven = options.arch !== undefined || options.rootPath !== undefined || options.systemd === false;
   if (options.platform !== "linux" && linuxFlagGiven) throw new ExitError(LINUX_ONLY_MESSAGE, EXIT.USAGE);
   if (options.platform === "kubernetes" && options.displayName !== undefined) throw new ExitError(DISPLAY_NAME_PLATFORM_MESSAGE, EXIT.USAGE);
@@ -123,9 +101,9 @@ export function installRequestOf(options: FleetInstallOptions): PublicInstallReq
         platform: "linux",
         ...shared,
         ...displayName,
-        arch: options.arch ?? INSTALL_ARCHES[0],
-        rootPath: options.rootPath ?? DEFAULT_INSTALL_ROOT_PATH,
-        systemd: options.systemd !== false,
+        ...(options.arch === undefined ? {} : { arch: options.arch }),
+        ...(options.rootPath === undefined ? {} : { rootPath: options.rootPath }),
+        ...(options.systemd === false ? { systemd: false } : {}),
       };
     case "kubernetes":
       return { platform: "kubernetes", ...shared };
@@ -143,23 +121,13 @@ function groupIdsOf(details: unknown): string[] {
 }
 
 /**
- * The command that installs a collector into a fleet (route 19). A SECRET:
- * the caller prints it once, to stdout, and nowhere else. The fleet's id
- * is canonicalized first; `collector_group_required` becomes the CLI's
- * words: none (run telflo deploy) or the group ids to choose from.
+ * An install command's refusal in the CLI's words: `collector_group_required`
+ * names none (run telflo group assign) or the group ids to choose from,
+ * keeping the refusal's exit code, code and status. Anything else as it is.
  */
-export async function installFleet(client: ApiClient, fleetId: string, options: FleetInstallOptions): Promise<PublicInstallReply> {
-  const id = requireId(fleetId, "fleet");
-  const body = installRequestOf(options);
-  try {
-    return await client.request<PublicInstallReply>("POST", `/fleets/${segment(id)}/install`, { body });
-  } catch (error) {
-    if (error instanceof ApiError && error.code === "collector_group_required") {
-      // The words reworded only: the exit code, code and status are the refusal's own ending (an ApiError's ending holds its status).
-      const groupIds = groupIdsOf(error.details);
-      const ending = endingOf(error);
-      throw new ExitError(groupIds.length === 0 ? NO_GROUP_MESSAGE : SEVERAL_GROUPS_MESSAGE(groupIds), ending.exitCode, ending.code, error.status);
-    }
-    throw error;
-  }
+export function installRefusalOf(error: unknown): unknown {
+  if (!(error instanceof TelfloApiError) || error.code !== "collector_group_required") return error;
+  const groupIds = groupIdsOf(error.details);
+  const ending = endingOf(error);
+  return new ExitError(groupIds.length === 0 ? NO_GROUP_MESSAGE : SEVERAL_GROUPS_MESSAGE(groupIds), ending.exitCode, ending.code, error.status);
 }

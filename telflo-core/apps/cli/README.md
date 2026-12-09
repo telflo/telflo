@@ -12,18 +12,26 @@ or an AI coding agent. It talks to a Telflo server's public API
 
 ## Install
 
-This version (0.3.0) isn't on npm yet: it is installed from its package
-file (`telflo-cli-0.3.0.tgz`, made with `npm pack`). Install it into a
-folder of its own, so it can't clash with another `telflo` on your PATH:
-
 ```bash
-npm install -g --prefix ~/.local/telflo-cli ./telflo-cli-0.3.0.tgz
-export PATH="$HOME/.local/telflo-cli/bin:$PATH"   # in your shell's profile, to keep it
-telflo -V                                          # 0.3.0
+npm install -g @telflo/cli
+telflo -V
 ```
 
-`telflo -V` (or `--cli-version`) prints the CLI's version. Remove it with
-`rm -rf ~/.local/telflo-cli`.
+The package has no dependencies to download: everything the CLI runs is
+in its one file, `dist/index.js`. `telflo -V` (or `--cli-version`) prints
+the CLI's version. Remove it with `npm uninstall -g @telflo/cli`.
+
+npm's unscoped `telflo` package is a different program. To keep this one
+apart from any other `telflo` on your PATH, install it into a folder of
+its own:
+
+```bash
+npm install -g --prefix ~/.local/telflo-cli @telflo/cli
+export PATH="$HOME/.local/telflo-cli/bin:$PATH"   # in your shell's profile, to keep it
+```
+
+Each version on npm carries a provenance attestation naming the commit and
+the GitHub Actions run that published it.
 
 ## Log in
 
@@ -103,9 +111,11 @@ export TELFLO_ORG=<organization-id>         # a personal token only
 `TELFLO_SERVER`, never to a stored login's server; without
 `TELFLO_SERVER` every command stops with a usage error (exit 2). A
 service account's token acts in its own organization (`TELFLO_ORG` is
-refused with it); a personal one needs `TELFLO_ORG`. Give read tokens to
-jobs that only validate and test, write tokens to those that push and
-deploy.
+refused with it); a personal one needs `TELFLO_ORG`. A read token can
+list, pull, validate, lint OTTL and read test results; everything else
+needs a write token, including starting a test run. Give read tokens to
+jobs that only validate and lint, and write tokens to those that test,
+push or assign versions.
 
 ### Log out
 
@@ -125,14 +135,14 @@ telflo config pull <id> -o config.yaml           # its latest YAML (and its coll
 # ... edit config.yaml ...
 telflo ottl lint config.yaml                     # every OTTL expression parses
 telflo validate config.yaml --config <id>        # a real collector, the one that configuration is pinned to
-telflo config push <id> -f config.yaml --publish
+telflo config push <id> -f config.yaml --new --publish
 telflo test --spec test.yaml --config <id>       # run a sample through it and check the output
-telflo deploy --fleet <fleet-id> --config <id>   # roll the published version out
+telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>   # roll that published version out
 ```
 
 Each configuration version is pinned to a collector distribution and
 version. `--collector-version` and `--distribution` always win. Otherwise
-`config push` validates on the pin; `validate file --config <id>` and
+`config push` validates on the latest version's pin; `validate file --config <id>` and
 `test -f file --config <id>` run a local file on that configuration's pin
 (for `test`, over the spec's `collector_version` and `distribution`);
 `test --config <id>` alone runs the stored version on the spec's fields
@@ -140,8 +150,8 @@ when it has them, else on the pin. Without `--config`, a local file runs on
 the spec's fields (`test`), else the server's default. The full rules are
 in `skills/telflo-cli/references/testing.md`.
 
-`config push` updates the latest version in place while it's a draft, and
-adds a new version when the latest is published (published versions never
+`config push` says where the text goes: `--version <n>` updates that draft
+in place, `--new` adds it as the next version (published versions never
 change). The text is validated first: an invalid one saves nothing.
 
 ## Commands
@@ -154,20 +164,22 @@ change). The text is validated first: an invalid one saves nothing.
 | `telflo ottl lint [<file>]` | parse-check every OTTL expression in a configuration, or expressions with `--context` and `--expr` |
 | `telflo config list` / `get <id>` / `pull <id>` | browse configurations and their versions, download one's YAML |
 | `telflo config create --name <n> -f <file>` | create a configuration from a YAML file |
-| `telflo config push <id> -f <file> [--publish] [--label <text>]` | save YAML as the latest draft or the next version |
+| `telflo config push <id> -f <file> (--version <n> \| --new) [--publish] [--label <text>]` | save YAML as a draft's new text, or as the next version |
 | `telflo config publish <id> --version <n>` | publish a version |
-| `telflo config rules <id> [--version <n>]` | show the validation rules saved on a version |
+| `telflo config rules show <id> [--version <n>]` | show the validation rules saved on a version |
+| `telflo config rules save <id> --version <n> --spec <spec>` | save a test spec's rules to a version, running nothing |
 | `telflo test --spec <spec> (-f <file> \| --config <id>)` | run a pipeline test in Telflo's sandbox |
-| `telflo fleet list` / `create` / `groups <id>` | list and create fleets, list a fleet's groups |
+| `telflo fleet list` / `create` | list and create fleets |
 | `telflo fleet install <id> --platform docker\|linux\|kubernetes` | print the command that installs a collector into a fleet |
-| `telflo deploy --fleet <id> --config <id>` | send a published version to a fleet's group |
+| `telflo group list` / `create` / `assign --fleet <id>` | list a fleet's groups, create one, send one a configuration's version |
 | `telflo flows list` / `get <slug>` / `pull <slug>` | browse Telflo's prebuilt configurations and take their YAML |
 | `telflo skills install [--global]` | install the CLI's skill for AI coding agents |
 
 `telflo <command> --help` lists every flag. Every command takes `--json`
 (one JSON document on stdout, JSON lines on stderr: "Exit codes and
 output", below). `--version <n>` on
-`config pull`, `config publish`, `config rules`, `deploy` and `test` is a
+`config pull`, `config push`, `config publish`, `config rules`, `group create`,
+`group assign` and `test` is a
 version's *number*; the CLI's own version is `-V`.
 
 ### Validating
@@ -188,8 +200,9 @@ in, exit 3): no variables, and a few validations a minute. Set
 
 OTTL is the expression language of `transform`, `filter`, `routing` and
 `tail_sampling`. `telflo ottl lint` parses every expression with the real
-grammar and names the YAML location of each problem; it also catches a
-single-escaped regex (`"\d"`) that parses but never matches.
+grammar and names the YAML location of each problem. It also catches a
+single-escaped regex: `"\b"` parses (as a backspace) but never matches,
+and `"\d"` doesn't parse. Write `"\\b"` and `"\\d"`.
 
 ```bash
 telflo ottl lint config.yaml
@@ -216,24 +229,27 @@ rules:
 ```bash
 telflo test --spec test.yaml --config <id>               # the latest version, on its pin
 telflo test --spec test.yaml -f local.yaml --config <id> # a local file, on that configuration's pin
-telflo test --spec test.yaml --config <id> --save        # save the rules to the version's Validation tab, then run them
+telflo test --spec test.yaml --config <id> --version <n> --save   # save the rules to that version's Validation tab, then run them
 telflo test --spec test.yaml --config <id> --saved       # run the rules already saved there
 ```
 
-The spec's rules are checked before anything is sent. Exit code 4 means a
-rule failed (or the run did). The full format ships with the CLI in
-`skills/telflo-cli/references/testing.md`.
+`--save` needs `--version`: the rules go only to the version you name. A
+run on a stored version says which one on stderr ("Testing configuration
+<id> v3 (the latest)."). The spec's rules are checked before anything is
+sent. Exit code 4 means a rule failed (or the run did). The full format
+ships with the CLI in `skills/telflo-cli/references/testing.md`.
 
 ### Installing collectors
 
 A fleet is where collectors connect; each collector joins one of its
 groups, and a group serves a published configuration version. A new fleet
-has its Default group, which serves nothing yet; the first `deploy` puts
-the configuration's published version on it:
+has its Default group, which serves nothing yet; the first `group assign`
+puts a published version on it:
 
 ```bash
 telflo fleet create --label prod --type server
-telflo deploy --fleet <fleet-id> --config <id>       # the Default group now serves the published version
+telflo group list --fleet <fleet-id>                   # the Default group's id
+telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>
 ```
 
 The install command holds the fleet's credentials, so make the file yours
@@ -247,11 +263,11 @@ install -m 600 /dev/null install.sh
 telflo fleet install <fleet-id> --platform docker --display-name web-1 > install.sh
 ```
 
-`deploy` updates the fleet's one group serving that configuration. When
-none does, it uses the Default group if that serves no version yet;
-otherwise pass `--name <name>` to create a group, or `--group <id>` (`telflo
-fleet groups <fleet-id>` lists them) to choose one. An install joins a
-group that serves a version.
+`group assign` changes what collectors run, so it picks nothing for you:
+`--group` and `--version` are required, and the version must be
+published. An older version rolls back. `telflo group create --name
+<name> --version <n>` makes another group. An install joins a group that
+serves a version.
 
 The command goes to stdout and notes to stderr, so `> install.sh` captures
 exactly what to run. **It holds the fleet's credentials**: write it only
@@ -264,14 +280,12 @@ the configuration reads with `--env NAME=value`.
 
 Kubernetes (`--platform kubernetes`, a Helm install) needs a
 `kubernetes-supervisor` fleet. A new one has its Default group, the Agent
-(role `node`), so `fleet create`, `deploy` and `fleet install` work as
-above. A group you add takes its role from its name: `cluster` for a group
-named `cluster`, `gateway` for any other name (`telflo deploy … --name
-<name>`; `--role`, if given, must be that role, and `node` never is: a
-`--role cluster` or `gateway` asks for a new group, so it needs `--name`,
-and on a group that exists `--role` does nothing). Once
-the fleet has more than one group, `fleet install --platform kubernetes`
-needs `--group <id>`.
+(role `node`), so `fleet create`, `group assign` and `fleet install` work
+as above. A group you add takes its role from its name: `cluster` for a
+group named `cluster`, `gateway` for any other name (`telflo group create
+… --name <name>`; `--role`, if given, must be that role, and `node` never
+is). A group's role is fixed once it's made. Once the fleet has more than
+one group, `fleet install --platform kubernetes` needs `--group <id>`.
 
 ### Starting from a flow
 

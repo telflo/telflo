@@ -12,7 +12,7 @@ import { OrganizationRoleSchema, OrganizationTypeSchema } from "../organizations
 /** An organization the token may act in, with the token's user's role there. Its name is organization content. */
 export const PublicOrganizationSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     name: z.string(),
     type: OrganizationTypeSchema,
     role: OrganizationRoleSchema,

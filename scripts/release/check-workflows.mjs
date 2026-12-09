@@ -29,23 +29,29 @@
 //   step-if              no step carries `if:` (none needs one: a step that may be skipped
 //                        is a safety step that may not run)
 //   needs                each job needs exactly its set (release: static, build and package
-//                        version; stack-smoke version, build; archive-smoke and kind-smoke
-//                        version, build, package; collector: build check, test check and
-//                        build; finalize's one job nothing)
+//                        version; stack-smoke, archive-smoke and kind-smoke version, build,
+//                        package; collector: build check, test check and build; finalize's one
+//                        job nothing)
 //   required-steps       each job holds its safety steps, in order, each the exact run: line
 //                        (and env values) below: version verify-tag.sh, the collector checks
-//                        and archive; static static.sh; build and package their scripts; the
-//                        smokes load-images.sh then their steps.sh step (stack-smoke,
-//                        archive-smoke, kind-smoke: the smoke's output through redact.sh);
-//                        publish the push scripts to the stage (--namespace telflo-staging),
-//                        pull-back.sh from it, the collector check, steps.sh digests and
-//                        steps.sh github-release --draft last; finalize.yml's job steps.sh
-//                        finalize-check, promote.sh, pull-back.sh --digests of the public
-//                        namespace, the collector check and steps.sh finalize-publish last;
-//                        collector.yml's check, build, test, publish and chart likewise
-//   finalize-only        finalize.yml's run: steps are its required steps, tools.sh fetch crane,
-//                        its mkdir and steps.sh helm-login, nothing else: it copies by digest,
-//                        never builds, packages, pushes an archive or re-tags
+//                        and archive; static static.sh; build its scripts; package the chart,
+//                        the Compose archive, npm.sh pack, steps.sh release-files and npm.sh
+//                        check; the smokes load-images.sh then their steps.sh step
+//                        (stack-smoke with --release, archive-smoke, kind-smoke: the smoke's
+//                        output through redact.sh); publish the push scripts to the stage
+//                        (--namespace telflo-staging), pull-back.sh from it, the collector
+//                        check, steps.sh digests, npm.sh publish and steps.sh github-release
+//                        --draft last; finalize.yml's job steps.sh finalize-check, promote.sh,
+//                        pull-back.sh --digests of the public namespace, the collector check,
+//                        npm.sh latest and steps.sh finalize-publish last; collector.yml's
+//                        check, build, test, publish and chart likewise
+//   finalize-only        finalize.yml's run: steps are its required steps, tools.sh fetch crane
+//                        and npm, its mkdir and steps.sh helm-login, nothing else: it copies by
+//                        digest and moves npm's latest, never builds, packages, pushes an
+//                        archive, publishes to npm or re-tags
+//   npm-steps            scripts/release/npm.sh publish only in release.yml's publish job and
+//                        npm.sh latest only in finalize.yml's job, once each: the two jobs whose
+//                        OIDC token npm's trusted publishing takes
 //   job-outputs          a job's outputs are exactly its spec's (release's version: tag,
 //                        version and commit from steps.tag, the verify-tag.sh step, and
 //                        collector_version from steps.collector; collector's check: versions
@@ -59,7 +65,8 @@
 //                        COMMIT, VERSION, COLLECTOR_VERSION, IMAGE, PUBLISH, GH_TOKEN,
 //                        GHCR_USER, GHCR_TOKEN, and a job's TELFLO_CRANE), which is the guard.
 //                        The deny list (TELFLO_TOOLS_*, BASH_ENV, ENV, NODE_OPTIONS, LD_*,
-//                        DYLD_*, PATH, GIT_*, npm_config_*, DOCKER_* but DOCKER_CONFIG, HELM_*
+//                        DYLD_*, PATH, GIT_*, npm_config_*, NODE_AUTH_TOKEN, NPM_TOKEN, the
+//                        OIDC request's ACTIONS_ID_TOKEN_*, DOCKER_* but DOCKER_CONFIG, HELM_*
 //                        but HELM_REGISTRY_CONFIG, proxies, HOME, TMPDIR …) refuses nothing the
 //                        allow-list doesn't: it only words the message ("it changes what runs
 //                        or where"), so a name added to the allow-list by mistake is still
@@ -81,10 +88,11 @@
 //   permissions-top      the top-level permissions is {}
 //   jobs                 exactly the expected jobs
 //   job-permissions      each job's permissions exactly its allowlist (release: version
-//                        contents+packages read, publish contents+packages write, the rest
-//                        contents read; finalize: contents+packages write; collector: check
-//                        contents+packages read, publish and chart contents read + packages
-//                        write, the rest contents read)
+//                        contents+packages read, publish contents+packages write and id-token
+//                        write, the rest contents read; finalize: contents+packages write and
+//                        id-token write; collector: check contents+packages read, publish and
+//                        chart contents read + packages write, the rest contents read): an OIDC
+//                        token (npm's trusted publishing) in those two jobs only
 //   runs-on              every job on ubuntu-24.04 (never -latest)
 //   timeout              every job has timeout-minutes, 1-360
 //   concurrency          one workflow-level group (release, which finalize.yml shares, so a
@@ -286,6 +294,11 @@ const COLLECTOR_ARCHIVE = 'bash scripts/release/steps.sh collector-archive --out
 const COLLECTOR_VERSIONS = 'bash scripts/release/steps.sh collector-versions "$COLLECTOR_VERSION" --publish "$PUBLISH"';
 const INPUT_VERSION = "${{ inputs.version }}";
 const FINALIZE_DIGESTS = '"$RUNNER_TEMP/finalize/digests.txt"';
+// The npm steps: the check (a read), the publish (the stage's, next) and the dist-tag move (the
+// finalize's, latest); the last two only in the jobs holding an OIDC token (npm-steps).
+const NPM_CHECK = 'bash scripts/release/npm.sh check --release "$RUNNER_TEMP/release"';
+const NPM_PUBLISH = 'bash scripts/release/npm.sh publish --release "$RUNNER_TEMP/release" --out "$RUNNER_TEMP/release/npm.txt"';
+const NPM_LATEST = 'bash scripts/release/npm.sh latest --record "$RUNNER_TEMP/finalize/npm.txt"';
 
 const SPECS = {
   "release.yml": {
@@ -338,18 +351,20 @@ const SPECS = {
         required: [
           { run: 'bash scripts/publish-chart.sh --chart telflo --package "$RUNNER_TEMP/release"' },
           { run: 'bash scripts/release/build-compose-archive.sh --out "$RUNNER_TEMP/release"' },
+          { run: 'bash scripts/release/npm.sh pack --out "$RUNNER_TEMP/release"' },
           { run: 'bash scripts/release/steps.sh release-files --out "$RUNNER_TEMP/release"' },
+          { run: NPM_CHECK },
         ],
       },
       "stack-smoke": {
         permissions: READ,
         ref: COMMIT,
         disk: 13,
-        needs: ["version", "build"],
+        needs: ["version", "build", "package"],
         required: [
           ...SMOKE_LOADS,
           {
-            run: 'bash scripts/release/steps.sh stack-smoke --version "$VERSION" --work "$RUNNER_TEMP/stack-smoke"',
+            run: 'bash scripts/release/steps.sh stack-smoke --version "$VERSION" --release "$RUNNER_TEMP/release" --work "$RUNNER_TEMP/stack-smoke"',
             env: { VERSION: VERSION_OUT },
           },
         ],
@@ -381,13 +396,14 @@ const SPECS = {
         ],
       },
       publish: {
-        permissions: { contents: "write", packages: "write" },
+        permissions: { contents: "write", packages: "write", "id-token": "write" },
         ref: COMMIT,
         disk: 13,
         publishing: true,
         needs: "all",
-        // The stage: ghcr.io/telflo/telflo-staging only (finalize.yml makes it public), and a
-        // draft Release.
+        npm: NPM_PUBLISH,
+        // The stage: ghcr.io/telflo/telflo-staging only (finalize.yml makes it public), npm's
+        // next (finalize.yml moves latest), and a draft Release.
         required: [
           { run: 'bash scripts/publish-platform-images.sh --push-oci "$RUNNER_TEMP/oci" --namespace telflo-staging' },
           {
@@ -403,6 +419,7 @@ const SPECS = {
             run: 'bash scripts/release/steps.sh digests --oci "$RUNNER_TEMP/oci" --version "$VERSION" --chart "$RUNNER_TEMP/release/telflo-$VERSION.tgz" --out "$RUNNER_TEMP/release/digests.txt"',
             env: { VERSION: VERSION_OUT },
           },
+          { run: NPM_PUBLISH },
           {
             run: 'bash scripts/release/steps.sh github-release --draft --tag "$TAG" --commit "$COMMIT" --oci "$RUNNER_TEMP/oci" --release "$RUNNER_TEMP/release"',
             env: { TAG: "${{ needs.version.outputs.tag }}", COMMIT: COMMIT, GH_TOKEN: TOKEN },
@@ -418,14 +435,17 @@ const SPECS = {
     group: "release",
     jobs: {
       finalize: {
-        permissions: { contents: "write", packages: "write" },
+        permissions: { contents: "write", packages: "write", "id-token": "write" },
         ref: SHA,
         fullHistory: true,
         publishing: true,
         needs: [],
-        // Copies only, by digest: nothing builds, packages or re-tags (finalize-only).
+        npm: NPM_LATEST,
+        // Copies only, by digest, and moves npm's latest: nothing builds, packages, publishes to
+        // npm or re-tags (finalize-only).
         otherRuns: [
           "bash scripts/release/tools.sh fetch crane",
+          "bash scripts/release/tools.sh fetch npm",
           'mkdir -p "$RUNNER_TEMP/finalize"',
           "bash scripts/release/steps.sh helm-login",
         ],
@@ -440,6 +460,7 @@ const SPECS = {
             env: { VERSION: INPUT_VERSION },
           },
           { run: "bash scripts/release/verify-collector-artifacts.sh" },
+          { run: NPM_LATEST },
           {
             run: `bash scripts/release/steps.sh finalize-publish --version "$VERSION" --digests ${FINALIZE_DIGESTS}`,
             env: { VERSION: INPUT_VERSION, GH_TOKEN: TOKEN },
@@ -562,6 +583,8 @@ const ENV_DENIED = [
   "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "GH_HOST", "GH_REPO", "GH_CONFIG_DIR",
   "GH_ENTERPRISE_TOKEN", "GITHUB_TOKEN", "CI", "GITHUB_ACTIONS", "RUNNER_TEMP", "GITHUB_REPOSITORY",
   "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "TELFLO_LOAD_IMAGES_NAME", "TELFLO_LOAD_IMAGES_PORT",
+  "NODE_AUTH_TOKEN", "NPM_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_RUNTIME_TOKEN",
+  "TELFLO_NPM_READ_PAUSE",
 ];
 // The two allowed names a deny prefix would match (DOCKER_*, HELM_*): fixed values, env-values.
 const ENV_VALUES_NAMES = ["DOCKER_CONFIG", "HELM_REGISTRY_CONFIG"];
@@ -924,6 +947,7 @@ for (const [file, spec] of Object.entries(SPECS)) {
     let loggedIn = false;
     let helmLoggedIn = false;
     let checkoutSeen = false;
+    const npmRuns = [];
     steps.forEach((step, index) => {
       if (!isMap(step)) return;
       const where = `jobs.${name}.steps[${index}]`;
@@ -1005,6 +1029,9 @@ for (const [file, spec] of Object.entries(SPECS)) {
             problem(file, "finalize-only", `${where}: ${line}: finalize copies by digest only (its required steps, tools.sh fetch crane, its mkdir and helm-login), never builds, packages or pushes`);
           }
         }
+        if (typeof step.run === "string" && /scripts\/release\/npm\.sh\s+(publish|latest)\b/.test(step.run)) {
+          npmRuns.push({ where, line: step.run.trim() });
+        }
         if (typeof step.run === "string" && /smoke-(compose-install|install-script|kind|test-stack)\.sh/.test(step.run)) {
           problem(file, "smoke-direct", `${where}: a smoke runs only through scripts/release/steps.sh (its output through redact.sh), never called directly`);
         }
@@ -1040,6 +1067,15 @@ for (const [file, spec] of Object.entries(SPECS)) {
       problem(file, "run-form", `${where}: a step is a uses: or a run:`);
     });
     if (!checkoutSeen) problem(file, "checkout-ref", `jobs.${name}: no checkout`);
+    // npm-steps: npm.sh publish and latest only where the spec names them, once.
+    for (const r of npmRuns) {
+      if (r.line !== js.npm) {
+        problem(file, "npm-steps", `${r.where}: ${r.line}: npm.sh publish runs only in release.yml's publish job and npm.sh latest only in finalize.yml's job, exactly as their specs say`);
+      }
+    }
+    if (js.npm && npmRuns.filter((r) => r.line === js.npm).length !== 1) {
+      problem(file, "npm-steps", `jobs.${name}: \`${js.npm}\` exactly once (got ${npmRuns.filter((r) => r.line === js.npm).length})`);
+    }
     if (js.disk) {
       const second = steps[1];
       const m = isMap(second) && typeof second.run === "string" ? second.run.trim().match(/^bash scripts\/release\/steps\.sh free-disk (\d+)$/) : null;

@@ -1,7 +1,7 @@
-# Fleets, their collector groups and install. Assembled by document.ts.
-# Fleet types are the platform's (`server`, `kubernetes-supervisor`); a
-# fleet's collectors are in collector groups; install's env is a list of
-# {name, value}.
+# Fleets, their collector groups and install commands. Assembled by
+# document.ts. Fleet types are the platform's (`server`,
+# `kubernetes-supervisor`); a fleet's collectors are in collector groups; an
+# install command's env is a list of {name, value}.
 paths:
   /fleets:
     get:
@@ -41,8 +41,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -54,10 +52,11 @@ paths:
         Creates a fleet, its Default group and its two enrollment tokens. The
         reply names the rotate token and its expiry, and holds NO bearer:
         reveal a fleet's tokens in Telflo, or ask `POST
-        /fleets/{fleetId}/install` for a ready command. A label another of the
+        /fleets/{fleetId}/install-commands` for a ready command. A label another of the
         organization's fleets has answers 409 `fleet_label_taken`. Counts
         toward the caller's limit of replies that carry a bearer (10 a
-        minute), as a create in Telflo does.
+        minute), as a create in Telflo does. Answers with the fleet's
+        `Location`.
       tags: [fleets]
       x-telflo-access: write
       requestBody:
@@ -74,6 +73,10 @@ paths:
               schema:
                 type: string
                 enum: [no-store]
+            Location:
+              description: The fleet's path, `/api/public/v1/fleets/{fleetId}`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -90,18 +93,48 @@ paths:
           $ref: "#/components/responses/FleetConflict"
         "413":
           $ref: "#/components/responses/FleetBodyTooLarge"
-        "422":
-          $ref: "#/components/responses/FleetUnprocessable"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/FleetsUnavailable"
-  /fleets/{fleetId}/install:
+  /fleets/{fleetId}:
+    parameters:
+      - $ref: "#/components/parameters/FleetId"
+    get:
+      operationId: getFleet
+      summary: Get a fleet
+      description: >-
+        One fleet, as the list answers it. A fleet the organization doesn't
+        have answers 404 `fleet_not_found`.
+      tags: [fleets]
+      x-telflo-access: read
+      responses:
+        "200":
+          description: The fleet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fleet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/FleetsUnavailable"
+  /fleets/{fleetId}/install-commands:
     parameters:
       - $ref: "#/components/parameters/FleetId"
     post:
-      operationId: installCollector
-      summary: Get a ready command that installs a collector
+      operationId: createInstallCommand
+      summary: Make a ready command that installs a collector
       description: >-
         The command Telflo's install dialogs show for the same choices, ready
         to run: `docker` (a `docker run`) or `linux` (an All In One Quick
@@ -111,6 +144,8 @@ paths:
         for a kubernetes-supervisor fleet. `groupId` left out is a server
         fleet's Default group or a kubernetes-supervisor fleet's only group.
         Only the variables the group's published version reads can be set.
+        A linux install's `arch`, `rootPath` and `systemd` left out are the
+        dialog's defaults: `amd64`, `/etc/otelcol` and `true`.
 
 
         The command is a SECRET: it holds the fleet's enrollment token
@@ -131,8 +166,10 @@ paths:
             schema:
               $ref: "#/components/schemas/InstallRequest"
       responses:
-        "200":
-          description: The command, built for the group.
+        "201":
+          description: >-
+            The command, built for the group. No `Location`: the command is
+            made each time and can't be read back.
           headers:
             Cache-Control:
               schema:
@@ -154,6 +191,8 @@ paths:
           $ref: "#/components/responses/FleetConflict"
         "413":
           $ref: "#/components/responses/FleetBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/FleetUnprocessable"
         "429":
@@ -203,7 +242,10 @@ paths:
         hyphens, starting with a letter); `role`, when sent, must be that,
         `namespace` defaults to `telflo-collectors`, and only a gateway takes
         `replicas`. A server fleet's group takes none of the three. A name the
-        fleet's other groups have answers 409 `collector_group_name_taken`.
+        fleet's other groups have answers 409 `collector_group_name_taken`; a
+        version whose `${org:NAME}` variables have no value in the
+        organization, 422 `variables_undefined` (`details.names` lists them).
+        Answers the group, with its `Location`.
       tags: [fleets]
       x-telflo-access: write
       requestBody:
@@ -215,6 +257,11 @@ paths:
       responses:
         "201":
           description: The group.
+          headers:
+            Location:
+              description: The group's path, `/api/public/v1/fleets/{fleetId}/groups/{groupId}`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -231,6 +278,8 @@ paths:
           $ref: "#/components/responses/FleetConflict"
         "413":
           $ref: "#/components/responses/FleetBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/FleetUnprocessable"
         "429":
@@ -276,8 +325,11 @@ paths:
         version must be published. A kubernetes-supervisor group's `namespace`
         (null: `telflo-collectors`) and a gateway's `replicas` (null: 1) change
         its settings; its name never changes (409 `collector_group_name_fixed`:
-        its Helm release is named after it). `role` isn't patchable. Fields
-        left out are unchanged.
+        its Helm release is named after it). A server fleet's group can be
+        renamed, but not the Default group (409 `collector_group_is_default`).
+        A version whose `${org:NAME}` variables have no value in the
+        organization answers 422 `variables_undefined` (`details.names` lists
+        them). `role` isn't patchable. Fields left out are unchanged.
       tags: [fleets]
       x-telflo-access: write
       requestBody:
@@ -305,6 +357,8 @@ paths:
           $ref: "#/components/responses/FleetConflict"
         "413":
           $ref: "#/components/responses/FleetBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/FleetUnprocessable"
         "429":
@@ -596,7 +650,7 @@ components:
     LinuxInstallRequest:
       type: object
       additionalProperties: false
-      required: [platform, arch, rootPath, systemd]
+      required: [platform]
       properties:
         platform:
           type: string
@@ -606,19 +660,25 @@ components:
         displayName:
           $ref: "#/components/schemas/InstallDisplayName"
         arch:
+          description: The host's architecture; left out, `amd64`.
           type: string
           enum: [amd64, arm64]
+          default: amd64
         rootPath:
           description: >-
             The absolute directory the supervisor and the collector install
-            into (`/etc/otelcol` in Telflo's dialog): letters, digits, dots,
+            into; left out, `/etc/otelcol`, as in Telflo's dialog: letters, digits, dots,
             dashes, underscores and `/`, at most 200 characters, no `.` or
             `..` segment, not the root; a trailing `/` is removed.
           type: string
           pattern: '^(?!.*(?:^|/)\.{1,2}(?:/|$))(?=/[A-Za-z0-9._/-]{0,198}[A-Za-z0-9._-]/*$)/[A-Za-z0-9._/-]*$'
+          default: /etc/otelcol
         systemd:
-          description: Install and start the telflo-supervisor systemd service (else run the supervisor in the foreground).
+          description: >-
+            Install and start the telflo-supervisor systemd service (else run
+            the supervisor in the foreground); left out, `true`.
           type: boolean
+          default: true
         env:
           $ref: "#/components/schemas/InstallEnv"
     KubernetesInstallRequest:
@@ -676,7 +736,8 @@ components:
         A refusal of the fleet's state: a taken label (`fleet_label_taken`) or
         group name (`collector_group_name_taken`), an archived fleet
         (`fleet_archived`), a Kubernetes group's rename
-        (`collector_group_name_fixed`), a group with no published version
+        (`collector_group_name_fixed`) or the Default group's
+        (`collector_group_is_default`), a group with no published version
         assigned (`collector_group_unassigned`) or settings that can't be read
         (`collector_group_settings_unreadable`), no valid default token
         (`enrollment_token_default_missing`), install links turned off
@@ -690,8 +751,10 @@ components:
       description: >-
         A version that isn't published (`configuration_version_not_published`),
         a platform that doesn't suit the fleet's type
-        (`fleet_type_not_installable`), or no group named where the fleet has
-        several (`collector_group_required`, with `details.groupIds`).
+        (`fleet_type_not_installable`), no group named where the fleet has
+        several (`collector_group_required`, with `details.groupIds`), or a
+        version whose organization variables have no value
+        (`variables_undefined`, with `details.names`).
       content:
         application/json:
           schema:

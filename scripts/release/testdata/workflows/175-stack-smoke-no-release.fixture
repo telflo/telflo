@@ -1,0 +1,8 @@
+# Breaks one rule: the stack smoke without the release's files (the CLI not from its tarball).
+file: release.yml
+rule: required-steps
+<<<
+stack-smoke --version "$VERSION" --release "$RUNNER_TEMP/release" --work
+===
+stack-smoke --version "$VERSION" --work
+>>>

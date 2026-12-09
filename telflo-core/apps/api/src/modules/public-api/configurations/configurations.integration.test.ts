@@ -72,6 +72,7 @@ interface CallOptions {
   versionNumber?: string | number;
   query?: string;
   payload?: unknown;
+  ifMatch?: string;
 }
 
 interface ConfigurationBody {
@@ -79,13 +80,9 @@ interface ConfigurationBody {
   name: string;
   description: string;
   organizationId: string;
-  isPublished: boolean;
-  distribution: string;
-  collectorVersion: string;
-  versionNumber: number;
-  publishedVersionNumber: number | null;
   updatedAt: string;
-  yaml?: string;
+  latestVersionNumber: number;
+  latestPublishedVersionNumber: number | null;
 }
 
 interface VersionBody {
@@ -233,7 +230,7 @@ describe("the public configurations routes", () => {
     const response = await server.inject({
       method: method as "GET",
       url,
-      headers: { authorization: `Bearer ${token}` },
+      headers: { authorization: `Bearer ${token}`, ...(options.ifMatch === undefined ? {} : { "if-match": options.ifMatch }) },
       ...(options.payload === undefined ? {} : { payload: options.payload as object }),
     });
     expect(holdsToken(response.body, token)).toBe(false);
@@ -252,6 +249,12 @@ describe("the public configurations routes", () => {
     expect(response.statusCode).toBe(statusCode);
     expect(response.json<{ error: { code: string } }>().error.code).toBe(code);
   };
+
+  /** A row's tag, as the API sends it: its `updated_at` in milliseconds, quoted. */
+  const tagOf = (row: { updated_at: Date }) => `"${row.updated_at.getTime()}"`;
+
+  const configurationRow = (configurationId: string) =>
+    ownerDb.selectFrom("configurations").selectAll().where("id", "=", configurationId).executeTakeFirstOrThrow();
 
   const versionRow = (configurationId: string, versionNumber: number) =>
     ownerDb
@@ -280,7 +283,7 @@ describe("the public configurations routes", () => {
   };
 
   describe("GET /configurations", () => {
-    it("lists what the token's user sees, with each one's latest number, its pin and its highest published number; not another person's draft nor another organization's", async () => {
+    it("[3.1] lists what the token's user sees, each one's own data with its latest and highest published numbers; not another person's draft nor another organization's", async () => {
       const org = await organization();
       const other = await organization();
       const mixed = await configurationOf(org.id, org.admin.id, [
@@ -306,18 +309,13 @@ describe("the public configurations routes", () => {
         name: mixed.configuration.name,
         description: "",
         organizationId: org.id,
-        isPublished: true,
-        distribution: pin.distribution,
-        collectorVersion: otherVersion,
-        versionNumber: 3,
-        publishedVersionNumber: 2,
         updatedAt: mixed.configuration.updated_at.toISOString(),
+        latestVersionNumber: 3,
+        latestPublishedVersionNumber: 2,
       });
       expect(page.items.find((item) => item.id === own.configuration.id)).toMatchObject({
-        isPublished: false,
-        versionNumber: 1,
-        publishedVersionNumber: null,
-        collectorVersion: pin.version,
+        latestVersionNumber: 1,
+        latestPublishedVersionNumber: null,
       });
     });
 
@@ -359,7 +357,7 @@ describe("the public configurations routes", () => {
   });
 
   describe("POST /configurations", () => {
-    it("creates a draft and its version 1 holding the text as given, with an empty graph, at the default pin; a read token is 403 and makes nothing", async () => {
+    it("[3.2] creates a draft and its version 1 holding the text as given, unchecked, with an empty graph, at the default pin; answers the configuration with Location [3.3] and ETag [3.9]; a read token is 403 and makes nothing", async () => {
       const org = await organization();
       const marker = `marker-${randomUUID()}`;
       const yaml = `# ${marker}\n${VALID_YAML}`;
@@ -371,21 +369,23 @@ describe("the public configurations routes", () => {
       expect(response.statusCode).toBe(201);
       expect(response.headers["cache-control"]).toBe("no-store");
       const created = response.json<ConfigurationBody>();
-      expect(created).toMatchObject({
+      expect(created).toEqual({
+        id: expect.any(String),
         name: marker,
         description: "",
         organizationId: org.id,
-        isPublished: false,
-        distribution: pin.distribution,
-        collectorVersion: pin.version,
-        versionNumber: 1,
-        publishedVersionNumber: null,
-        yaml,
+        updatedAt: expect.any(String),
+        latestVersionNumber: 1,
+        latestPublishedVersionNumber: null,
       });
+      expect(response.headers.location).toBe(`/api/public/v1/configurations/${created.id}`);
       const row = await versionRow(created.id, 1);
-      expect(row).toMatchObject({ yaml_content: yaml, nodes: [], edges: [], pipelines: [], created_by_user_id: org.accountUserId });
-      const configuration = await ownerDb.selectFrom("configurations").selectAll().where("id", "=", created.id).executeTakeFirstOrThrow();
+      expect(row).toMatchObject({ yaml_content: yaml, nodes: [], edges: [], pipelines: [], created_by_user_id: org.accountUserId, collector_version: pin.version });
+      const configuration = await configurationRow(created.id);
       expect(configuration.created_by_user_id).toBe(org.accountUserId);
+      expect(response.headers.etag).toBe(tagOf(configuration));
+      // Unchecked, as today: the validator is never asked.
+      expect(validator.fake.takeRequests()).toEqual([]);
       // The text and the name are configuration text: in no log line.
       expect(logLines.join("\n").includes(marker)).toBe(false);
     });
@@ -407,14 +407,23 @@ describe("the public configurations routes", () => {
   });
 
   describe("GET and PATCH /configurations/{configurationId}", () => {
-    it("reads one with its latest version's text; another person's draft, another organization's and a malformed id are 404", async () => {
+    it("[3.1] reads one, its own data and its latest numbers, with its ETag [3.9]; another person's draft, another organization's and a malformed id are 404", async () => {
       const org = await organization();
       const other = await organization();
-      const { configuration } = await configurationOf(org.id, org.accountUserId, [{ yaml: "first: 1\n" }, { yaml: "second: 2\n" }]);
+      const { configuration } = await configurationOf(org.id, org.accountUserId, [{ yaml: "first: 1\n", published: true }, { yaml: "second: 2\n" }]);
       const response = await call("GET", ROUTE.one, org.read, { configurationId: configuration.id });
       expect(response.statusCode).toBe(200);
       expect(response.headers["cache-control"]).toBe("no-store");
-      expect(response.json<ConfigurationBody>()).toMatchObject({ id: configuration.id, versionNumber: 2, yaml: "second: 2\n" });
+      expect(response.json<ConfigurationBody>()).toEqual({
+        id: configuration.id,
+        name: configuration.name,
+        description: "",
+        organizationId: org.id,
+        updatedAt: configuration.updated_at.toISOString(),
+        latestVersionNumber: 2,
+        latestPublishedVersionNumber: 1,
+      });
+      expect(response.headers.etag).toBe(tagOf(await configurationRow(configuration.id)));
 
       const hidden = await othersDraft(org.id);
       const elsewhere = await configurationOf(other.id, other.accountUserId, [{ published: true }]);
@@ -437,7 +446,8 @@ describe("the public configurations routes", () => {
         payload: { name: "  renamed  ", description: "described" },
       });
       expect(renamed.statusCode).toBe(200);
-      expect(renamed.json<ConfigurationBody>()).toMatchObject({ name: "renamed", description: "described", versionNumber: 1 });
+      expect(renamed.json<ConfigurationBody>()).toMatchObject({ name: "renamed", description: "described", latestVersionNumber: 1 });
+      expect(renamed.headers.etag).toBe(tagOf(await configurationRow(configuration.id)));
       const cleared = await call("PATCH", ROUTE.one, org.write, { configurationId: configuration.id, payload: { description: null } });
       expect(cleared.json<ConfigurationBody>()).toMatchObject({ name: "renamed", description: "" });
       expectRefusal(
@@ -486,7 +496,7 @@ describe("the public configurations routes", () => {
       }
     });
 
-    it("appends the next version from the latest (its pin), holding the text as given with an empty graph; a read token is 403; another's draft and another organization's are 404", async () => {
+    it("appends the next version from the latest (its pin), with ?validate=false the text as given, an empty graph, Location [3.3] and ETag [3.9]; a read token is 403; another's draft and another organization's are 404", async () => {
       const org = await organization();
       const other = await organization();
       const { configuration } = await configurationOf(org.id, org.admin.id, [{ published: true }, { collectorVersion: otherVersion }]);
@@ -497,10 +507,14 @@ describe("the public configurations routes", () => {
       );
       const response = await call("POST", ROUTE.versions, org.write, {
         configurationId: configuration.id,
+        query: "?validate=false",
         payload: { yaml: "appended: true\n", label: " third " },
       });
       expect(response.statusCode).toBe(201);
       expect(response.headers["cache-control"]).toBe("no-store");
+      expect(response.headers.location).toBe(`/api/public/v1/configurations/${configuration.id}/versions/3`);
+      expect(response.headers.etag).toBe(tagOf(await versionRow(configuration.id, 3)));
+      expect(validator.fake.takeRequests()).toEqual([]);
       expect(response.json<VersionBody>()).toMatchObject({
         configurationId: configuration.id,
         versionNumber: 3,
@@ -510,7 +524,7 @@ describe("the public configurations routes", () => {
         yaml: "appended: true\n",
       });
       expect(await versionRow(configuration.id, 3)).toMatchObject({ nodes: [], edges: [], created_by_user_id: org.accountUserId });
-      const unnamed = await call("POST", ROUTE.versions, org.write, { configurationId: configuration.id, payload: { yaml: "", label: null } });
+      const unnamed = await call("POST", ROUTE.versions, org.write, { configurationId: configuration.id, query: "?validate=false", payload: { yaml: "", label: null } });
       expect(unnamed.json<VersionBody>()).toMatchObject({ versionNumber: 4, label: null });
       for (const label of ["", " ", "l".repeat(81)]) {
         expectRefusal(
@@ -548,6 +562,7 @@ describe("the public configurations routes", () => {
         status: "draft",
         yaml: "one: 1\n",
       });
+      expect(response.headers.etag).toBe(tagOf(await versionRow(configuration.id, 1)));
       for (const versionNumber of ["07", "1e2", "0", "-1", "1.0", "1234567890"]) {
         expectRefusal(await call("GET", ROUTE.version, org.read, { configurationId: configuration.id, versionNumber }), 400, "invalid_request");
       }
@@ -579,6 +594,7 @@ describe("the public configurations routes", () => {
 
       const textOnly = await call("PATCH", ROUTE.version, org.write, { ...target, payload: { yaml: "patched: 1\n" } });
       expect(textOnly.statusCode).toBe(200);
+      expect(textOnly.headers.etag).toBe(tagOf(await versionRow(configuration.id, 1)));
       expect(textOnly.json<VersionBody>()).toMatchObject({ yaml: "patched: 1\n", collectorVersion: pin.version, status: "draft" });
       expect(await versionRow(configuration.id, 1)).toMatchObject({ yaml_content: "patched: 1\n", nodes: graph });
 
@@ -763,7 +779,7 @@ describe("the public configurations routes", () => {
   });
 
   describe("POST /configurations/{configurationId}/versions/{versionNumber}/publish", () => {
-    it("publishes through the publishing service to the opamp-server, and again answers 200 unchanged with no second publication; a read token is 403", async () => {
+    it("[3.8] publishes through the publishing service to the opamp-server, answering the version, and again answers 200 unchanged with no second publication; a read token is 403", async () => {
       const org = await organization();
       const { configuration, versions } = await configurationOf(org.id, org.accountUserId, [{ published: false }, { yaml: "second: 2\n" }]);
       const target = { configurationId: configuration.id, versionNumber: 1 };
@@ -773,14 +789,22 @@ describe("the public configurations routes", () => {
       const response = await call("POST", ROUTE.publish, org.write, target);
       expect(response.statusCode).toBe(200);
       expect(response.headers["cache-control"]).toBe("no-store");
-      expect(response.json<ConfigurationBody>()).toMatchObject({
-        id: configuration.id,
-        isPublished: true,
-        versionNumber: 2,
-        publishedVersionNumber: 1,
-        yaml: "second: 2\n",
-      });
       const published = await versionRow(configuration.id, 1);
+      expect(response.json<VersionBody>()).toEqual({
+        id: versions[0]!.id,
+        configurationId: configuration.id,
+        versionNumber: 1,
+        status: "published",
+        label: null,
+        distribution: pin.distribution,
+        collectorVersion: pin.version,
+        createdAt: versions[0]!.created_at.toISOString(),
+        publishedAt: published.published_at!.toISOString(),
+        yaml: VALID_YAML,
+      });
+      // A publish never moves the version's last save: its tag stays.
+      expect(response.headers.etag).toBe(tagOf(published));
+      expect(tagOf(published)).toBe(tagOf(versions[0]!));
       expect(published.published_at).not.toBeNull();
       expect(published.published_by_user_id).toBe(org.accountUserId);
       expect(publicationsOf(org.id, configuration.id)).toHaveLength(1);
@@ -800,8 +824,8 @@ describe("the public configurations routes", () => {
       const target = { configurationId: configuration.id, versionNumber: 1 };
       const [first, second] = await Promise.all([call("POST", ROUTE.publish, org.write, target), call("POST", ROUTE.publish, org.write, target)]);
       expect([first.statusCode, second.statusCode]).toEqual([200, 200]);
-      expect(first.json<ConfigurationBody>()).toMatchObject({ isPublished: true, publishedVersionNumber: 1 });
-      expect(second.json<ConfigurationBody>()).toMatchObject({ isPublished: true, publishedVersionNumber: 1 });
+      expect(first.json<VersionBody>()).toMatchObject({ status: "published", versionNumber: 1 });
+      expect(second.json<VersionBody>()).toMatchObject({ status: "published", versionNumber: 1 });
       await runner.settle();
       expect(publicationsOf(org.id, configuration.id)).toHaveLength(1);
     });
@@ -832,6 +856,160 @@ describe("the public configurations routes", () => {
       }
       expect(publicationsOf(other.id, elsewhere.configuration.id)).toHaveLength(0);
       expect((await versionRow(hidden.configuration.id, 1)).published_at).toBeNull();
+    });
+  });
+
+  describe("[3.4] GET /configurations/{configurationId}/versions?status", () => {
+    it("keeps only the drafts or only the published versions, highest first; another status is 400", async () => {
+      const org = await organization();
+      const { configuration } = await configurationOf(org.id, org.admin.id, [{ published: true }, {}, { published: true }, {}]);
+      const numbers = async (query: string) =>
+        (await call("GET", ROUTE.versions, org.read, { configurationId: configuration.id, query })).json<{ items: VersionBody[] }>().items.map(
+          (item) => item.versionNumber,
+        );
+      expect(await numbers("?status=draft")).toEqual([4, 2]);
+      expect(await numbers("?status=published")).toEqual([3, 1]);
+      expect(await numbers("")).toEqual([4, 3, 2, 1]);
+      const none = await configurationOf(org.id, org.accountUserId);
+      expect(
+        (await call("GET", ROUTE.versions, org.read, { configurationId: none.configuration.id, query: "?status=published" })).json<{ items: VersionBody[] }>()
+          .items,
+      ).toEqual([]);
+      for (const query of ["?status=all", "?status=", "?filter=published"]) {
+        expectRefusal(await call("GET", ROUTE.versions, org.read, { configurationId: configuration.id, query }), 400, "invalid_request");
+      }
+    });
+  });
+
+  describe("[3.5] POST /configurations/{configurationId}/versions validates by default", () => {
+    it("validates the text on the pin the new version takes from the latest: invalid is 422 with the errors, saving nothing; valid is saved", async () => {
+      const org = await organization();
+      const { configuration } = await configurationOf(org.id, org.accountUserId, [{}, { collectorVersion: otherVersion }]);
+      const refused = await call("POST", ROUTE.versions, org.write, { configurationId: configuration.id, payload: { yaml: INVALID_YAML } });
+      expect(refused.statusCode).toBe(422);
+      const error = refused.json<{ error: { code: string; details: { errors: Array<{ componentPath: string | null }> } } }>().error;
+      expect(error.code).toBe("configuration_invalid");
+      expect(error.details.errors.some((item) => item.componentPath?.includes("unknown_thing") === true)).toBe(true);
+      expect(validator.fake.takeRequests().map(({ distribution, version, yaml }) => ({ distribution, version, yaml }))).toEqual([
+        { distribution: pin.distribution, version: otherVersion, yaml: INVALID_YAML },
+      ]);
+      expect(await ownerDb.selectFrom("configuration_versions").select("id").where("configuration_id", "=", configuration.id).execute()).toHaveLength(2);
+
+      for (const query of ["", "?validate=true"]) {
+        const saved = await call("POST", ROUTE.versions, org.write, { configurationId: configuration.id, query, payload: { yaml: VALID_YAML } });
+        expect(saved.statusCode).toBe(201);
+        expect(saved.json<VersionBody>()).toMatchObject({ collectorVersion: otherVersion, yaml: VALID_YAML, status: "draft" });
+      }
+      expect(validator.fake.takeRequests()).toHaveLength(2);
+      const stored = await call("POST", ROUTE.versions, org.write, { configurationId: configuration.id, query: "?validate=false", payload: { yaml: INVALID_YAML } });
+      expect(stored.json<VersionBody>()).toMatchObject({ versionNumber: 5, yaml: INVALID_YAML });
+      expect(validator.fake.takeRequests()).toEqual([]);
+      expectRefusal(
+        await call("POST", ROUTE.versions, org.write, { configurationId: configuration.id, query: "?validate=yes", payload: { yaml: VALID_YAML } }),
+        400,
+        "invalid_request",
+      );
+    });
+
+    it("[3.6] answers a version appended while validating 409 configuration_version_changed, saving nothing", async () => {
+      const org = await organization();
+      const { configuration } = await configurationOf(org.id, org.accountUserId);
+      beforeValidating = async () => {
+        beforeValidating = undefined;
+        const between = await call("POST", ROUTE.versions, org.write, { configurationId: configuration.id, query: "?validate=false", payload: { yaml: "between: 1\n" } });
+        expect(between.statusCode).toBe(201);
+      };
+      const refused = await call("POST", ROUTE.versions, org.write, { configurationId: configuration.id, payload: { yaml: VALID_YAML } });
+      expectRefusal(refused, 409, "configuration_version_changed");
+      expect(refused.json<{ error: { message: string } }>().error.message).toBe(
+        "The configuration's latest version changed while this one was being validated. Nothing was saved. Try again.",
+      );
+      const numbers = await ownerDb.selectFrom("configuration_versions").select("version_number").where("configuration_id", "=", configuration.id).execute();
+      expect(numbers.map((row) => row.version_number).sort()).toEqual([1, 2]);
+    });
+
+    it("[3.14] takes no If-Match: one sent is ignored", async () => {
+      const org = await organization();
+      const { configuration } = await configurationOf(org.id, org.accountUserId);
+      const response = await call("POST", ROUTE.versions, org.write, { configurationId: configuration.id, ifMatch: '"1"', payload: { yaml: VALID_YAML } });
+      expect(response.statusCode).toBe(201);
+    });
+  });
+
+  describe("ETag and If-Match", () => {
+    it("[3.11] a version's PATCH with a stale If-Match is 412 precondition_failed, saving nothing; its own tag, a list holding it or * goes ahead", async () => {
+      const org = await organization();
+      const { configuration } = await configurationOf(org.id, org.accountUserId, [{ yaml: "stored: 1\n" }]);
+      const target = { configurationId: configuration.id, versionNumber: 1 };
+      const read = await call("GET", ROUTE.version, org.read, target);
+      const tag = read.headers.etag as string;
+      expect(tag).toMatch(/^"[0-9]+"$/);
+
+      const first = await call("PATCH", ROUTE.version, org.write, { ...target, ifMatch: tag, payload: { yaml: "first: 1\n" } });
+      expect(first.statusCode).toBe(200);
+      expect(first.headers.etag).not.toBe(tag);
+
+      // The tag read before that save is stale now.
+      for (const ifMatch of [tag, `W/${first.headers.etag as string}`, "nonsense"]) {
+        const stale = await call("PATCH", ROUTE.version, org.write, { ...target, ifMatch, payload: { yaml: "second: 1\n" } });
+        expectRefusal(stale, 412, "precondition_failed");
+        expect(stale.json<{ error: { message: string } }>().error.message).toBe("This changed since it was read. Nothing was saved: read it again, then retry.");
+      }
+      expect((await versionRow(configuration.id, 1)).yaml_content).toBe("first: 1\n");
+
+      const listed = await call("PATCH", ROUTE.version, org.write, { ...target, ifMatch: `"1", ${first.headers.etag as string}`, payload: { yaml: "listed: 1\n" } });
+      expect(listed.statusCode).toBe(200);
+      const any = await call("PATCH", ROUTE.version, org.write, { ...target, ifMatch: "*", payload: { yaml: "any: 1\n" } });
+      expect(any.statusCode).toBe(200);
+      // [3.35] none sent: the last write wins.
+      const unchecked = await call("PATCH", ROUTE.version, org.write, { ...target, payload: { yaml: "unchecked: 1\n" } });
+      expect(unchecked.statusCode).toBe(200);
+      expect((await versionRow(configuration.id, 1)).yaml_content).toBe("unchecked: 1\n");
+    });
+
+    it("[3.15] with ?validate=true a stale If-Match is 412 before the validator is asked", async () => {
+      const org = await organization();
+      const { configuration } = await configurationOf(org.id, org.accountUserId, [{ yaml: "stored: 1\n" }]);
+      const target = { configurationId: configuration.id, versionNumber: 1 };
+      expectRefusal(await call("PATCH", ROUTE.version, org.write, { ...target, query: "?validate=true", ifMatch: '"1"', payload: { yaml: VALID_YAML } }), 412, "precondition_failed");
+      expect(validator.fake.takeRequests()).toEqual([]);
+      const tag = tagOf(await versionRow(configuration.id, 1));
+      const saved = await call("PATCH", ROUTE.version, org.write, { ...target, query: "?validate=true", ifMatch: tag, payload: { yaml: VALID_YAML } });
+      expect(saved.statusCode).toBe(200);
+      expect(validator.fake.takeRequests()).toHaveLength(1);
+    });
+
+    it("[3.11] a publish with a stale If-Match is 412, publishing nothing; with the version's tag it publishes", async () => {
+      const org = await organization();
+      const { configuration, versions } = await configurationOf(org.id, org.accountUserId);
+      const target = { configurationId: configuration.id, versionNumber: 1 };
+      expectRefusal(await call("POST", ROUTE.publish, org.write, { ...target, ifMatch: '"1"' }), 412, "precondition_failed");
+      expect((await versionRow(configuration.id, 1)).published_at).toBeNull();
+      expect(publicationsOf(org.id, configuration.id)).toHaveLength(0);
+      const published = await call("POST", ROUTE.publish, org.write, { ...target, ifMatch: tagOf(versions[0]!) });
+      expect(published.statusCode).toBe(200);
+      // Published already, a stale tag is still refused; its own still answers 200.
+      expectRefusal(await call("POST", ROUTE.publish, org.write, { ...target, ifMatch: '"1"' }), 412, "precondition_failed");
+      expect((await call("POST", ROUTE.publish, org.write, { ...target, ifMatch: published.headers.etag as string })).statusCode).toBe(200);
+      await runner.settle();
+    });
+
+    it("[3.12] a configuration's PATCH with If-Match: a version saved since moves its tag, so the rename is 412, changing nothing", async () => {
+      const org = await organization();
+      const { configuration } = await configurationOf(org.id, org.accountUserId);
+      const read = await call("GET", ROUTE.one, org.read, { configurationId: configuration.id });
+      const tag = read.headers.etag as string;
+      await ownerDb.updateTable("configurations").set({ updated_at: new Date(Date.UTC(2020, 0, 1)) }).where("id", "=", configuration.id).execute();
+      const reread = await call("GET", ROUTE.one, org.read, { configurationId: configuration.id });
+      expect(reread.headers.etag).not.toBe(tag);
+      const current = reread.headers.etag as string;
+      expect((await call("PATCH", ROUTE.version, org.write, { configurationId: configuration.id, versionNumber: 1, payload: { yaml: "saved: 1\n" } })).statusCode).toBe(200);
+      expectRefusal(await call("PATCH", ROUTE.one, org.write, { configurationId: configuration.id, ifMatch: current, payload: { name: "renamed" } }), 412, "precondition_failed");
+      expect((await configurationRow(configuration.id)).name).toBe(configuration.name);
+      const fresh = await call("GET", ROUTE.one, org.read, { configurationId: configuration.id });
+      const renamed = await call("PATCH", ROUTE.one, org.write, { configurationId: configuration.id, ifMatch: fresh.headers.etag as string, payload: { name: "renamed" } });
+      expect(renamed.statusCode).toBe(200);
+      expect(renamed.headers.etag).toBe(tagOf(await configurationRow(configuration.id)));
     });
   });
 

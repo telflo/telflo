@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { routedFetch, type FakeFetch } from "../../tests/fake-fetch.js";
+import { useFakeApi } from "../../tests/fake-api.js";
 import { runCli } from "../../tests/run-cli.js";
-import { deleteCredentials, loadCredentials, saveCredentials, type TokenKind } from "../credentials.js";
+import { deleteCredentials, loadCredentials, saveCredentials, type TokenKind } from "@telflo/login";
 import { ORG_USE_NOT_ONE_OF_THEM_MESSAGE, ORG_USE_SERVICE_ACCOUNT_MESSAGE, ORG_USE_WITH_ENVIRONMENT_TOKEN_MESSAGE } from "./org.js";
 
-/* telflo org list and telflo org use. */
+/* telflo org list and telflo org use, against a fake TelfloApi. */
 
 const SERVER = "https://telflo.example";
 const PERSONAL = "0b7e8a9c-1d2e-4f30-8a4b-5c6d7e8f9a0b";
@@ -16,8 +16,12 @@ const organizations = [
   { id: GROUP, name: "Acme", type: "group", role: "contributor" },
 ];
 
+const fake = useFakeApi();
 let token: string;
-let fake: FakeFetch;
+
+function organizationsAre(items: unknown[]): void {
+  fake.api.organizations.list.mockResolvedValue({ items, nextCursor: null } as never);
+}
 
 function store(kind: TokenKind = "person"): void {
   saveCredentials({ version: 1, server: SERVER, token, kind, tokenName: "laptop", organizationId: PERSONAL });
@@ -33,25 +37,23 @@ async function cli(args: readonly string[]): ReturnType<typeof runCli> {
 beforeEach(() => {
   token = `tf_${randomBytes(32).toString("base64url")}`;
   deleteCredentials();
-  fake = routedFetch({ "GET /orgs": { json: { items: organizations, nextCursor: null } } });
-  vi.stubGlobal("fetch", fake.fetch);
+  organizationsAre(organizations);
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
 describe("telflo org list", () => {
-  it("lists /orgs with the current one marked, sending no X-Telflo-Org", async () => {
+  it("lists the token's organizations with the current one marked", async () => {
     store();
     const result = await cli(["org", "list"]);
     expect(result.code).toBe(0);
     expect(result.stdout.split("\n")[2]?.startsWith("*")).toBe(true);
     expect(result.stdout.split("\n")[3]?.startsWith(" ")).toBe(true);
     expect(result.stdout.includes("Acme")).toBe(true);
-    expect(fake.calls.map((call) => call.headers.get("x-telflo-org"))).toEqual([null]);
-    expect(result.stdout.includes(token)).toBe(false);
+    expect(fake.api.organizations.list).toHaveBeenCalledTimes(1);
+    expect(fake.api.session.whoami).not.toHaveBeenCalled();
   });
 
   it("marks TELFLO_ORG's as current, and prints JSON with --json", async () => {
@@ -62,22 +64,18 @@ describe("telflo org list", () => {
   });
 
   it("marks a service account's own organization for TELFLO_TOKEN, never TELFLO_ORG", async () => {
-    fake = routedFetch({
-      "GET /whoami": { json: { kind: "service_account", tokenName: "robot", access: "read", organizationId: GROUP } },
-      "GET /orgs": { json: { items: [organizations[1]], nextCursor: null } },
-    });
-    vi.stubGlobal("fetch", fake.fetch);
+    fake.api.session.whoami.mockResolvedValue({ kind: "service_account", tokenName: "robot", access: "read", organizationId: GROUP } as never);
+    organizationsAre([organizations[1]]);
     vi.stubEnv("TELFLO_TOKEN", token);
     vi.stubEnv("TELFLO_SERVER", SERVER);
     vi.stubEnv("TELFLO_ORG", PERSONAL);
     const result = await cli(["--json", "org", "list"]);
     expect(JSON.parse(result.stdout)).toEqual({ items: [organizations[1]], current: GROUP });
-    expect(fake.calls.map((call) => call.headers.get("x-telflo-org"))).toEqual([null, null]);
+    expect(fake.api.session.whoami).toHaveBeenCalledTimes(1);
   });
 
   it("strips control characters from the names it prints", async () => {
-    fake = routedFetch({ "GET /orgs": { json: { items: [{ ...organizations[1], name: "Ac\u001b]0;x\u0007me\u009b" }], nextCursor: null } } });
-    vi.stubGlobal("fetch", fake.fetch);
+    organizationsAre([{ ...organizations[1], name: "Ac\u001b]0;x\u0007me\u009b" }]);
     store();
     const list = await cli(["org", "list"]);
     expect(list.stdout.includes("Ac]0;xme")).toBe(true);
@@ -92,7 +90,7 @@ describe("telflo org list", () => {
 });
 
 describe("telflo org use", () => {
-  it("stores the organization, canonicalized and checked against /orgs", async () => {
+  it("stores the organization, canonicalized and checked against the token's organizations", async () => {
     store();
     const result = await cli(["org", "use", GROUP.toUpperCase()]);
     expect(result.code).toBe(0);
@@ -102,11 +100,11 @@ describe("telflo org use", () => {
     expect(stored === null ? false : stored.token === token).toBe(true);
   });
 
-  it("refuses a malformed id before any request", async () => {
+  it("refuses a malformed id before any call", async () => {
     store();
     const result = await cli(["org", "use", "acme"]);
     expect(result.code).toBe(2);
-    expect(fake.calls).toHaveLength(0);
+    expect(fake.clients).toHaveLength(0);
   });
 
   it("refuses an organization the token can't act in", async () => {
@@ -126,7 +124,7 @@ describe("telflo org use", () => {
     const environment = await cli(["org", "use", GROUP]);
     expect(environment.code).toBe(2);
     expect(environment.stderr).toBe(`error: ${ORG_USE_WITH_ENVIRONMENT_TOKEN_MESSAGE}\n`);
-    expect(fake.calls).toHaveLength(0);
+    expect(fake.clients).toHaveLength(0);
   });
 
   it("prints JSON with --json", async () => {

@@ -59,9 +59,10 @@ optional `name` is read but not sent.
 3. **No tautologies.** `X == X` or `Y == nil or Y != nil` prove nothing; a
    bare `"true"` belongs only in the count control.
 4. **Escaping:** OTTL takes one level of backslashes: write `\\d`, `\\b`,
-   or prefer classes (`[0-9]`, `[.]`, `[+]`). A single-escaped regex
-   matches nothing and would pass a `none` rule vacuously (`telflo ottl
-   lint` reports it).
+   or prefer classes (`[0-9]`, `[.]`, `[+]`). A single `\b` is a
+   backspace: it parses, matches nothing, and would pass a `none` rule
+   vacuously; a single `\d`, `\w` or `\s` doesn't parse. `telflo ottl
+   lint` reports both.
 5. **Quantifiers:** `none` for absence and leak checks; `count` with `eq`
    for exact counts; `all` is true over zero records (pair it with a count
    control); `distinct` for cardinality.
@@ -77,8 +78,10 @@ configuration version, one set per YAML pipeline. A plain `telflo test`
 leaves it alone (the run shows under the runs only). Two flags connect the
 two; both need a stored version (`--config`), never `-f`:
 
-- `telflo test --spec spec.yaml --config <id> --save` saves the spec's
-  rules as the version's rules for `pipeline`, then runs the saved rules.
+- `telflo test --spec spec.yaml --config <id> --version <n> --save` saves
+  the spec's rules as that version's rules for `pipeline`, then runs the
+  saved rules. `--version` is required: the rules go only to a version you
+  named, never the latest by default.
   **Use it once the rules pass**, so the user sees them in the Validation
   tab and can run them again there. The API replaces only the rules it
   saved before (API-owned); rules people wrote are kept.
@@ -86,7 +89,10 @@ two; both need a stored version (`--config`), never `-f`:
   already saved (written in the web app, or by an earlier `--save`). The
   spec needs only `signal`, `pipeline` and a sample; its rules are ignored,
   with a note. With nothing saved, the API's refusal is exit 1.
-- `telflo config rules <id> [--version <n>]` shows what is saved.
+- `telflo config rules show <id> [--version <n>]` shows what is saved.
+- `telflo config rules save <id> --version <n> --spec spec.yaml` saves the
+  spec's rules without running them. Prefer `test --save`, which runs them
+  right after, unless the user asks to save only.
 
 A `pipeline` the configuration doesn't have is refused with the API's
 words (exit 1).

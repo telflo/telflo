@@ -96,7 +96,7 @@ function eachVariableOnce(request: { env: readonly { name: string }[] }, context
   const seen = new Set<string>();
   for (const [index, variable] of request.env.entries()) {
     if (seen.has(variable.name)) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "Each variable once.", path: ["env", index, "name"] });
+      context.addIssue({ code: "custom", message: "Each variable once.", path: ["env", index, "name"] });
     }
     seen.add(variable.name);
   }
@@ -136,8 +136,8 @@ export type CreateHelmQuickDeployLinkRequest = z.infer<typeof CreateHelmQuickDep
 export const QUICK_DEPLOY_LINK_STATUSES = ["active", "expired", "revoked"] as const;
 export type QuickDeployLinkStatus = (typeof QUICK_DEPLOY_LINK_STATUSES)[number];
 
-const uuid = z.string().uuid();
-const instant = z.string().datetime();
+const uuid = z.uuid();
+const instant = z.iso.datetime();
 
 /**
  * What a Linux link installs: the request's validated fields, the variables

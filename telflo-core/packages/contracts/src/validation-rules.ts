@@ -180,16 +180,16 @@ export const ValidationRuleCountSchema = z
   .superRefine((count, context) => {
     if (count.operator === "between") {
       if (count.value2 === undefined) {
-        context.addIssue({ code: z.ZodIssueCode.custom, message: "Between needs a second value.", path: ["value2"] });
+        context.addIssue({ code: "custom", message: "Between needs a second value.", path: ["value2"] });
       } else if (count.value2 < count.value) {
         context.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "Between's second value can't be less than its first.",
           path: ["value2"],
         });
       }
     } else if (count.value2 !== undefined) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "Only between has a second value.", path: ["value2"] });
+      context.addIssue({ code: "custom", message: "Only between has a second value.", path: ["value2"] });
     }
   });
 
@@ -215,7 +215,7 @@ export const ValidationRuleOttlSchema = z
   .strict()
   .superRefine((ottl, context) => {
     const issue = (message: string, path: string) =>
-      context.addIssue({ code: z.ZodIssueCode.custom, message, path: [path] });
+      context.addIssue({ code: "custom", message, path: [path] });
     const isDistinct = ottl.quantifier === "distinct";
     if (!isDistinct && ottl.condition === undefined) issue("The condition is empty.", "condition");
     if (isDistinct && ottl.expression === undefined) issue("A distinct rule needs an expression.", "expression");
@@ -257,7 +257,7 @@ interface RuleContent {
  */
 export function checkRuleContent(rule: RuleContent, context: z.RefinementCtx): void {
   const issue = (message: string, path: string) =>
-    context.addIssue({ code: z.ZodIssueCode.custom, message, path: [path] });
+    context.addIssue({ code: "custom", message, path: [path] });
   const hasPattern = rule.pattern !== undefined && rule.pattern !== null;
   const hasOttl = rule.ottl !== undefined && rule.ottl !== null;
   if (rule.kind === "ottl") {
@@ -319,10 +319,10 @@ export const UpdateValidationRuleRequestSchema = z
     const namesContent = [rule.kind, rule.target, rule.pattern, rule.ottl].some((field) => field !== undefined);
     if (!namesContent) return;
     if (rule.kind === undefined) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "What a rule checks needs its kind.", path: ["kind"] });
+      context.addIssue({ code: "custom", message: "What a rule checks needs its kind.", path: ["kind"] });
     }
     if (rule.target === undefined) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "What a rule checks needs its target.", path: ["target"] });
+      context.addIssue({ code: "custom", message: "What a rule checks needs its target.", path: ["target"] });
     }
     if (rule.kind !== undefined) checkRuleContent(rule, context);
   });
@@ -344,8 +344,8 @@ const StoredRuleTextSchema = z.string().refine((text) => utf8ByteLength(text) <=
  */
 export const ValidationRuleFieldsSchema = z
   .object({
-    id: z.string().uuid(),
-    validationPipelineId: z.string().uuid(),
+    id: z.uuid(),
+    validationPipelineId: z.uuid(),
     position: z.number().int().min(1),
     kind: z.enum(VALIDATION_RULE_KINDS),
     target: z.enum(VALIDATION_RULE_TARGETS),
@@ -353,9 +353,9 @@ export const ValidationRuleFieldsSchema = z
     ottl: ValidationRuleOttlSchema.nullable(),
     name: atMostCodePoints(VALIDATION_RULE_NAME_MAXIMUM_LENGTH),
     description: atMostCodePoints(VALIDATION_RULE_DESCRIPTION_MAXIMUM_LENGTH),
-    createdByUserId: z.string().uuid().nullable(),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime(),
+    createdByUserId: z.uuid().nullable(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
   })
   .strict();
 
@@ -403,13 +403,13 @@ export type CreateValidationPipelineRequest = z.infer<typeof CreateValidationPip
  */
 export const ValidationPipelineFieldsSchema = z
   .object({
-    id: z.string().uuid(),
-    configurationId: z.string().uuid(),
-    versionId: z.string().uuid(),
+    id: z.uuid(),
+    configurationId: z.uuid(),
+    versionId: z.uuid(),
     pipeline: z.string().max(TEST_RUN_PIPELINE_MAXIMUM_LENGTH),
     signal: z.enum(TEST_RUN_SIGNALS),
-    createdByUserId: z.string().uuid().nullable(),
-    createdAt: z.string().datetime(),
+    createdByUserId: z.uuid().nullable(),
+    createdAt: z.iso.datetime(),
   })
   .strict();
 
@@ -443,7 +443,7 @@ export type ValidationPipelineResponse = z.infer<typeof ValidationPipelineRespon
  */
 export const ValidationRuleSnapshotSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     position: z.number().int().min(1),
     kind: z.enum(VALIDATION_RULE_KINDS),
     target: z.enum(VALIDATION_RULE_TARGETS),
@@ -558,27 +558,35 @@ export type ValidationRuleResultDetail = z.infer<typeof ValidationRuleResultDeta
  * over zero records, a truncated output), or explains a failure that has no
  * detail (a not-contains regex whose matches were all empty text).
  */
-export const ValidationRuleResultSchema = z
+/** A result's fields, unrefined, for a reply that adds its own (the public run's name and position). */
+export const ValidationRuleResultObjectSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     passed: z.boolean(),
     error: ResultMessageSchema.nullable(),
     advisory: ResultMessageSchema.nullable(),
     detail: ValidationRuleResultDetailSchema.nullable(),
   })
-  .strict()
-  .superRefine((result, context) => {
-    if (result.error !== null && (result.passed || result.detail !== null)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "A rule with an error failed, and has no detail.",
-        path: ["error"],
-      });
-    }
-    if (result.passed && result.detail !== null) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "A rule that passed has no detail.", path: ["detail"] });
-    }
-  });
+  .strict();
+
+/** A result's own rules: an error is a failure with no detail; a pass has no detail. */
+export function checkValidationRuleResult(
+  result: Pick<z.infer<typeof ValidationRuleResultObjectSchema>, "passed" | "error" | "detail">,
+  context: z.RefinementCtx,
+): void {
+  if (result.error !== null && (result.passed || result.detail !== null)) {
+    context.addIssue({
+      code: "custom",
+      message: "A rule with an error failed, and has no detail.",
+      path: ["error"],
+    });
+  }
+  if (result.passed && result.detail !== null) {
+    context.addIssue({ code: "custom", message: "A rule that passed has no detail.", path: ["detail"] });
+  }
+}
+
+export const ValidationRuleResultSchema = ValidationRuleResultObjectSchema.superRefine(checkValidationRuleResult);
 
 export type ValidationRuleResult = z.infer<typeof ValidationRuleResultSchema>;
 

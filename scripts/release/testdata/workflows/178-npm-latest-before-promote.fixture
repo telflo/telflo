@@ -1,0 +1,22 @@
+# Breaks one rule: npm's latest moved before the images are public (out of order).
+file: finalize.yml
+rule: required-steps
+<<<
+      - name: The stage to the public namespace, by digest
+===
+      - env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker
+          HELM_REGISTRY_CONFIG: ${{ runner.temp }}/helm/registry/config.json
+        run: bash scripts/release/npm.sh latest --record "$RUNNER_TEMP/finalize/npm.txt"
+      - name: The stage to the public namespace, by digest
+>>>
+<<<
+      - name: npm's latest to the recorded versions (their bytes checked first; trusted publishing)
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker
+          HELM_REGISTRY_CONFIG: ${{ runner.temp }}/helm/registry/config.json
+        run: bash scripts/release/npm.sh latest --record "$RUNNER_TEMP/finalize/npm.txt"
+      # The tag
+===
+      # The tag
+>>>

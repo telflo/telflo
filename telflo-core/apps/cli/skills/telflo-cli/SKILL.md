@@ -106,9 +106,9 @@ telflo config pull <id> -o config.yaml            # its latest YAML (the "Wrote 
 # ... edit config.yaml ...
 telflo ottl lint config.yaml                      # every OTTL expression parses (exit 4 if not)
 telflo validate config.yaml --config <id>         # a real collector, on that configuration's pin (exit 4 = invalid)
-telflo config push <id> -f config.yaml --publish  # saved (validated first), and published
+telflo config push <id> -f config.yaml --new --publish  # the next version (validated first), and published
 telflo test --spec test.yaml --config <id>        # exit 4 = a rule failed
-telflo deploy --fleet <fleet-id> --config <id>    # the published version to the fleet's group serving it
+telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>   # that published version to that group
 ```
 
 ## Which collector runs (validate and test)
@@ -119,7 +119,7 @@ version (`config pull` prints it). The `--collector-version` and
 
 - `validate file --config <id>`: that configuration's pin; without
   `--config`, the server's default (`config push` always validates on the
-  pin).
+  latest version's pin).
 - `test --spec s.yaml -f file --config <id>` (a local file): the
   configuration's pin, over the spec's `collector_version` /
   `distribution`, then the server's default.
@@ -143,23 +143,21 @@ a minute.
 Versions are numbered by the server, and **published versions never
 change**:
 
-- `config push` updates the latest version in place when it is a draft
-  (validated first), and adds a new version when the latest is published
-  (validated on its pin first). Read the version's number from push's
-  JSON (`versionNumber`, `action` `patched` or `appended`); never assume
-  it. An invalid text exits 4 with the collector's errors; nothing is
-  saved.
+- `config push` needs one of `--version <n>` (that draft's text replaced
+  in place) and `--new` (the text added as the next version); `--label`
+  names a new version, so it goes with `--new`. Both validate first. Read
+  the version's number from push's JSON (`versionNumber`, `action`
+  `patched` or `appended`); never assume it. An invalid text exits 4 with
+  the collector's errors; nothing is saved. A published version can't be
+  patched: push it `--new`.
 - A 409 (`configuration_version_changed` or
   `configuration_version_published`) means someone changed it meanwhile:
   run the push again.
-- `deploy` sends the highest published version unless `--version` names
-  one; with nothing published it exits 4 (`config push --publish` or
-  `config publish` first).
-- `deploy` updates the fleet's one group serving that configuration;
-  `--group <id>` names one (`telflo fleet groups <fleet-id>`), and `--name
-  <name>` creates one. With neither, when no group serves it, the fleet's
-  Default group is assigned if it serves no version yet (a new fleet's
-  first deploy); otherwise `--name` is needed.
+- `group assign` needs `--group` and `--version`, and `group create`
+  needs `--version`: they change what collectors run, so nothing is picked.
+  Use the version you tested and published (the push's `versionNumber`),
+  never a guess; `telflo group list --fleet <fleet-id>` gives the group's
+  id. A draft is the API's refusal (exit 1): publish it first.
 
 ## Lint OTTL before you push
 
@@ -169,7 +167,8 @@ Run `telflo ottl lint config.yaml` after editing any `transform`, `filter`,
 `set(...)`-style statements). Exit 4: something doesn't parse (each `FAIL`
 names the YAML location and the grammar's error); a `note` is advisory; a
 `skip` is an expression the linter can't judge. A single-escaped regex
-(`"\d"`) is an error even though it parses: write `"\\d"`. Exit 1 "Couldn't
+is an error: `"\b"` parses (a backspace) but never matches, and `"\d"`
+doesn't parse; write `"\\b"`, `"\\d"`. Exit 1 "Couldn't
 lint": the linter is unavailable and nothing was checked.
 
 ## Installing collectors
@@ -179,7 +178,8 @@ fleet:
 
 ```bash
 telflo fleet create --label <l> --type <server or kubernetes-supervisor>
-telflo deploy --fleet <fleet-id> --config <id>      # the new fleet's Default group now serves the published version
+telflo group list --fleet <fleet-id>                   # the Default group's id
+telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>
 ```
 
 Then, only when the user asks for the command in a file, make the file
@@ -193,10 +193,9 @@ install -m 600 /dev/null install.sh
 telflo fleet install <fleet-id> --platform <docker, linux or kubernetes> > install.sh
 ```
 
-A new fleet's Default group serves nothing, so the first `deploy` assigns
-it; later ones update the group serving that configuration (`--name <n>`
-creates another group, `--group <id>` names one: `telflo fleet groups
-<fleet-id>`). `fleet install` prints the command to run on the target host
+A new fleet's Default group serves nothing, so the first `group assign`
+names it (`telflo group create` makes another group). `fleet install`
+prints the command to run on the target host
 or cluster: the command on stdout only, notes on stderr. **The command
 holds the fleet's credentials:** don't run it on the user's workstation
 unless that is the target, don't show it, hand it over only as the user
@@ -230,8 +229,8 @@ telflo test --spec test.yaml --config <id>                  # a stored version (
 
 The run uses a real collector in Telflo's sandbox. Assert classes of
 behavior, not the sample's literals. When the rules pass, `--save` puts
-them in the version's Validation tab (`telflo test --spec test.yaml --config
-<id> --save`); rules people wrote there are kept. `--saved` runs what is
+them in the named version's Validation tab (`telflo test --spec test.yaml
+--config <id> --version <n> --save`); rules people wrote there are kept. `--saved` runs what is
 saved.
 
 ## Common failures
@@ -247,5 +246,5 @@ saved.
 | exit 1, "Couldn't validate (not a verdict…)" | the validator is unavailable: nothing was checked | try again later |
 | exit 4 on test | a rule failed, or the run failed | read `results` and `errorMessage` in `--json` |
 | exit 1, "Rate limited: try again in N s." | the server's limit, after three retries | wait, then run it again |
-| exit 1 on `fleet install`, "Assign a published version to this group first" | the group serves no version yet (a new fleet) | `telflo deploy --fleet <fleet-id> --config <id>` first |
-| exit 1 on `fleet install`, "several groups" | a Kubernetes fleet with more than one group | pass `--group <id>` (`telflo fleet groups <fleet-id>`) |
+| exit 1 on `fleet install`, "Assign a published version to this group first" | the group serves no version yet (a new fleet) | `telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>` first |
+| exit 1 on `fleet install`, "several groups" | a Kubernetes fleet with more than one group | pass `--group <id>` (`telflo group list --fleet <fleet-id>`) |

@@ -8,11 +8,10 @@
  */
 
 import { Option, type Command } from "commander";
-import type { PublicOttlLintResponse } from "@telflo/contracts";
-import { ApiError } from "../api.js";
+import { TelfloApiError, type ReplyOf } from "@telflo/client";
 import { requireClient } from "../context.js";
 import { readInput } from "../input.js";
-import { buildLintBody, lintOttl, OTTL_CONTEXTS, OTTL_KINDS, renderLint, type OttlLintOptions } from "../ops/ottl.js";
+import { buildLintBody, OTTL_CONTEXTS, OTTL_KINDS, renderLint, type OttlLintOptions } from "../ops/ottl.js";
 import { renderValidationErrors, rewordedError, validationErrorsOf } from "../ops/validate.js";
 import { emit, EXIT, ExitError } from "../output.js";
 
@@ -24,21 +23,21 @@ export async function ottlLint(file: string | undefined, options: OttlLintOption
   // Every usage check before the login (the input read, the expressions' count and lengths: exit 2).
   const input = file === undefined ? null : await readInput(file);
   const body = buildLintBody(input, options);
-  const client = requireClient();
-  let result: PublicOttlLintResponse;
+  const { api } = requireClient();
+  let result: ReplyOf<"lintOttl">;
   try {
-    result = await lintOttl(client, body);
+    result = await api.ottl.lint(body);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 422 && error.code === "configuration_invalid") {
+    if (error instanceof TelfloApiError && error.status === 422 && error.code === "configuration_invalid") {
       const errors = validationErrorsOf(error.details);
       emit({ valid: false, errors }, () => ["Invalid YAML:", ...renderValidationErrors(errors)].join("\n"));
       throw new ExitError(YAML_INVALID_MESSAGE, EXIT.FAILED, error.code, error.status);
     }
-    if (error instanceof ApiError && error.status === 503) {
+    if (error instanceof TelfloApiError && error.status === 503) {
       throw rewordedError(error, LINT_UNAVAILABLE_MESSAGE);
     }
     // A request the API refused as such (more than 200 expressions in a YAML, say): a usage error, as validate's.
-    if (error instanceof ApiError && error.status === 400 && error.code === "invalid_request") {
+    if (error instanceof TelfloApiError && error.status === 400 && error.code === "invalid_request") {
       throw new ExitError(error.message, EXIT.USAGE, error.code, error.status);
     }
     throw error;

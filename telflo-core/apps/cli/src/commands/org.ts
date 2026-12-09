@@ -7,10 +7,8 @@
  */
 
 import type { Command } from "commander";
-import type { PublicOrganizations, WhoAmIResponse } from "@telflo/contracts";
-import { saveCredentials } from "../credentials.js";
-import { clientFor, requireLogin } from "../context.js";
-import { requireId } from "../ids.js";
+import { saveCredentials, requireLogin, requireId } from "@telflo/login";
+import { clientFor } from "../context.js";
 import { emit, EXIT, ExitError, printTable, terminalText } from "../output.js";
 
 export const ORG_USE_WITH_ENVIRONMENT_TOKEN_MESSAGE =
@@ -28,10 +26,10 @@ export async function listOrganizations(env: NodeJS.ProcessEnv = process.env): P
   const client = clientFor(login);
   let current = login.organizationId ?? null;
   if (login.kind === undefined) {
-    const who = await client.request<WhoAmIResponse>("GET", "/whoami", { organization: false });
+    const who = await client.api.session.whoami();
     if (who.kind === "service_account") current = who.organizationId;
   }
-  const { items } = await client.request<PublicOrganizations>("GET", "/orgs", { organization: false });
+  const { items } = await client.api.organizations.list();
   emit({ items, current }, () =>
     printTable(
       items.map((item) => ({ current: item.id === current ? "*" : "", ...item })),
@@ -46,7 +44,7 @@ export async function useOrganization(id: string, env: NodeJS.ProcessEnv = proce
   const login = requireLogin(env);
   if (login.stored === undefined) throw new ExitError(ORG_USE_WITH_ENVIRONMENT_TOKEN_MESSAGE, EXIT.USAGE);
   if (login.stored.kind === "service_account") throw new ExitError(ORG_USE_SERVICE_ACCOUNT_MESSAGE, EXIT.USAGE);
-  const { items } = await clientFor(login).request<PublicOrganizations>("GET", "/orgs", { organization: false });
+  const { items } = await clientFor(login).api.organizations.list();
   const chosen = items.find((item) => item.id === organizationId);
   if (chosen === undefined) throw new ExitError(ORG_USE_NOT_ONE_OF_THEM_MESSAGE, EXIT.USAGE);
   saveCredentials({ ...login.stored, organizationId: chosen.id }, env);

@@ -4,8 +4,8 @@ import { containerCommand, helmQuickDeployCommand, QUICK_DEPLOY_URL_PATTERN, qui
 import { addApiToken, addConfiguration, addConfigurationVersion, addServiceAccount, truncateAll } from "@telflo/db/testing";
 import { sha256Hex, type OpampServerClient } from "../../api/src/opamp-server/client.js";
 import { loadSettings } from "../../api/src/settings.js";
-import { ApiClient } from "../src/api.js";
-import { deleteCredentials } from "../src/credentials.js";
+import { createTelfloApi } from "@telflo/client";
+import { deleteCredentials } from "@telflo/login";
 import { NO_GROUP_MESSAGE } from "../src/ops/fleets.js";
 import { addGroupOrganization, personWithToken, runCli, serviceAccountWithToken, useApiServer, type CliRun } from "./harness.js";
 
@@ -117,13 +117,13 @@ async function createdFleet(type: "server" | "kubernetes-supervisor" = "server")
   return JSON.parse(created.stdout) as { id: string; tokenId: string };
 }
 
-/** A fleet whose first group serves a published configuration (through telflo deploy). */
+/** A fleet whose first group serves a published configuration (through telflo group assign). */
 async function deployedFleet(organizationId: string, type: "server" | "kubernetes-supervisor"): Promise<{ fleetId: string; configurationId: string; groupId: string }> {
   const fleet = await createdFleet(type);
   const configurationId = await publishedConfiguration(organizationId);
-  const groups = JSON.parse((await runCli(["--json", "fleet", "groups", fleet.id])).stdout) as Array<{ id: string }>;
+  const groups = JSON.parse((await runCli(["--json", "group", "list", "--fleet", fleet.id])).stdout) as Array<{ id: string }>;
   const groupId = groups[0]!.id;
-  expect((await runCli(["deploy", "--fleet", fleet.id, "--config", configurationId, "--group", groupId])).code).toBe(0);
+  expect((await runCli(["group", "assign", "--fleet", fleet.id, "--config", configurationId, "--group", groupId, "--version", "1"])).code).toBe(0);
   return { fleetId: fleet.id, configurationId, groupId };
 }
 
@@ -152,7 +152,7 @@ describe("telflo fleet create, list and groups", () => {
     expect(fleets.map(({ label, type, status }) => ({ label, type, status }))).toEqual([{ label: "edge prod", type: "server", status: "active" }]);
     expect(create.stdout.includes(`(${fleets[0]!.id})`)).toBe(true);
 
-    const groups = await runCli(["--json", "fleet", "groups", fleets[0]!.id.toUpperCase()]);
+    const groups = await runCli(["--json", "group", "list", "--fleet", fleets[0]!.id.toUpperCase()]);
     expect(groups.code).toBe(0);
     expect((JSON.parse(groups.stdout) as Array<{ name: string; isDefault: boolean }>).map(({ name, isDefault }) => ({ name, isDefault }))).toEqual([
       { name: "Default", isDefault: true },
@@ -164,9 +164,9 @@ describe("telflo fleet create, list and groups", () => {
 
   it("follows every page past 100 fleets", async () => {
     const account = await loggedIn();
-    const client = new ApiClient({ server: api.origin, token: account.token });
+    const client = createTelfloApi({ baseUrl: api.origin, token: account.token });
     for (let index = 0; index < 101; index += 1) {
-      await client.request("POST", "/fleets", { body: { label: `edge-${index}`, type: "server" } });
+      await client.fleets.create({ label: `edge-${index}`, type: "server" });
     }
     const list = await runCli(["--json", "fleet", "list"]);
     expect(list.code).toBe(0);
@@ -180,7 +180,7 @@ describe("telflo fleet create, list and groups", () => {
     const group = await addGroupOrganization(api.ownerDb, person.userId);
     expect((await runCli(["login", "--server", api.origin, "--org", group.organizationId], { input: person.token })).code).toBe(0);
     const created = await createdFleet("kubernetes-supervisor");
-    const groups = JSON.parse((await runCli(["--json", "fleet", "groups", created.id])).stdout) as Array<{ role: string; namespace: string }>;
+    const groups = JSON.parse((await runCli(["--json", "group", "list", "--fleet", created.id])).stdout) as Array<{ role: string; namespace: string }>;
     expect(groups.map(({ role, namespace }) => ({ role, namespace }))).toEqual([{ role: "node", namespace: "telflo-collectors" }]);
   });
 
@@ -196,7 +196,7 @@ describe("telflo fleet create, list and groups", () => {
     const read = await runCli(["fleet", "create", "--label", "edge two", "--type", "server"]);
     expect(read.code).toBe(3);
     expect(read.stderr === "error: This token is read-only: it can't make changes.\n").toBe(true);
-    const elsewhere = await runCli(["--json", "fleet", "groups", theirs]);
+    const elsewhere = await runCli(["--json", "group", "list", "--fleet", theirs]);
     expect(elsewhere.code).toBe(1);
     expect((JSON.parse(elsewhere.stderr) as { error: { code: string } }).error.code).toBe("fleet_not_found");
     expect((await runCli(["--json", "fleet", "list"])).stdout === "[]\n").toBe(true);
@@ -235,7 +235,7 @@ describe("telflo fleet install (the command is a secret)", () => {
     expect(run.stderr.includes("BACKEND_API_KEY")).toBe(true);
   });
 
-  it("linux: the All In One Quick Deploy command with the web's defaults (amd64, /etc/otelcol, systemd), then the flags", async () => {
+  it("linux: the All In One Quick Deploy command with the server's defaults (amd64, /etc/otelcol, systemd), then the flags", async () => {
     const account = await loggedIn();
     const { fleetId } = await deployedFleet(account.organizationId, "server");
     for (const [flags, rootPath, systemd, displayName] of [
@@ -298,7 +298,7 @@ describe("telflo fleet install (the command is a secret)", () => {
     expect(holdsSecret(...api.logLines)).toBe(false);
   });
 
-  it("a new fleet's first deploy: fleet create's next steps as printed, deploy without --group, then install succeeds", async () => {
+  it("a new fleet's first version: fleet create's next steps as printed (group list, then group assign), then install succeeds", async () => {
     const account = await loggedIn();
     for (const [type, platform] of [
       ["server", "docker"],
@@ -307,15 +307,23 @@ describe("telflo fleet install (the command is a secret)", () => {
       const create = await runCli(["fleet", "create", "--label", `edge-${randomUUID()}`, "--type", type]);
       expect(create.code).toBe(0);
       const fleetId = /\(([0-9a-f-]{36})\)/.exec(create.stdout)?.[1] ?? "";
-      expect(create.stdout.includes(`  telflo deploy --fleet ${fleetId} --config <configuration-id>\n  telflo fleet install ${fleetId} --platform ${platform}\n`)).toBe(true);
+      expect(
+        create.stdout.includes(
+          `  telflo group list --fleet ${fleetId}\n` +
+            `  telflo group assign --fleet ${fleetId} --group <group-id> --config <configuration-id> --version <n>\n` +
+            `  telflo fleet install ${fleetId} --platform ${platform}\n`,
+        ),
+      ).toBe(true);
       const configurationId = await publishedConfiguration(account.organizationId);
+      const listed = JSON.parse((await runCli(["--json", "group", "list", "--fleet", fleetId])).stdout) as Array<{ id: string; isDefault: boolean }>;
+      const defaultId = listed.find((group) => group.isDefault)!.id;
 
-      const deploy = await runCli(["--json", "deploy", "--fleet", fleetId, "--config", configurationId]);
+      const deploy = await runCli(["--json", "group", "assign", "--fleet", fleetId, "--group", defaultId, "--config", configurationId, "--version", "1"]);
       expect(deploy.code).toBe(0);
-      const groups = JSON.parse((await runCli(["--json", "fleet", "groups", fleetId])).stdout) as Array<{ id: string; isDefault: boolean; configurationId: string | null }>;
+      const groups = JSON.parse((await runCli(["--json", "group", "list", "--fleet", fleetId])).stdout) as Array<{ id: string; isDefault: boolean; configurationId: string | null }>;
       // No second group: the Default group serves the configuration.
       expect(groups.map(({ isDefault, configurationId: served }) => ({ isDefault, served }))).toEqual([{ isDefault: true, served: configurationId }]);
-      expect(JSON.parse(deploy.stdout)).toMatchObject({ action: "updated", id: groups[0]!.id, isDefault: true, versionNumber: 1 });
+      expect(JSON.parse(deploy.stdout)).toEqual({ group: expect.objectContaining({ id: groups[0]!.id, isDefault: true, versionNumber: 1 }) as unknown, versionNumber: 1 });
 
       const install = await runCli(["fleet", "install", fleetId, "--platform", platform]);
       expect(install.code).toBe(0);
@@ -329,11 +337,9 @@ describe("telflo fleet install (the command is a secret)", () => {
   it("several Kubernetes groups and none named: exit 1 listing their ids, no command; a platform that doesn't suit the fleet: the API's words", async () => {
     const account = await loggedIn();
     const { fleetId, configurationId, groupId } = await deployedFleet(account.organizationId, "kubernetes-supervisor");
-    // A second group (deploy would update the one serving the configuration): through the API.
-    const client = new ApiClient({ server: api.origin, token: account.token });
-    const gateway = await client.request<{ id: string }>("POST", `/fleets/${fleetId}/groups`, {
-      body: { name: "traces", configurationId, versionNumber: 1 },
-    });
+    // A second group, through the API.
+    const client = createTelfloApi({ baseUrl: api.origin, token: account.token });
+    const gateway = await client.fleets.createGroup(fleetId, { name: "traces", configurationId, versionNumber: 1 });
     const gatewayId = gateway.id;
     const several = await runCli(["fleet", "install", fleetId, "--platform", "kubernetes"]);
     expect(several.code).toBe(1);

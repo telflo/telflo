@@ -11,12 +11,13 @@ import { VALIDATION_RULES_ERROR_CODES } from "../validation-rules.js";
 import { PUBLIC_API_ERROR_CODES, PUBLIC_API_ERROR_MESSAGES } from "./errors.js";
 
 describe("the public surface's new codes", () => {
-  it("are the five codes, each in one union, with their fixed words", () => {
-    expect(PUBLIC_API_ERROR_CODES).toEqual(["insufficient_access", "organization_required", "ottl_lint_unavailable"]);
+  it("are the public surface's codes, each in one union, with their fixed words", () => {
+    expect(PUBLIC_API_ERROR_CODES).toEqual(["insufficient_access", "organization_required", "ottl_lint_unavailable", "precondition_failed"]);
     expect(PUBLIC_API_ERROR_MESSAGES).toEqual({
       insufficient_access: "This token can't make changes.",
       organization_required: "Send the organization's id in X-Telflo-Org.",
       ottl_lint_unavailable: "OTTL lint is unavailable right now. Try again shortly.",
+      precondition_failed: "This changed since it was read. Nothing was saved: read it again, then retry.",
     });
     expect(CONFIGURATION_ERROR_CODES).toContain("configuration_invalid");
     expect(CONFIGURATION_INVALID_MESSAGE).toBe("The configuration is not valid.");

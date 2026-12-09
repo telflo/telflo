@@ -1,0 +1,21 @@
+# Breaks one rule: an OIDC token in the collector workflow's publish job.
+file: collector.yml
+rule: job-permissions
+<<<
+    needs: [check, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+===
+    needs: [check, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+>>>

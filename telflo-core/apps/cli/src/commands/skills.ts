@@ -13,9 +13,9 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
 import { emit, EXIT, ExitError } from "../output.js";
+import { PACKAGE_ROOT } from "../version.js";
 
 /** The skill's folder name, in the package and where it is installed. */
 export const SKILL_NAME = "telflo-cli";
@@ -24,9 +24,9 @@ export const PROJECT_AND_GLOBAL_MESSAGE = "Give at most one of --project and --g
 export const SKILL_MISSING_MESSAGE = "This copy of the CLI holds no skill to install (its skills folder is missing).";
 export const CANNOT_INSTALL_MESSAGE = (path: string): string => `Can't install the skill into ${path}.`;
 
-/** `skills/telflo-cli`, beside `dist/` in the package (package.json's `files`): from `dist/commands/` or `src/commands/`, two folders up. */
+/** `skills/telflo-cli`, beside `dist/` in the package (package.json's `files`). */
 export function skillsSourceDir(): string {
-  return join(dirname(fileURLToPath(import.meta.url)), "..", "..", "skills", SKILL_NAME);
+  return join(PACKAGE_ROOT, "skills", SKILL_NAME);
 }
 
 function countFiles(dir: string): number {

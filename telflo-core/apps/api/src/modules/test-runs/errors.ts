@@ -1,5 +1,7 @@
 import {
   COLLECTOR_VERSION_RETIRED_MESSAGE,
+  PUBLIC_TEST_RUN_DISTRIBUTION_MISMATCH_MESSAGE,
+  PUBLIC_TEST_RUN_SAMPLE_TOO_LARGE_MESSAGE,
   RULES_UNAVAILABLE_AT_QUEUE_MESSAGE,
   PUBLIC_TEST_RUN_NO_SAVED_RULES_MESSAGE,
   CONFIGURATION_INVALID_MESSAGE,
@@ -178,4 +180,27 @@ export function variablesUnavailableAtQueue(): AppError {
  */
 export function filledInTooLongAtQueue(): AppError {
   return new AppError("filled_in_too_long" satisfies TestingErrorCode, TEST_RUN_FILLED_IN_TOO_LONG_MESSAGE, 400);
+}
+
+/** A request's sample over its limit once decoded (1 MiB of UTF-8): 413, in fixed words. */
+export function testRunSampleTooLarge(): AppError {
+  return new AppError("payload_too_large", PUBLIC_TEST_RUN_SAMPLE_TOO_LARGE_MESSAGE, 413);
+}
+
+/** A version's run naming a distribution that isn't its configuration's: 400 at `distribution`. */
+export function testRunDistributionMismatch(): AppError {
+  return new AppError("invalid_request", "The request was not valid.", 400, [
+    { path: ["distribution"], message: PUBLIC_TEST_RUN_DISTRIBUTION_MISMATCH_MESSAGE },
+  ]);
+}
+
+/** 422 `configuration_invalid` with one error, in fixed words: never the text, a name or the names it has. */
+export function testRunTextInvalid(message: string, componentPath: string | null): AppError {
+  return new AppError(
+    "configuration_invalid" satisfies ConfigurationErrorCode,
+    CONFIGURATION_INVALID_MESSAGE,
+    422,
+    { errors: [{ message, componentPath }] },
+    { "cache-control": "no-store" },
+  );
 }

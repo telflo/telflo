@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CollectorDistributionIdSchema, CollectorVersionNumberSchema } from "../collector-distributions.js";
-import { TEST_RUN_SIGNALS, TestRunPipelineSchema } from "../test-run-pipelines.js";
+import { codePointLength, TEST_RUN_SIGNALS, TestRunPipelineSchema } from "../test-run-pipelines.js";
 import {
   isPipelineOfSignal,
   TEST_RUN_STATUSES,
@@ -11,9 +11,11 @@ import {
   TestRunYamlSchema,
 } from "../test-runs.js";
 import {
+  checkValidationRuleResult,
   CreateValidationRuleRequestSchema,
+  VALIDATION_RULE_NAME_MAXIMUM_LENGTH,
   VALIDATION_RULES_PER_PIPELINE_MAXIMUM,
-  ValidationRuleResultSchema,
+  ValidationRuleResultObjectSchema,
 } from "../validation-rules.js";
 
 /*
@@ -102,7 +104,7 @@ export const PublicQueueTestRunRequestSchema = z
   .strict()
   .superRefine((request, context) => {
     const issue = (message: string, path: string) =>
-      context.addIssue({ code: z.ZodIssueCode.custom, message, path: [path] });
+      context.addIssue({ code: "custom", message, path: [path] });
     const namesVersion = request.configurationId !== undefined || request.versionNumber !== undefined;
     const isVersion = request.configurationId !== undefined && request.versionNumber !== undefined;
     if (request.yaml !== undefined ? namesVersion : !isVersion) {
@@ -120,21 +122,39 @@ export const PublicQueueTestRunRequestSchema = z
 export type PublicQueueTestRunRequest = z.input<typeof PublicQueueTestRunRequestSchema>;
 
 /** `POST /test-runs` (202): the run's id; poll `GET /test-runs/{runId}`. */
-export const PublicQueuedTestRunSchema = z.object({ id: z.string().uuid(), status: z.literal("queued") }).strict();
+export const PublicQueuedTestRunSchema = z.object({ id: z.uuid(), status: z.literal("queued") }).strict();
 
 export type PublicQueuedTestRun = z.infer<typeof PublicQueuedTestRunSchema>;
+
+/**
+ * One rule's result as `GET /test-runs/{runId}` answers it: the platform's
+ * result, named from the run's own copy of its rules (taken when it was
+ * queued, so a rule renamed since keeps the name it ran under). `position`
+ * is the rule's place in the run, from 1 (not its stored position, which
+ * has gaps after a delete); `name` is the rule's, `""` for an unnamed rule,
+ * as the rules' own replies answer it. Configuration text.
+ */
+export const PublicValidationRuleResultSchema = ValidationRuleResultObjectSchema.extend({
+  name: z.string().refine((name) => codePointLength(name) <= VALIDATION_RULE_NAME_MAXIMUM_LENGTH),
+  position: z.number().int().min(1),
+})
+  .strict()
+  .superRefine(checkValidationRuleResult);
+
+export type PublicValidationRuleResult = z.infer<typeof PublicValidationRuleResultSchema>;
 
 /**
  * `GET /test-runs/{runId}`: a run, mapped one for one from the platform's.
  * `success` is null until it has ended, then whether it succeeded;
  * `durationMs` the tester's measure of the whole run, null until it has
- * one; `validationResults` one per rule in the rules' order, null until
- * checked (or for a run with none); `mutations` and `compatibility` the
- * tester's findings, null until it ran; `createdAt` when it was queued.
+ * one; `validationResults` one per rule in the rules' order, each named
+ * (name, position), null until checked (or for a run with none);
+ * `mutations` and `compatibility` the tester's findings, null until it ran;
+ * `createdAt` when it was queued.
  */
 export const PublicTestRunSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     status: z.enum(TEST_RUN_STATUSES),
     success: z.boolean().nullable(),
     signal: z.enum(TEST_RUN_SIGNALS),
@@ -142,11 +162,11 @@ export const PublicTestRunSchema = z
     durationMs: z.number().int().min(0).nullable(),
     collectorVersion: z.string(),
     distribution: z.string(),
-    validationResults: z.array(ValidationRuleResultSchema).max(VALIDATION_RULES_PER_PIPELINE_MAXIMUM).nullable(),
+    validationResults: z.array(PublicValidationRuleResultSchema).max(VALIDATION_RULES_PER_PIPELINE_MAXIMUM).nullable(),
     mutations: z.array(TestRunMutationSchema).nullable(),
     compatibility: z.array(TestRunCompatibilityIssueSchema).nullable(),
     errorMessage: z.string().nullable(),
-    createdAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
   })
   .strict();
 

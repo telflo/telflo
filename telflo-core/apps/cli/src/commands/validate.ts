@@ -14,14 +14,13 @@
  */
 
 import type { Command } from "commander";
-import type { PublicValidateRequest, PublicValidateResponse } from "@telflo/contracts";
-import { ApiError, type ApiClient } from "../api.js";
-import { anonymousClient, clientFor, resolveLogin } from "../context.js";
-import { requireId } from "../ids.js";
+import { TelfloApiError, type BodyOf, type ReplyOf } from "@telflo/client";
+import type { Client } from "../client.js";
+import { anonymousClient, clientFor } from "../context.js";
+import { resolveLogin, requireId } from "@telflo/login";
 import { readInput } from "../input.js";
-import { COLLECTOR_REFUSED_CODES, renderValidationErrors, rewordedError, validateConfiguration } from "../ops/validate.js";
+import { COLLECTOR_REFUSED_CODES, describePin, renderValidationErrors, rewordedError } from "../ops/validate.js";
 import { emit, EXIT, ExitError, isJsonMode, terminalText, writeErr } from "../output.js";
-import { describePin, resolvePin } from "../pin.js";
 
 export const CONFIG_NEEDS_LOGIN_MESSAGE =
   "--config reads a stored configuration's pin, so it needs a login: run telflo login (or set TELFLO_TOKEN).";
@@ -41,14 +40,14 @@ export interface ValidateOptions {
 }
 
 /** The verdict as the terminal shows it. */
-export function renderVerdict(verdict: PublicValidateResponse): string {
+export function renderVerdict(verdict: ReplyOf<"validate">): string {
   const collector = terminalText(verdict.collectorVersion);
   if (verdict.valid) return `Valid (collector ${collector}).`;
   return [`Invalid (collector ${collector}):`, ...renderValidationErrors(verdict.errors)].join("\n");
 }
 
 /** The client and route for this run: the login's, or the anonymous route's without one. */
-function clientForValidate(options: ValidateOptions): { client: ApiClient; anonymous: boolean } {
+function clientForValidate(options: ValidateOptions): { client: Client; anonymous: boolean } {
   const login = resolveLogin();
   if (login !== null) return { client: clientFor(login), anonymous: false };
   if (options.config !== undefined) throw new ExitError(CONFIG_NEEDS_LOGIN_MESSAGE, EXIT.AUTH);
@@ -62,29 +61,29 @@ export async function runValidate(file: string, options: ValidateOptions): Promi
   const { client, anonymous } = clientForValidate(options);
   let { collectorVersion, distribution } = options;
   if (configurationId !== undefined) {
-    const pin = await resolvePin(client, configurationId);
+    const pin = await client.workflows.collectorOf({ configurationId });
     // An explicit --collector-version or --distribution still wins.
     collectorVersion ??= pin.collectorVersion;
     distribution ??= pin.distribution;
     if (!isJsonMode()) writeErr(`# validating on ${terminalText(describePin({ collectorVersion, distribution }))} (from configuration ${configurationId})`);
   }
-  const body: PublicValidateRequest = {
+  const body: BodyOf<"validate"> = {
     yaml,
     ...(distribution !== undefined && { distribution }),
     ...(collectorVersion !== undefined && { collectorVersion }),
   };
-  let verdict: PublicValidateResponse;
+  let verdict: ReplyOf<"validate">;
   try {
-    verdict = await validateConfiguration(client, body, { anonymous });
+    verdict = anonymous ? await client.api.validation.validateAnonymous(body) : await client.api.validation.validate(body);
   } catch (error) {
     // Its anonymous route switched off: a login is the way (exit 3). A logged-in 404 stays as the API said it.
-    if (anonymous && error instanceof ApiError && error.status === 404) {
+    if (anonymous && error instanceof TelfloApiError && error.status === 404) {
       throw new ExitError(SIGN_IN_TO_VALIDATE_MESSAGE, EXIT.AUTH, "login_required", 404);
     }
-    if (error instanceof ApiError && error.status === 400 && REQUEST_REFUSED_CODES.has(error.code ?? "")) {
+    if (error instanceof TelfloApiError && error.status === 400 && REQUEST_REFUSED_CODES.has(error.code ?? "")) {
       throw new ExitError(error.message, EXIT.USAGE, error.code ?? undefined, error.status);
     }
-    if (error instanceof ApiError && error.status === 503) {
+    if (error instanceof TelfloApiError && error.status === 503) {
       throw rewordedError(error, VALIDATION_UNAVAILABLE_MESSAGE);
     }
     throw error;

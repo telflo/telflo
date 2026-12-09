@@ -13,7 +13,7 @@ import { FLOW_SIGNALS, FLOW_SOURCES } from "../flows.js";
 /** A published flow without its description and YAML. */
 export const PublicFlowSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     slug: z.string(),
     name: z.string(),
     summary: z.string(),
@@ -25,7 +25,7 @@ export const PublicFlowSchema = z
     collectorVersion: z.string(),
     distribution: z.string(),
     sourceUrl: z.string().nullable(),
-    updatedAt: z.string().datetime(),
+    updatedAt: z.iso.datetime(),
   })
   .strict();
 

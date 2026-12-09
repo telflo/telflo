@@ -3,7 +3,15 @@ import Fastify from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
-import { AppError, publicRefusalDetails, publicValidationDetails, registerErrorHandling, respondToFrameworkError } from "./errors.js";
+import {
+  AppError,
+  publicRefusalDetails,
+  publicValidationDetails,
+  registerErrorHandling,
+  REQUEST_VALIDATION_ISSUE_CODES,
+  respondToFrameworkError,
+} from "./errors.js";
+import { assemblePublicApiDocument } from "./modules/public-api/openapi/document.js";
 import { fieldDetail } from "./modules/fleets/errors.js";
 import { serializeRequest } from "./http/request-log.js";
 
@@ -177,8 +185,8 @@ describe("registerErrorHandling — the public surface's validation details", ()
     server.inject({ method: "POST", url, headers: { "content-type": "application/json" }, payload: JSON.stringify(payload) });
 
   it.each([
-    ["a marker in an enum field", "/api/public/v1/things", { kind: MARKER }, [{ path: ["kind"], code: "invalid_enum_value" }]],
-    ["a token in an enum field", "/api/public/v1/things", { kind: TOKEN }, [{ path: ["kind"], code: "invalid_enum_value" }]],
+    ["a marker in an enum field", "/api/public/v1/things", { kind: MARKER }, [{ path: ["kind"], code: "invalid_value" }]],
+    ["a token in an enum field", "/api/public/v1/things", { kind: TOKEN }, [{ path: ["kind"], code: "invalid_value" }]],
     ["a marker as an unknown key", "/api/public/v1/things", { kind: "read", [MARKER]: 1 }, [{ path: ["<unknown>"], code: "unrecognized_keys" }]],
     ["a token as an unknown key", "/api/public/v1/things", { kind: "read", [TOKEN]: 1 }, [{ path: ["<unknown>"], code: "unrecognized_keys" }]],
     [
@@ -187,7 +195,7 @@ describe("registerErrorHandling — the public surface's validation details", ()
       { kind: "read", items: [{ size: 1 }, { size: 2, [MARKER]: true }] },
       [{ path: ["items", 1, "<unknown>"], code: "unrecognized_keys" }],
     ],
-    ["a marker in a query enum", `/api/public/v1/things?validate=${MARKER}`, { kind: "read" }, [{ path: ["validate"], code: "invalid_enum_value" }]],
+    ["a marker in a query enum", `/api/public/v1/things?validate=${MARKER}`, { kind: "read" }, [{ path: ["validate"], code: "invalid_value" }]],
     ["a marker in an absolute-form spelling", `http://x/API/public/v1/things?validate=${MARKER}`, { kind: "read" }, undefined],
   ])("answers %s with the path and the code only", async (_label, url, payload, details) => {
     const server = buildServer();
@@ -203,8 +211,23 @@ describe("registerErrorHandling — the public surface's validation details", ()
     expect(response.json()).toEqual({ error: { code: "invalid_request", message: "The request was not valid.", details } });
   });
 
+  it("lists every code it can answer in common.yaml's RequestValidationIssueCode, and answers custom for any other", () => {
+    const schemas = (assemblePublicApiDocument() as unknown as { components: { schemas: Record<string, { enum?: unknown[] }> } }).components.schemas;
+    expect(schemas.RequestValidationIssueCode?.enum).toEqual([...REQUEST_VALIDATION_ISSUE_CODES]);
+    expect(publicValidationDetails([{ keyword: "something_new", instancePath: "/name" }, {}])).toEqual([
+      { path: ["name"], code: "custom" },
+      { path: [], code: "custom" },
+    ]);
+  });
+
   it("names any path segment that isn't a schema's camelCase key <unknown>, whatever the issue", () => {
-    const issueAt = (path: unknown[], code = "invalid_type") => ({ params: { issue: { code, path, received: MARKER, message: MARKER } } });
+    // The type provider's shape: the code as `keyword`, the path as a JSON pointer, the rest of the issue in `params`.
+    const issueAt = (path: unknown[], code = "invalid_type") => ({
+      keyword: code,
+      instancePath: `/${path.join("/")}`,
+      params: { expected: "string", input: MARKER },
+      message: MARKER,
+    });
     const details = publicValidationDetails([
       issueAt(["labels", "my key", "value"]),
       issueAt(["env", TOKEN]),
@@ -221,12 +244,15 @@ describe("registerErrorHandling — the public surface's validation details", ()
     ]);
   });
 
-  it("keeps a browser route's details as before: Zod's issues, message and received included", async () => {
+  it("keeps a browser route's details whole: each of Zod's issues, its code, pointer, message and params", async () => {
     const server = buildServer();
     const response = await post(server, "/api/v1/things", { kind: MARKER });
     expect(response.statusCode).toBe(400);
-    const { details } = response.json<{ error: { details: Array<{ message: string; params: { issue: { received: unknown } } }> } }>().error;
-    expect(details[0]!.params.issue.received === MARKER).toBe(true);
+    const { details } = response.json<{
+      error: { details: Array<{ keyword: string; instancePath: string; message: string; params: { values?: unknown[] } }> };
+    }>().error;
+    expect(details[0]).toMatchObject({ keyword: "invalid_value", instancePath: "/kind" });
+    expect(Array.isArray(details[0]!.params.values)).toBe(true);
     expect(typeof details[0]!.message).toBe("string");
   });
 });
@@ -285,7 +311,7 @@ describe("registerErrorHandling — the public surface's refusal details", () =>
   });
 
   it("maps only a well-formed fieldDetail entry: anything else passes through", () => {
-    const odd = [{ keyword: "custom", message: "m", params: { issue: { path: [{}] } } }, { keyword: "other", message: "m", params: { issue: { path: ["a"] } } }, null, "text"];
+    const odd = [{ keyword: "custom", message: "m", instancePath: 7 }, { keyword: "custom", message: "m", instancePath: "name" }, { keyword: "other", message: "m", instancePath: "/a" }, null, "text"];
     expect(publicRefusalDetails(odd)).toEqual(odd);
     expect(publicRefusalDetails("text")).toBe("text");
   });

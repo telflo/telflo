@@ -537,8 +537,10 @@ export {
   collectorBinariesMissingMessage,
   collectorDistributionNotInstallableMessage,
   collectorVersionNotOfferedMessage,
+  DEFAULT_INSTALL_ARCH,
   DEFAULT_INSTALL_EXECUTABLE_PATH,
   DEFAULT_INSTALL_ROOT_PATH,
+  DEFAULT_INSTALL_SYSTEMD,
   FLEET_TYPE_NOT_HELM_INSTALLABLE_MESSAGE,
   FLEET_TYPE_NOT_INSTALLABLE_MESSAGE,
   INSTALL_ARCHES,
@@ -831,6 +833,7 @@ export type {
   UpdateTestSuiteRequest,
 } from "./test-suites.js";
 export {
+  checkValidationRuleResult,
   CreateValidationPipelineRequestSchema,
   CreateValidationRuleRequestSchema,
   isBlankRuleText,
@@ -868,6 +871,7 @@ export {
   ValidationRuleOttlSchema,
   ValidationRuleResponseSchema,
   ValidationRuleResultDetailSchema,
+  ValidationRuleResultObjectSchema,
   ValidationRuleResultSchema,
   ValidationRuleSchema,
   ValidationRuleSnapshotSchema,
@@ -1112,6 +1116,7 @@ export {
   INSUFFICIENT_ACCESS_MESSAGE,
   ORGANIZATION_REQUIRED_MESSAGE,
   OTTL_LINT_UNAVAILABLE_MESSAGE,
+  PRECONDITION_FAILED_MESSAGE,
   PUBLIC_API_ERROR_CODES,
   PUBLIC_API_ERROR_MESSAGES,
 } from "./public-api/errors.js";

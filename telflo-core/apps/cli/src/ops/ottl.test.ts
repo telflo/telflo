@@ -1,42 +1,21 @@
 import { describe, expect, it } from "vitest";
-import {
-  OTTL_CONTEXTS as CONTRACT_CONTEXTS,
-  PUBLIC_OTTL_LINT_EXPRESSION_MAXIMUM_LENGTH,
-  PUBLIC_OTTL_LINT_KINDS,
-  PUBLIC_OTTL_LINT_MAXIMUM_EXPRESSIONS,
-} from "@telflo/contracts";
-import { buildLintBody, MAXIMUM_EXPRESSION_LENGTH, MAXIMUM_EXPRESSIONS, OTTL_CONTEXTS, OTTL_KINDS, renderLint, splitExpressions } from "./ottl.js";
+import { buildLintBody, renderLint } from "./ottl.js";
 
-/* OTTL lint's body and rendering; the copied constants against the contract. */
-
-describe("the copied constants (drift)", () => {
-  it("are the contract's contexts and limit; every reply kind but condition and statement is a --kind", () => {
-    expect([...OTTL_CONTEXTS].sort()).toEqual([...CONTRACT_CONTEXTS].sort());
-    expect(MAXIMUM_EXPRESSIONS).toBe(PUBLIC_OTTL_LINT_MAXIMUM_EXPRESSIONS);
-    expect(MAXIMUM_EXPRESSION_LENGTH).toBe(PUBLIC_OTTL_LINT_EXPRESSION_MAXIMUM_LENGTH);
-    for (const kind of PUBLIC_OTTL_LINT_KINDS) expect((OTTL_KINDS as readonly string[]).includes(kind)).toBe(true);
-  });
-});
+/* OTTL lint's body and rendering. The contexts and kinds are held to the API's at compile time (everyOf); the limits are the API's. */
 
 describe("buildLintBody", () => {
-  it("sends exactly 200 expressions", () => {
-    const expressions = Array.from({ length: 200 }, () => "true");
+  it("sends every expression, however many and however long: the limits are the API's", () => {
+    const expressions = [...Array.from({ length: 201 }, () => "true"), "x".repeat(10_000)];
     expect(buildLintBody(null, { context: "log", expr: expressions })).toEqual({ context: "log", conditions: expressions });
   });
 
-  it("sends an expression of exactly the longest length", () => {
-    const longest = "x".repeat(MAXIMUM_EXPRESSION_LENGTH);
-    expect(buildLintBody(null, { context: "log", expr: [longest] })).toEqual({ context: "log", conditions: [longest] });
+  it("names statements and value expressions by --kind", () => {
+    expect(buildLintBody(null, { context: "log", kind: "statement", expr: ["set(x, 1)"] })).toEqual({ context: "log", statements: ["set(x, 1)"] });
+    expect(buildLintBody(null, { context: "log", kind: "value", expr: ["body"] })).toEqual({ context: "log", valueExpressions: ["body"] });
   });
 
   it("takes --kind condition by default", () => {
     expect(buildLintBody("a\n", { context: "span" })).toEqual({ context: "span", conditions: ["a"] });
-  });
-});
-
-describe("splitExpressions", () => {
-  it("drops blank lines and comments, trims, and splits CRLF", () => {
-    expect(splitExpressions("a\r\n\n# c\n  b  \n")).toEqual(["a", "b"]);
   });
 });
 

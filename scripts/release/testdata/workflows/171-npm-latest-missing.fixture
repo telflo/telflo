@@ -1,0 +1,13 @@
+# Breaks one rule: the finalize without npm's latest move.
+file: finalize.yml
+rule: required-steps
+<<<
+      - name: npm's latest to the recorded versions (their bytes checked first; trusted publishing)
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker
+          HELM_REGISTRY_CONFIG: ${{ runner.temp }}/helm/registry/config.json
+        run: bash scripts/release/npm.sh latest --record "$RUNNER_TEMP/finalize/npm.txt"
+
+===
+
+>>>

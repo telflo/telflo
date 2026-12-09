@@ -9,33 +9,62 @@ and each block is one command.
 
 ## What it is
 
-- **The package:** `telflo-core/apps/cli`, the workspace `@telflo/cli`
-  (the root package is already `telflo`), version `0.3.0`, `"private":
-  true`, `"license": "Apache-2.0"` (as the repository, with its own
+- **The package:** `telflo-core/apps/cli`, published to npm as
+  `@telflo/cli` (the release's, below), version `0.3.1`, no `"private"`,
+  its `repository` this one's (`git+https://github.com/telflo/telflo.git`,
+  directory `telflo-core/apps/cli`: npm's provenance checks it) and its
+  `publishConfig` `{"access": "public"}`, `"license": "Apache-2.0"` (as the repository, with its own
   copy of `LICENSE` so the tarball carries it), ESM, Node 22 or newer, the
-  bin `telflo` (`dist/index.js`). Its runtime dependencies are `commander`
-  and `yaml`, pinned; nothing else.
-- **No runtime import from a workspace package:** a tarball installs
-  alone. Replies are typed with `import type { … } from
-  "@telflo/contracts"` (a dev dependency); `eslint.config.js` refuses any
-  other import of `@telflo/*` in `apps/cli` (the inline `import { type X
-  }` form included: under `verbatimModuleSyntax` it leaves a runtime
-  import), and the package check searches `dist/`. A constant copied from
-  the contracts has a drift test that imports them (tests may).
+  bin `telflo` (`dist/index.js`). It declares no runtime dependency:
+  `commander` and `yaml` are pinned dev dependencies, bundled into
+  `dist/index.js` with everything else it runs.
+- **It reaches the API through `@telflo/client`** (`packages/client`),
+  never its own requests: each command calls a workflow or one `TelfloApi`
+  method (`src/client.ts` makes them for a login, with the CLI's
+  User-Agent, its stderr note per 429 wait and the HTTPS rule). The
+  client is a dev dependency, read from its source through the
+  `@telflo/source` condition (`tsconfig.json`'s `customConditions`, a
+  vitest alias), and the build bundles it into `dist/index.js`, so a
+  tarball installs alone. `eslint.config.js` refuses any other runtime
+  import of `@telflo/*` in `apps/cli` (`import type` only; the inline
+  `import { type X }` form leaves a runtime import under
+  `verbatimModuleSyntax`), and the package check searches `dist/`. Body
+  and reply types come from the client (`BodyOf`, `ReplyOf`); a flag's
+  choices are held to the OpenAPI document at compile time
+  (`src/choices.ts`); the limits are the API's to check.
 - **The layout:** `src/index.ts` (the bin, three lines), `src/program.ts`
-  (the root command, `--json`, `-V`), `src/api.ts` (the one client:
-  timeouts, no redirects, `Retry-After`, the error words), `src/server.ts`,
-  `src/credentials.ts`, `src/context.ts` (the login a command runs with),
-  `src/output.ts` (exit codes, `emit`, `printTable`, `terminalText`,
-  `withoutTokens`), `src/login-listener.ts` and `src/login-browser.ts`
-  (the browser login), `src/commands/*.ts` (one area each: they print),
-  `src/ops/*.ts` (the calls: data only, they never print), and
-  `skills/telflo-cli/` (the agent skill `telflo skills install` copies).
-  Unit tests sit beside their modules; the integration tests and their
-  harness are in `tests/` (never built, never packed).
-- **Two tsconfigs:** `tsconfig.json` (NodeNext, no emit: the typecheck,
-  `src/` and `tests/`) and `tsconfig.build.json` (`dist/`, no
-  declarations, maps or build info).
+  (the root command, `--json`, `-V`), `src/client.ts` (the client for a
+  login), `src/context.ts` (the client for the login a command runs
+  with), `src/output.ts` (exit codes, each client
+  error's ending, `emit`, `printTable`, `terminalText`, `withoutTokens`),
+  `src/login-listener.ts` and `src/login-browser.ts` (the browser login),
+  `src/commands/*.ts` (one area each: they call the client and print),
+  `src/ops/*.ts` (each area's flags, bodies and words: no requests, no
+  printing), and `skills/telflo-cli/` (the agent skill `telflo skills
+  install` copies). Unit tests sit beside their modules and run against a
+  fake `TelfloApi` (`tests/fake-api.ts`), so they never see HTTP; the
+  integration tests and their harness are in `tests/` (never built, never
+  packed).
+- **The build:** `tsconfig.json` is the typecheck (NodeNext, no emit,
+  `src/` and `tests/`); `scripts/build.mjs` (esbuild) builds
+  `dist/index.js`, one ESM file holding the client, the login,
+  `openapi-fetch`, `commander` and `yaml` (with a `createRequire` banner,
+  since a bundled CommonJS package calls `require`), its version written
+  in (`define`), and writes the bundled packages' licenses to
+  `dist/THIRD-PARTY-NOTICES.txt`. The file needs nothing beside it: copied
+  alone, `node telflo.js` runs (only `skills install` needs the package's
+  `skills/` folder, and says so without it).
+
+- **The login is `@telflo/login`'s** (`packages/login`, private, read
+  from its source and bundled as the client is), shared with the MCP
+  server so both find and check a login alike: `credentials.ts` (the
+  credentials file), `server.ts` (the origin and HTTPS rules), `ids.ts`
+  (an id's canonical form) and `login.ts` (`resolveLogin`: `TELFLO_TOKEN`,
+  `TELFLO_SERVER` and `TELFLO_ORG`, else the stored login;
+  `organizationOf`: the organization a person's token acts in). It throws
+  `LoginError` with a kind (`usage`, `auth` or `failure`), which
+  `output.ts` maps to exit 2, 3 and 1. Its tests are the vitest project
+  `login`, with a temporary config folder per file as the CLI's.
 
 ## Build and run from the checkout
 
@@ -43,8 +72,9 @@ and each block is one command.
 npm run build -w @telflo/cli
 ```
 
-`build` empties `dist/` first, then compiles `src/` (tests excluded);
-`prepack` runs it, so a tarball never holds a stale `dist/`. Run the
+`build` empties `dist/` first, then bundles `src/index.ts` and what it
+imports (tests aren't); `prepack` runs it, so a tarball never holds a
+stale `dist/`. Run the
 build with `node`, with a config folder and a HOME of your own so it never
 reads or writes your real login:
 
@@ -71,7 +101,9 @@ or probe of the default names a loopback stand-in with `--server`.
 ## Test
 
 The CLI's tests are the vitest project `cli`. Its integration tests run
-the real API in process (`tests/harness.ts`: `buildServer` on the test
+the real API in process (`tests/api-harness.ts`, which the MCP server's
+integration tests share, and `tests/harness.ts`, which adds `runCli`:
+`buildServer` on the test
 database, listening on `127.0.0.1:0`, the client on real `fetch`, tokens
 made by the API's own helpers), so they need the test database as every
 API integration test does (`docs/conventions/testing.md`, "Local setup").
@@ -112,19 +144,25 @@ module).
 bash ../scripts/check-cli-package.sh
 ```
 
+(`--workspace mcp` checks the MCP server's package the same way:
+`docs/conventions/mcp.md`.)
+
 It packs `@telflo/cli` (`npm pack`, which builds it) with a temporary HOME,
-npm config and `TELFLO_CLI_CONFIG_DIR`, then checks:
+npm config and `TELFLO_CLI_CONFIG_DIR` (or, with `--tarball <file>`, checks
+that tarball: the release's stack smoke checks the one it publishes), then
+checks:
 - the tarball holds only `package.json`, `README.md`, `LICENSE`, `dist/**`
   and `skills/**` (no declarations, maps, build info or tests);
-- its manifest keeps `"private": true`, `Apache-2.0` and `bin.telflo`, and
-  names no `@telflo/` runtime dependency; no `dist/**/*.js` imports
-  `@telflo/`;
-- it installs alone, `-g --offline` into a prefix of its own, from a cache
-  holding only its two dependencies (`npm cache add` reads the public
-  registry, unless `--cache <dir>` names a cache that holds them), and its
-  `node_modules` holds those two only;
+- its manifest is `@telflo/cli`, `Apache-2.0` and `bin.telflo`, has no
+  `"private"`, names this repository (with its directory) and the
+  `publishConfig` `{"access": "public"}` and nothing more, and declares no
+  runtime dependency; no `dist/**/*.js` imports `@telflo/`;
+- it installs alone, `-g --offline` into a prefix of its own, with an empty
+  npm cache, and its `node_modules` holds nothing;
 - the installed `telflo -V` prints the package's version and `--help`
-  exits 0, with an empty environment but `PATH`.
+  exits 0, with an empty environment but `PATH`;
+- `dist/index.js` copied alone into an empty folder prints the same
+  version.
 
 `--keep <dir>` installs into `<dir>` (empty or new) and keeps it: the stack
 smoke's `TELFLO_SMOKE_CLI` is then `<dir>/lib/node_modules/@telflo/cli/dist/index.js`.
@@ -143,8 +181,10 @@ fails at once when the CLI is missing or its `-V` fails.
 
 ## Installing a build by hand (the walkthrough)
 
-Nothing is on npm yet: a person installs the tarball into a prefix of its
-own, so it never replaces another `telflo` bin on the `PATH`:
+A release is installed from npm (`npm i -g @telflo/cli`; a stage's from
+`@telflo/cli@next`, `docs/releasing.md`). A build of this checkout is
+installed from its tarball into a prefix of its own, so it never replaces
+another `telflo` bin on the `PATH`:
 
 ```bash
 mkdir -p /tmp/telflo-cli-pack
@@ -155,7 +195,7 @@ npm pack -w @telflo/cli --pack-destination /tmp/telflo-cli-pack
 ```
 
 ```bash
-npm install -g --prefix /tmp/telflo-cli-install /tmp/telflo-cli-pack/telflo-cli-0.3.0.tgz
+npm install -g --prefix /tmp/telflo-cli-install /tmp/telflo-cli-pack/telflo-cli-0.3.1.tgz
 ```
 
 ```bash
@@ -164,33 +204,41 @@ npm install -g --prefix /tmp/telflo-cli-install /tmp/telflo-cli-pack/telflo-cli-
 
 ## Releasing
 
-Nothing is published yet, and npm's `telflo` package is maintained by one
-account (`anasmilhem`) only. **Each publish happens only on the
-maintainers' explicit yes.** No agent runs `npm publish`,
-`npm login`, `npm adduser`, `npm token`, `npm dist-tag` or any registry
-write, and `"private": true` stays until the maintainers say otherwise.
-The checklist, for a publish:
+The release publishes the CLI (`docs/releasing.md`): the tag's run packs
+`@telflo/cli` once (`scripts/release/npm.sh pack`), the stack smoke installs
+that tarball, and the stage publishes it to npm with the dist-tag `next`,
+through npm's trusted publishing (the job's OIDC token, no npm token; npm
+attaches the provenance); the finalize then moves `latest` to it. **Each
+publish happens only on the maintainers' explicit yes**: the tag's push,
+the stage's approval and the finalize's. No agent runs `npm publish`, `npm
+login`, `npm adduser`, `npm token`, `npm dist-tag`, `npm deprecate` or any
+other registry write. npm's unscoped `telflo` package is an older,
+unrelated CLI another account holds: this one is `@telflo/cli`.
 
-1. **The npm account** is settled: who publishes `telflo`
-   (today's one maintainer is `anasmilhem`) and how the project holds it.
-2. **The name:** the package becomes `telflo` (it is `@telflo/cli` only
-   because the workspace root is `telflo`), `"private": true` removed, in
-   a reviewed commit.
-3. **The version:** bump `version` in `apps/cli/package.json` (npm never
-   takes a version twice, even after an unpublish). `telflo -V` reads
-   `package.json` at run time; `src/version.test.ts` checks the two agree
-   and pins the number, so it changes with the bump.
-4. **The default server:** `https://telflo.com` must answer the platform's
-   `/api/public/v1/whoami`, and `/cli-auth` must be live there.
-5. **The gates:** from a clean checkout of `main`, the cli project's tests
-   with its coverage, typecheck, lint, the naming check, the license
-   check, and `bash ../scripts/check-cli-package.sh`; the stack smoke with
-   the tarball's install.
-6. **The contents:** `npm pack --dry-run -w @telflo/cli` lists only
-   `package.json`, `README.md`, `dist/**` and `skills/**`; the README and
-   the skill describe this version's commands.
-7. **The publish itself**, by a maintainer or on a maintainer's yes, from
-   that checkout, after the dry run: one version, never pushed again (a
-   fix is a new version). Then `npm view telflo` shows it.
+For a release:
 
-The library export an MCP server would need is not in this package.
+1. **The version:** when the CLI changed since its last release, bump
+   `version` in `apps/cli/package.json` in the release's pull request (npm
+   never takes a version twice, even after an unpublish: the tag's run
+   fails when npm holds it with other bytes). The build writes
+   `package.json`'s version into `dist/index.js`, which `telflo -V`
+   prints; `src/version.test.ts` checks the source reads the same and
+   pins the number, so it changes with the bump. An unchanged CLI keeps
+   its version: its tarball is the same bytes, and npm isn't asked again.
+2. **The hosted server:** the CLI has no default server, but
+   `https://telflo.com` is the one most people will name: it must answer
+   the platform's `/api/public/v1/whoami`, and `/cli-auth` must be live
+   there.
+3. **The gates:** the cli project's tests with its coverage, typecheck,
+   lint, the naming check, the license check, and `bash
+   ../scripts/check-cli-package.sh`; the release's own stack smoke runs
+   the tarball it publishes.
+4. **The contents:** `npm pack --dry-run -w @telflo/cli` lists only
+   `package.json`, `README.md`, `LICENSE`, `dist/**` and `skills/**`; the
+   README and the skill describe this version's commands.
+5. **A stage abandoned after its publish** leaves its version on npm under
+   `next`, spent: the fix ships as the next patch version
+   (`docs/releasing.md`, "When a run fails").
+
+The MCP server (`apps/mcp`, `docs/conventions/mcp.md`) shares
+`@telflo/client` and `@telflo/login` with the CLI, not this package.

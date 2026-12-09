@@ -84,7 +84,7 @@ export const FLEETS_PAGE_MAXIMUM_LIMIT = 100;
  */
 export const FLEETS_CURSOR_MAXIMUM_LENGTH = 2048;
 
-const uuid = z.string().uuid();
+const uuid = z.uuid();
 
 /**
  * A request's time as the opamp-server reads it (management's
@@ -96,13 +96,12 @@ const uuid = z.string().uuid();
  * it can't keep (outside the years 0001 to 9999 in UTC), the clock skew
  * case the platform maps to its own 400.
  */
-const instantRequest = z
-  .string()
+const instantRequest = z.iso
   .datetime({ offset: true })
   .regex(/T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$/, "Invalid datetime");
 
 /** A time in a reply: UTC, ISO 8601. */
-const instant = z.string().datetime();
+const instant = z.iso.datetime();
 
 /** A fleet's label: 1 to 80 characters (code points), in FLEET_NAME_PATTERN. Kept as sent, never trimmed. */
 export const FleetLabelSchema = z
@@ -274,7 +273,7 @@ export const CollectorGroupSchema = z
     name: z.string(),
     isDefault: z.boolean(),
     /** The group's annotations as the opamp-server returns them (keys sorted), passed through; dockerMountsOf and kubernetesOf read the platform's key. */
-    annotations: z.record(z.unknown()).nullable(),
+    annotations: z.record(z.string(), z.unknown()).nullable(),
     assignedPublishedVersionId: uuid.nullable(),
     assignedVersion: PublishedVersionSchema.nullable(),
     /** The variable group its collectors' text is filled in with (under a pinned one's overrides), or null. */
@@ -682,7 +681,7 @@ export function containerPathProblem(path: string): string | null {
 function checkedText(problemOf: (value: string) => string | null) {
   return z.string().superRefine((value, context) => {
     const problem = problemOf(value);
-    if (problem !== null) context.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+    if (problem !== null) context.addIssue({ code: "custom", message: problem });
   });
 }
 
@@ -706,7 +705,7 @@ export const DockerMountsSchema = z
     for (const [index, mount] of mounts.entries()) {
       const read = mountPathAsDockerReadsIt(mount.containerPath);
       if (seen.has(read)) {
-        context.addIssue({ code: z.ZodIssueCode.custom, message: DOCKER_MOUNT_CONTAINER_PATH_TWICE, path: [index, "containerPath"] });
+        context.addIssue({ code: "custom", message: DOCKER_MOUNT_CONTAINER_PATH_TWICE, path: [index, "containerPath"] });
       }
       seen.add(read);
     }
@@ -838,7 +837,7 @@ export const CollectorGroupNamespaceSchema = checkedText(kubernetesNamespaceProb
 
 /** A gateway's replicas: a whole number from 1 to 1,000. */
 export const CollectorGroupReplicasSchema = z
-  .number({ invalid_type_error: KUBERNETES_REPLICAS_MESSAGE, required_error: KUBERNETES_REPLICAS_MESSAGE })
+  .number({ error: KUBERNETES_REPLICAS_MESSAGE })
   .int(KUBERNETES_REPLICAS_MESSAGE)
   .min(COLLECTOR_GROUP_REPLICAS_MINIMUM, KUBERNETES_REPLICAS_MESSAGE)
   .max(COLLECTOR_GROUP_REPLICAS_MAXIMUM, KUBERNETES_REPLICAS_MESSAGE);
@@ -851,7 +850,7 @@ export const CollectorGroupReplicasSchema = z
 export const KubernetesVolumeSchema = z
   .object({
     hostPath: checkedText(mountPathProblem),
-    hostPathType: z.enum(KUBERNETES_HOST_PATH_TYPES, { errorMap: () => ({ message: KUBERNETES_HOST_PATH_TYPE_MESSAGE }) }),
+    hostPathType: z.enum(KUBERNETES_HOST_PATH_TYPES, { error: KUBERNETES_HOST_PATH_TYPE_MESSAGE }),
     mountPath: checkedText(containerPathProblem),
     readOnly: z.boolean(),
   })
@@ -875,9 +874,9 @@ export const KubernetesVolumesSchema = z
       const read = mountPathAsDockerReadsIt(volume.mountPath);
       const name = kubernetesVolumeName(volume.mountPath);
       if (paths.has(read)) {
-        context.addIssue({ code: z.ZodIssueCode.custom, message: KUBERNETES_MOUNT_PATH_TWICE, path: [index, "mountPath"] });
+        context.addIssue({ code: "custom", message: KUBERNETES_MOUNT_PATH_TWICE, path: [index, "mountPath"] });
       } else if (names.has(name)) {
-        context.addIssue({ code: z.ZodIssueCode.custom, message: KUBERNETES_VOLUME_NAME_TWICE, path: [index, "mountPath"] });
+        context.addIssue({ code: "custom", message: KUBERNETES_VOLUME_NAME_TWICE, path: [index, "mountPath"] });
       }
       paths.add(read);
       names.add(name);
@@ -900,12 +899,12 @@ export const KubernetesAnnotationsSchema = z
   .strict()
   .superRefine((settings, context) => {
     if (settings.replicas !== undefined && settings.role !== "gateway") {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: KUBERNETES_REPLICAS_GATEWAY_ONLY, path: ["replicas"] });
+      context.addIssue({ code: "custom", message: KUBERNETES_REPLICAS_GATEWAY_ONLY, path: ["replicas"] });
     }
     if (settings.role === "node") {
       for (const [index, volume] of settings.volumes.entries()) {
         if (mountPathAsDockerReadsIt(volume.mountPath) === KUBERNETES_AGENT_LOG_PATH) {
-          context.addIssue({ code: z.ZodIssueCode.custom, message: KUBERNETES_AGENT_LOG_PATH_TAKEN, path: ["volumes", index, "mountPath"] });
+          context.addIssue({ code: "custom", message: KUBERNETES_AGENT_LOG_PATH_TAKEN, path: ["volumes", index, "mountPath"] });
         }
       }
     }
@@ -953,10 +952,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * into the object it read (annotationsWithDockerMounts,
  * annotationsWithKubernetes) and checks the whole.
  */
-export const CollectorGroupAnnotationsSchema = z.record(z.unknown()).superRefine((value, context) => {
+export const CollectorGroupAnnotationsSchema = z.record(z.string(), z.unknown()).superRefine((value, context) => {
   if (jsonDepth(value, COLLECTOR_GROUP_ANNOTATIONS_MAXIMUM_DEPTH) > COLLECTOR_GROUP_ANNOTATIONS_MAXIMUM_DEPTH) {
     context.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       message: `Must nest at most ${COLLECTOR_GROUP_ANNOTATIONS_MAXIMUM_DEPTH} arrays and objects deep.`,
     });
     return;
@@ -968,7 +967,7 @@ export const CollectorGroupAnnotationsSchema = z.record(z.unknown()).superRefine
     bytes.jsonb > COLLECTOR_GROUP_ANNOTATIONS_MAXIMUM_BYTES
   ) {
     context.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       message: `Must be at most ${COLLECTOR_GROUP_ANNOTATIONS_MAXIMUM_BYTES} bytes as JSON, with no number written with an exponent and no U+0000.`,
     });
     return;
@@ -976,7 +975,8 @@ export const CollectorGroupAnnotationsSchema = z.record(z.unknown()).superRefine
   if (Object.hasOwn(value, TELFLO_ANNOTATIONS_KEY)) {
     const telflo = TelfloAnnotationsSchema.safeParse(value[TELFLO_ANNOTATIONS_KEY]);
     if (!telflo.success) {
-      for (const issue of telflo.error.issues) context.addIssue({ ...issue, path: [TELFLO_ANNOTATIONS_KEY, ...issue.path] } as z.IssueData);
+      // Each issue as it came, under the "telflo" key (zod's raw issue type can't name every issue's own fields).
+      for (const issue of telflo.error.issues) context.addIssue({ ...issue, path: [TELFLO_ANNOTATIONS_KEY, ...issue.path] } as unknown as z.core.$ZodSuperRefineIssue);
     }
   }
 });

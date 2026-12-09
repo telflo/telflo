@@ -142,15 +142,15 @@ const atMostCodePoints = (maximum: number) =>
  */
 export const TestRegexSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     name: atMostCodePoints(TEST_REGEX_NAME_MAXIMUM_LENGTH),
     category: atMostCodePoints(TEST_REGEX_CATEGORY_MAXIMUM_LENGTH),
     description: atMostCodePoints(TEST_REGEX_DESCRIPTION_MAXIMUM_LENGTH).nullable(),
     regex: z.string().refine((regex) => utf8ByteLength(regex) <= TEST_REGEX_REGEX_MAXIMUM_BYTES, {
       message: "The regex is longer than 8,192 bytes.",
     }),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
   })
   .strict();
 

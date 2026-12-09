@@ -18,8 +18,8 @@ paths:
         `versionNumber`: its YAML, its collector version unless
         `collectorVersion` names another, its configuration's distribution) or
         a YAML (`yaml`: the catalogue's default distribution and version
-        unless named). Answers 202 at once; poll `GET /test-runs/{runId}`
-        until `status` is `succeeded`, `failed` or `validation_failed`, then
+        unless named). Answers 202 at once, with the run's `Location`; poll
+        `GET /test-runs/{runId}` until `status` is `succeeded`, `failed` or `validation_failed`, then
         read `GET /test-runs/{runId}/output`.
 
 
@@ -48,6 +48,11 @@ paths:
       responses:
         "202":
           description: The run is queued.
+          headers:
+            Location:
+              description: The run's path, `/api/public/v1/test-runs/{runId}`, to poll until it ends.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -88,6 +93,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           description: >-
             `configuration_invalid`: the YAML's `service.pipelines` has no
@@ -133,7 +140,7 @@ paths:
       summary: Get a test run
       description: >-
         A run's status and, once it has ended, its results: each rule's
-        result in the rules' order (`validationResults`), the sandbox's
+        result in the rules' order, each named (`validationResults`), the sandbox's
         mutations and compatibility findings, and its error. A run you can't
         see answers 404 `test_run_not_found`: another member's YAML run,
         another member's draft's run, another organization's, or a malformed
@@ -147,6 +154,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TestRun"
+              examples:
+                ruleFailed:
+                  summary: A run whose rule failed (validation_failed)
+                  value:
+                    id: 7d2c1a9e-3b4f-4c5d-8e6f-0a1b2c3d4e5f
+                    status: validation_failed
+                    success: false
+                    signal: logs
+                    pipeline: logs/in
+                    durationMs: 5120
+                    collectorVersion: 0.162.0
+                    distribution: otelcol-contrib
+                    validationResults:
+                      - id: 4b8e2f1a-6c3d-4e5f-9a0b-1c2d3e4f5a6b
+                        name: no DEBUG records
+                        position: 1
+                        passed: false
+                        error: null
+                        advisory: null
+                        detail:
+                          kind: record_mismatch
+                          context: log
+                          totalCount: 2
+                          matchedCount: 1
+                          missCount: 1
+                          misses:
+                            - index: 1
+                              reason: unexpected match
+                              snippet: '{"attributes":{},"body":"drop me","severity":"DEBUG"}'
+                    mutations: []
+                    compatibility: []
+                    errorMessage: null
+                    createdAt: "2026-12-06T12:00:00.000Z"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -306,17 +346,27 @@ components:
           enum: [queued]
     TestRunValidationResult:
       description: >-
-        One rule's result, in the rules' order. A rule with an `error` failed
-        on its own; `detail` says why a rule failed, by `kind`; `advisory`
-        why a pass may mislead.
+        One rule's result, in the rules' order, named from the run's own copy
+        of its rules (taken when it was queued, so a rule renamed since keeps
+        the name it ran under). A rule with an `error` failed on its own;
+        `detail` says why a rule failed, by `kind`; `advisory` why a pass may
+        mislead.
       type: object
       additionalProperties: false
-      required: [id, passed, error, advisory, detail]
+      required: [id, name, position, passed, error, advisory, detail]
       properties:
         id:
           description: The rule's id in this run (a saved rule's own id; an inline rule's, new).
           type: string
           format: uuid
+        name:
+          description: The rule's name when the run was queued; empty for an unnamed rule.
+          type: string
+          maxLength: 200
+        position:
+          description: The rule's place in the run, from 1 (not a saved rule's stored position).
+          type: integer
+          minimum: 1
         passed:
           type: boolean
         error:
@@ -324,14 +374,122 @@ components:
         advisory:
           type: [string, "null"]
         detail:
+          description: >-
+            Why the rule failed, by `kind`, with its counts; null when it
+            passed or failed on its own (`error`). The matches, misses and
+            samples quote the run's output.
           oneOf:
             - type: "null"
             - type: object
-              required: [kind]
+              description: A contains rule found nothing in what it searched.
+              required: [kind, source, searchedCharacters]
               properties:
                 kind:
                   type: string
-                  enum: [no_match, unexpected_match, record_mismatch, distinct_mismatch]
+                  enum: [no_match]
+                source:
+                  type: string
+                  enum: [output, stderr]
+                searchedCharacters:
+                  type: integer
+                  minimum: 0
+            - type: object
+              description: A not-contains rule found its text, up to five matches, and how many there were (counted to 100,000).
+              required: [kind, source, totalMatchCount, moreMatches, matches]
+              properties:
+                kind:
+                  type: string
+                  enum: [unexpected_match]
+                source:
+                  type: string
+                  enum: [output, stderr]
+                totalMatchCount:
+                  type: integer
+                  minimum: 1
+                  maximum: 100000
+                moreMatches:
+                  type: boolean
+                matches:
+                  type: array
+                  maxItems: 5
+                  items:
+                    description: >-
+                      Where the text was found: the text (at most 200
+                      characters), whether it was cut, 40 characters either
+                      side, and the record or line that held it.
+                    type: object
+                    additionalProperties: true
+                    properties:
+                      text:
+                        type: string
+                      textTruncated:
+                        type: boolean
+                      before:
+                        type: string
+                      after:
+                        type: string
+                      record:
+                        description: The record (its path in the output) or the line that held the text.
+                        type: object
+                        additionalProperties: true
+            - type: object
+              description: An OTTL rule's records didn't hold as its quantifier asks, up to five of them.
+              required: [kind, context, totalCount, matchedCount, missCount, misses]
+              properties:
+                kind:
+                  type: string
+                  enum: [record_mismatch]
+                context:
+                  type: string
+                totalCount:
+                  type: integer
+                  minimum: 0
+                matchedCount:
+                  type: integer
+                  minimum: 0
+                missCount:
+                  type: integer
+                  minimum: 0
+                misses:
+                  type: array
+                  maxItems: 5
+                  items:
+                    description: >-
+                      A record that broke the rule: its index in the output,
+                      why (`condition evaluated to false`, `unexpected
+                      match`), and a JSON snippet of it.
+                    type: object
+                    additionalProperties: true
+                    properties:
+                      index:
+                        type: integer
+                        minimum: 0
+                      reason:
+                        type: string
+                      snippet:
+                        type: string
+                        maxLength: 200
+            - type: object
+              description: A distinct rule's count of distinct values failed its comparison, up to five of them.
+              required: [kind, totalCount, matchedCount, distinctCount, samples]
+              properties:
+                kind:
+                  type: string
+                  enum: [distinct_mismatch]
+                totalCount:
+                  type: integer
+                  minimum: 0
+                matchedCount:
+                  type: integer
+                  minimum: 0
+                distinctCount:
+                  type: integer
+                  minimum: 0
+                samples:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
     TestRunMutation:
       description: A sandbox mutation (R-*) or a fixture-shape advisory (F-*).
       type: object
@@ -389,8 +547,11 @@ components:
           format: uuid
         status:
           description: >-
-            `queued`, `running`, then `succeeded`, `failed` (the run, or a
-            rule, failed) or `validation_failed` (a rule failed).
+            `queued`, `running`, then `succeeded` (it ran, and every rule
+            passed), `validation_failed` (it ran, and a rule failed:
+            `validationResults` says which and why) or `failed` (the run
+            itself failed: the collector, the sandbox or the rules' check;
+            `errorMessage` says why).
           type: string
           enum: [queued, running, succeeded, failed, validation_failed]
         success:

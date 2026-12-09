@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError } from "../api-error.js";
+import { TelfloApiError as ApiError } from "@telflo/client";
 import { EXIT, ExitError } from "../output.js";
 import { renderValidationErrors, rewordedError, validationErrorsOf } from "./validate.js";
 

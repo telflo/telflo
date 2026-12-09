@@ -258,7 +258,7 @@ describe("telflo test against the API", () => {
     const ids = { organizationId: org.id, configurationId: org.configurationId, configurationVersionId: org.versionId };
     const pipeline = await addValidationPipeline(api.ownerDb, { ...ids, pipeline_name: "logs/in", signal: "logs" });
     const kept = await addValidationRule(api.ownerDb, { ...ids, validationPipelineId: pipeline.id, pattern: SAMPLE_MARKER, name: "a person's" });
-    const ran = await cli(org.write, ["--json", "test", "--spec", await file("spec.yaml", spec()), "--config", org.configurationId, "--save"]);
+    const ran = await cli(org.write, ["--json", "test", "--spec", await file("spec.yaml", spec()), "--config", org.configurationId, "--version", "1", "--save"]);
     expect(ran.code).toBe(0);
     const reply = JSON.parse(ran.stdout) as { rulesSource: string; savedPipeline: Record<string, unknown> };
     expect(reply.rulesSource).toBe("saved");

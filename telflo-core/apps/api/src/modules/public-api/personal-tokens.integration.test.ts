@@ -41,8 +41,8 @@ import { createApiTokenOrganizationCheck, createApiTokenStore, createAuthenticat
  *   - the person's own drafts visible, another person's not;
  *   - the per-token count spent by a refused organization, the failure
  *     limit not;
- *   - /whoami and /orgs for a person; "Last used" written in the person's
- *     own context.
+ *   - /whoami, /orgs and the flows for a person, with or without
+ *     X-Telflo-Org; "Last used" written in the person's own context.
  * Every public reply is checked against the OpenAPI document.
  *
  * Tokens are built at run time by addPersonalApiToken and never printed:
@@ -333,7 +333,7 @@ describe("a personal token on the public surface", () => {
     expect(refused.json<{ error: { code: string } }>().error.code).toBe("invalid_api_token");
   });
 
-  describe("/whoami and /orgs for a person", () => {
+  describe("/whoami, /orgs and the flows for a person", () => {
     const whoami = (token: string, organizationId?: string) => call(`${P}/whoami`, token, organizationId);
     const orgs = (token: string, organizationId?: string) => call(`${P}/orgs`, token, organizationId);
 
@@ -380,6 +380,22 @@ describe("a personal token on the public surface", () => {
       expect((await orgs(ana.token, alpha.id)).json()).toEqual(expected);
       expect((await orgs(ana.token, never.id)).body === ACCESS_DENIED).toBe(true);
       expect((await orgs(ana.token, "acme")).body === ORGANIZATION_REQUIRED).toBe(true);
+    });
+
+    it("[7.1] the flows: no X-Telflo-Org needed; one that is sent is checked", async () => {
+      const ana = await person();
+      const elsewhere = await group();
+      const flows = (organizationId?: string) => call(`${P}/flows`, ana.token, organizationId);
+      const flow = (organizationId?: string) => call(`${P}/flows/:slug`, ana.token, organizationId, `${P}/flows/no-such-flow`);
+      const bare = await flows();
+      expect(bare.statusCode).toBe(200);
+      expect((await flows(ana.personalOrganization.id)).json()).toEqual(bare.json());
+      // Without the header, an unknown slug is the flow's own 404, not the organization's 400.
+      const missing = await flow();
+      expect({ status: missing.statusCode, code: missing.json<{ error?: { code: string } }>().error?.code }).toEqual({ status: 404, code: "flow_not_found" });
+      expect((await flows(elsewhere.id)).body === ACCESS_DENIED).toBe(true);
+      expect((await flows("acme")).body === ORGANIZATION_REQUIRED).toBe(true);
+      expect((await flow(elsewhere.id)).body === ACCESS_DENIED).toBe(true);
     });
 
     it("a revoked personal token answers /whoami the one 401", async () => {

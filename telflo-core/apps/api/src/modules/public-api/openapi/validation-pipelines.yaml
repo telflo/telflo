@@ -78,6 +78,10 @@ paths:
         unavailable is 503 `rules_unavailable`. A pipeline holds at most 200
         rules, kept and new together (409 `validation_rule_limit_reached`).
         Nothing is saved on a refusal.
+
+
+        Answers 201 when it created the pipeline and 200 when the pipeline
+        was there, with the same body (`created` says which).
       tags: [validation-pipelines]
       x-telflo-access: write
       requestBody:
@@ -88,7 +92,13 @@ paths:
               $ref: "#/components/schemas/ReplaceValidationRulesRequest"
       responses:
         "200":
-          description: The validation pipeline as it now is, with what the call did.
+          description: The validation pipeline was there; its rules as they now are, with what the call did.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplacedValidationRules"
+        "201":
+          description: The validation pipeline was created; its rules, with what the call did.
           content:
             application/json:
               schema:
@@ -113,6 +123,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           description: >-
             The pipeline isn't a key of the version's `service.pipelines`, or

@@ -1,0 +1,14 @@
+{
+  "extends": "@telflo/tsconfig/base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": true,
+    "types": ["node"],
+    // `@telflo/source`: the workspace's @telflo/client and @telflo/login from their source, unbuilt; the build bundles them into dist/.
+    "customConditions": ["@telflo/source"]
+  },
+  // The CLI's API harness (the real API on the test database) is the integration tests' too.
+  "include": ["src/**/*", "tests/**/*", "../cli/tests/api-harness.ts"],
+  "references": [{ "path": "../../packages/db" }, { "path": "../api" }, { "path": "../../packages/contracts" }]
+}

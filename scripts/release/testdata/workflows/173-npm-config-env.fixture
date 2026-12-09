@@ -1,0 +1,11 @@
+# Breaks one rule: an npm setting (another registry) on the finalize's npm step.
+file: finalize.yml
+rule: env-names
+<<<
+      - name: npm's latest to the recorded versions (their bytes checked first; trusted publishing)
+        env:
+===
+      - name: npm's latest to the recorded versions (their bytes checked first; trusted publishing)
+        env:
+          npm_config_registry: https://registry.example.com/
+>>>

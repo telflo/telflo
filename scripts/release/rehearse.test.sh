@@ -89,7 +89,7 @@ check "--dry-run: exit 0, nothing started, the work folder not made" "[ $rc -eq 
 pos() { printf '%s\n' "$plan" | grep -nE "^[0-9]+ $1:" | head -n 1 | cut -d: -f1; }
 order_ok=true
 last=0
-for s in collector-builder 'collector-build-[0-9.]+' collector-chart version-tag version-collectors version-collector-archive static build-builder build-api package-chart package-archive package-files smokes-load stack-smoke archive-smoke kind-smoke publish-images publish-chart publish-pull-back publish-collectors publish-digests publish-notes finalize-promote finalize-pull-back finalize-collectors; do
+for s in collector-builder 'collector-build-[0-9.]+' collector-chart version-tag version-collectors version-collector-archive static build-builder build-api package-chart package-archive package-npm package-files smokes-load stack-smoke archive-smoke kind-smoke publish-images publish-chart publish-pull-back publish-collectors publish-digests publish-npm-record publish-notes finalize-promote finalize-pull-back finalize-collectors; do
   p="$(pos "$s")"
   if [ -z "$p" ] || [ "$p" -le "$last" ]; then order_ok=false; echo "     (order: $s at '${p:-none}' after $last)"; fi
   last="${p:-$last}"
@@ -103,7 +103,7 @@ check "the stage pushes and pulls back --namespace telflo-staging; finalize prom
    && printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ finalize-promote: [^ ]*bash scripts/release/promote\.sh --version $version --digests $tmp/w/digests\.txt --registry 127\.0\.0\.1:5999\$' \
    && printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ finalize-pull-back: [^ ]*bash scripts/release/pull-back\.sh --digests $tmp/w/digests\.txt --version $version --registry 127\.0\.0\.1:5999 --namespace telflo\$'"
 check "the three smokes run through steps.sh (their output through redact.sh, as release.yml calls them), never a smoke script directly" \
-  "printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ stack-smoke: [^ ]*bash scripts/release/steps\.sh stack-smoke --version $version ' \
+  "printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ stack-smoke: [^ ]*bash scripts/release/steps\.sh stack-smoke --version $version --release $tmp/w/release --work $tmp/w/stack-smoke ' \
    && printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ archive-smoke: [^ ]*bash scripts/release/steps\.sh archive-smoke --version $version --release $tmp/w/release --work $tmp/w/archive-smoke --project telflo-rehearse-archive --http-port [0-9]+ --agent-port [0-9]+ --mailpit-port [0-9]+\$' \
    && printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ kind-smoke: [^ ]*bash scripts/release/steps\.sh kind-smoke --version $version --release $tmp/w/release --work $tmp/w/kind-smoke --profile telflo-rehearse-kind --port [0-9]+ --mailpit-port [0-9]+ --api-port [0-9]+\$' \
    && ! printf '%s\n' \"\$plan\" | grep -qE 'smoke-(compose-install|kind|test-stack)\.sh'"
@@ -120,6 +120,11 @@ check "the tag is verified in the throwaway clone, with --expect HEAD" \
   "printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ version-tag: env TELFLO_TOOLS_DIR=[^ ]*/\.tools [^ ]*bash $tmp/w/clone/scripts/release/verify-tag.sh v$version --registry 127.0.0.1:5999 --expect $(git -C "$root" rev-parse HEAD)\$'"
 check "without --no-attest, no step builds or checks without attestations" "! has '--no-attest'"
 check "no GitHub Release, no login" "! printf '%s\n' \"\$plan\" | grep -qE 'github-release|helm-login|docker login|registry login'"
+check "npm: the tarballs packed into the release's files and their record written from them; never a publish, a dist-tag or a registry read" \
+  "printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ package-npm: [^ ]*bash scripts/release/npm\.sh pack --out $tmp/w/release\$' \
+   && printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ publish-npm-record: [^ ]*bash scripts/release/npm\.sh record --release $tmp/w/release --out $tmp/w/npm\.txt\$' \
+   && printf '%s\n' \"\$plan\" | grep -qE '^[0-9]+ publish-notes: .* --npm $tmp/w/npm\.txt\$' \
+   && ! printf '%s\n' \"\$plan\" | grep -qE 'npm\.sh (publish|latest|check|spent)|npm (publish|dist-tag)'"
 check "the prep: tools.sh fetch, then tools.lock's images pulled, registry first" \
   "printf '%s\n' \"\$plan\" | grep -qE '^P01 prep-tools: [^ ]*bash scripts/release/tools.sh fetch\$' \
    && printf '%s\n' \"\$plan\" | grep -qE '^P02 prep-pull-registry: [^ ]*bash scripts/release/tools.sh pull registry\$' \
@@ -152,7 +157,7 @@ done
 for f in scripts/build-collector-image.sh scripts/release/load-images.sh scripts/release/steps.sh scripts/release/pull-back.sh \
   scripts/release/verify-tag.sh scripts/release/verify-collector-artifacts.sh scripts/gates/static.sh scripts/publish-platform-images.sh \
   scripts/publish-chart.sh scripts/release/build-compose-archive.sh \
-  scripts/release/release-notes.sh scripts/release/promote.sh scripts/release/tools.sh; do
+  scripts/release/release-notes.sh scripts/release/promote.sh scripts/release/tools.sh scripts/release/npm.sh; do
   mkdir -p "$copy/$(dirname "$f")"
   cat >"$copy/$f" <<'SH'
 #!/bin/bash
@@ -349,7 +354,7 @@ hrun() { # [VAR=value ...] -- <rehearse.sh args...>
 steps_ran() { [ -f "$sd/steps.log" ] && grep -c '' "$sd/steps.log" || echo 0; }
 removals() { grep -E '^(rm|rmi|volume rm|network rm)( |$)' "$sd/docker.log" 2>/dev/null; }
 listed() { grep -qxF -- "$2" "$sd/$1"; }
-plan_n=$(( 1 + 2 * 5 + 1 + 3 + 1 + 1 + 5 + 3 + 2 + 3 + 6 + 3 ))  # the collector builder; the copy offers 0.162.0 and 0.161.0
+plan_n=$(( 1 + 2 * 5 + 1 + 3 + 1 + 1 + 5 + 4 + 2 + 3 + 7 + 3 ))  # the collector builder; the copy offers 0.162.0 and 0.161.0
 
 # A full run, on AC power.
 reset

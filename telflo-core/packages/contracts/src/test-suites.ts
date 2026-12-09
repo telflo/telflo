@@ -119,14 +119,14 @@ export type UpdateTestSuiteRequest = z.infer<typeof UpdateTestSuiteRequestSchema
  */
 export const TestSuiteSchema = z
   .object({
-    id: z.string().uuid(),
-    configurationId: z.string().uuid(),
-    versionId: z.string().uuid(),
+    id: z.uuid(),
+    configurationId: z.uuid(),
+    versionId: z.uuid(),
     name: z.string().max(TEST_SUITE_NAME_MAXIMUM_LENGTH),
     description: z.string().max(TEST_SUITE_DESCRIPTION_MAXIMUM_LENGTH),
-    createdByUserId: z.string().uuid().nullable(),
-    createdAt: z.string().datetime(),
-    updatedAt: z.string().datetime(),
+    createdByUserId: z.uuid().nullable(),
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
   })
   .strict();
 
@@ -153,8 +153,8 @@ export type TestSuiteResponse = z.infer<typeof TestSuiteResponseSchema>;
  */
 export const CreateTestDefinitionRequestSchema = z
   .object({
-    inputFileId: z.string().uuid().optional(),
-    templateId: z.string().uuid().optional(),
+    inputFileId: z.uuid().optional(),
+    templateId: z.uuid().optional(),
     name: TestDefinitionNameSchema,
     description: TestDefinitionDescriptionSchema.default(""),
     pipeline: TestRunPipelineSchema,
@@ -182,16 +182,16 @@ export type CreateTestDefinitionRequest = z.input<typeof CreateTestDefinitionReq
  */
 export const TestDefinitionSchema = z
   .object({
-    id: z.string().uuid(),
-    suiteId: z.string().uuid(),
+    id: z.uuid(),
+    suiteId: z.uuid(),
     name: z.string().max(TEST_DEFINITION_NAME_MAXIMUM_LENGTH),
     description: z.string().max(TEST_DEFINITION_DESCRIPTION_MAXIMUM_LENGTH),
     pipeline: z.string().max(TEST_RUN_PIPELINE_MAXIMUM_LENGTH),
     signal: z.enum(TEST_RUN_SIGNALS),
     durationSeconds: TestRunDurationSecondsSchema,
     inputName: z.string().max(TEST_FILE_NAME_MAXIMUM_LENGTH),
-    createdByUserId: z.string().uuid().nullable(),
-    createdAt: z.string().datetime(),
+    createdByUserId: z.uuid().nullable(),
+    createdAt: z.iso.datetime(),
   })
   .strict();
 

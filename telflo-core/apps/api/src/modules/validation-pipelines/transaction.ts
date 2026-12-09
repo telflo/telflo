@@ -19,7 +19,7 @@ export interface ValidationPipelinesTransaction {
   organization: Pick<IActiveOrganizationRepository, "findActiveForShare">;
   members: Pick<IMemberRepository, "find">;
   configurations: Pick<IConfigurationRepository, "find" | "lockForUpdate">;
-  versions: Pick<IConfigurationVersionRepository, "findSummary">;
+  versions: Pick<IConfigurationVersionRepository, "findSummary" | "find">;
   pipelines: IValidationPipelineRepository;
   rules: IValidationRuleRepository;
   audit: IAuditRepository;

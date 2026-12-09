@@ -124,6 +124,17 @@ run -- release-files --out "$rel"
 check "release-files with no Compose archive: exit 1" "[ $rc -eq 1 ] && has 'exactly one telflo-compose-<version>.tar.gz'"
 printf 'archive bytes\n' | gzip -n >"$rel/telflo-compose-0.1.0.tar.gz"
 run -- release-files --out "$rel"
+check "release-files with no npm tarballs: exit 1" "[ $rc -eq 1 ] && has 'exactly one telflo-cli-<version>.tgz' && [ ! -e '$rel/SHA256SUMS' ]"
+npm_tarball() { # <dir> <cli|mcp> <version>: a tarball as npm pack makes it, <dir>/telflo-<name>-<version>.tgz
+  local work; work="$(mktemp -d "$tmp/npmpack.XXXXXX")"; mkdir -p "$work/package"
+  printf '{"name":"@telflo/%s","version":"%s"}\n' "$2" "$3" >"$work/package/package.json"
+  (cd "$work" && COPYFILE_DISABLE=1 tar -czf "$1/telflo-$2-$3.tgz" package)
+}
+npm_tarball "$rel" cli 1.2.3
+run -- release-files --out "$rel"
+check "release-files with the CLI's tarball but not the MCP server's: exit 1" "[ $rc -eq 1 ] && has 'exactly one telflo-mcp-<version>.tgz' && [ ! -e '$rel/SHA256SUMS' ]"
+npm_tarball "$rel" mcp 0.4.5
+run -- release-files --out "$rel"
 head_sum="$(git -C "$root" cat-file blob HEAD:scripts/create-secrets.sh | shasum -a 256 | cut -c1-64)"
 check "release-files: create-secrets.sh is HEAD's blob, mode 0755 (exit 0)" \
   "[ $rc -eq 0 ] && [ \"\$(sha '$rel/create-secrets.sh')\" = '$head_sum' ] && [ -x '$rel/create-secrets.sh' ] && [ \"\$(ls -l '$rel/create-secrets.sh' | cut -c1-10)\" = '-rwxr-xr-x' ]"
@@ -131,8 +142,8 @@ git -C "$root" cat-file blob HEAD:deploy/install.sh >"$tmp/install.sh.head"
 check "release-files: install.sh is HEAD's deploy/install.sh with only its TELFLO_VERSION line given 0.1.0, mode 0755" \
   "[ -x '$rel/install.sh' ] && [ \"\$(ls -l '$rel/install.sh' | cut -c1-10)\" = '-rwxr-xr-x' ] \
    && [ \"\$(diff '$tmp/install.sh.head' '$rel/install.sh' | grep '^[<>]' | tr '\n' '|')\" = '< TELFLO_VERSION=\"\"|> TELFLO_VERSION=\"0.1.0\"|' ]"
-check "release-files: SHA256SUMS lists exactly the three, sorted, and checks" \
-  "[ \"\$(awk '{ print \$2 }' '$rel/SHA256SUMS' | tr '\n' ' ')\" = 'create-secrets.sh install.sh telflo-compose-0.1.0.tar.gz ' ] && (cd '$rel' && shasum -a 256 -c SHA256SUMS >/dev/null)"
+check "release-files: SHA256SUMS lists exactly the five (the two npm tarballs among them), sorted, and checks" \
+  "[ \"\$(awk '{ print \$2 }' '$rel/SHA256SUMS' | tr '\n' ' ')\" = 'create-secrets.sh install.sh telflo-cli-1.2.3.tgz telflo-compose-0.1.0.tar.gz telflo-mcp-0.4.5.tgz ' ] && (cd '$rel' && shasum -a 256 -c SHA256SUMS >/dev/null)"
 before="$(sha "$rel/SHA256SUMS")"
 run -- release-files --out "$rel"
 check "release-files again: refused, nothing overwritten (exit 1)" "[ $rc -eq 1 ] && has 'never overwritten' && [ \"\$(sha '$rel/SHA256SUMS')\" = '$before' ]"
@@ -221,16 +232,22 @@ run -- chart-if-new --out "$tmp/chart-out" --registry docker.io
 check "chart-if-new --registry docker.io: refused (exit 2)" "[ $rc -eq 2 ]"
 
 # --- stack-smoke: refusals -----------------------------------------------------------------
-run -- stack-smoke --version 0.1 --work "$tmp/ss"
+run -- stack-smoke --version 0.1 --release "$rel" --work "$tmp/ss"
 check "stack-smoke with a bad version: refused (exit 2)" "[ $rc -eq 2 ]"
-run -- stack-smoke --version 0.1.0 --work relative/ss
+run -- stack-smoke --version 0.1.0 --work "$tmp/ss"
+check "stack-smoke without --release (the npm tarballs): refused (exit 2), nothing made" "[ $rc -eq 2 ] && [ ! -e '$tmp/ss' ]"
+run -- stack-smoke --version 0.1.0 --release "$tmp/no-such-release" --work "$tmp/ss"
+check "stack-smoke with a missing --release folder: refused (exit 2)" "[ $rc -eq 2 ] && [ ! -e '$tmp/ss' ]"
+run -- stack-smoke --version 0.1.0 --release "$tmp/rel2" --work "$tmp/ss"
+check "stack-smoke with no CLI tarball in --release: exit 1 before anything starts" "[ $rc -eq 1 ] && has 'exactly one telflo-cli-<version>.tgz' && [ ! -e '$tmp/ss' ]"
+run -- stack-smoke --version 0.1.0 --release "$rel" --work relative/ss
 check "stack-smoke with a relative --work: refused (exit 2)" "[ $rc -eq 2 ]"
 for p in telflo telflo-dev telflo-platform; do
-  run -- stack-smoke --version 0.1.0 --work "$tmp/ss-$p" --project "$p"
+  run -- stack-smoke --version 0.1.0 --release "$rel" --work "$tmp/ss-$p" --project "$p"
   check "stack-smoke --project $p: refused before anything starts (exit 2)" "[ $rc -eq 2 ] && [ ! -e '$tmp/ss-$p' ]"
 done
 mkdir -p "$tmp/ss-full"; : >"$tmp/ss-full/x"
-run -- stack-smoke --version 0.1.0 --work "$tmp/ss-full"
+run -- stack-smoke --version 0.1.0 --release "$rel" --work "$tmp/ss-full"
 check "stack-smoke on a work folder that isn't empty: refused (exit 2)" "[ $rc -eq 2 ]"
 
 # --- archive-smoke, kind-smoke: a copy of steps.sh beside stand-in smokes ---------------------
@@ -380,6 +397,7 @@ n=1; for i in api web otelcol-validator otelcol-testing ottl-evaluator; do print
 mkdir -p "$tmp/chartsrc/telflo"
 printf 'apiVersion: v2\nname: telflo\nversion: 0.1.0\nappVersion: "0.1.0"\n' >"$tmp/chartsrc/telflo/Chart.yaml"
 (cd "$tmp/chartsrc" && tar -czf "$rel/telflo-0.1.0.tgz" telflo)
+"$shell" "$root/scripts/release/npm.sh" record --release "$rel" --out "$rel/npm.txt" >/dev/null 2>&1
 mkdir -p "$tmp/gbin"
 # The stand-in gh: `api` answers GitHub's git/ref and git/tags replies for v0.1.0 (its tag object
 # naming $GH_STANDIN_COMMIT), `release view` (absent unless GH_STANDIN_EXISTS) and `release create`.
@@ -415,8 +433,8 @@ rm -f "$logs/gh.log"
 run "${GR[@]}" -- github-release --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
 # shellcheck disable=SC2034 # read by check's eval
 create_line="$(grep '^release create' "$logs/gh.log" 2>/dev/null || true)"
-check "github-release: gh release create v0.1.0 --verify-tag, with the archive, create-secrets.sh, install.sh and SHA256SUMS (exit 0)" \
-  "[ $rc -eq 0 ] && printf '%s' \"\$create_line\" | grep -qE '^release create v0\\.1\\.0 --repo telflo/telflo --verify-tag --title Telflo 0\\.1\\.0 --notes-file [^ ]+ $rel/telflo-compose-0\\.1\\.0\\.tar\\.gz $rel/create-secrets\\.sh $rel/install\\.sh $rel/SHA256SUMS\$'"
+check "github-release: gh release create v0.1.0 --verify-tag, with the archive, create-secrets.sh, install.sh, SHA256SUMS, the npm tarballs and npm.txt (exit 0)" \
+  "[ $rc -eq 0 ] && printf '%s' \"\$create_line\" | grep -qE '^release create v0\\.1\\.0 --repo telflo/telflo --verify-tag --title Telflo 0\\.1\\.0 --notes-file [^ ]+ $rel/telflo-compose-0\\.1\\.0\\.tar\\.gz $rel/create-secrets\\.sh $rel/install\\.sh $rel/SHA256SUMS $rel/telflo-cli-1\\.2\\.3\\.tgz $rel/telflo-mcp-0\\.4\\.5\\.tgz $rel/npm\\.txt\$'"
 check "github-release: a normal release, never --draft or --prerelease; no token on argv" \
   "! grep -qE -- '--draft|--prerelease' '$logs/gh.log' && ! grep -qF '$token' '$logs/gh.log'"
 check "github-release: GitHub's API asked for the tag's ref, then its tag object, before the Release was made" \
@@ -439,6 +457,20 @@ sed 's/^TELFLO_VERSION=.*/TELFLO_VERSION="0.0.9"/' "$tmp/is.keep" >"$rel/install
 run "${GR[@]}" -- github-release --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
 check "github-release with an install.sh naming another version: exit 1, no Release" "[ $rc -eq 1 ] && has \"install.sh doesn't name the version 0.1.0\""
 cp "$tmp/is.keep" "$rel/install.sh"
+mv "$rel/npm.txt" "$tmp/npm.keep"
+: >"$logs/gh.log"
+run "${GR[@]}" -- github-release --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
+check "github-release without npm.txt: exit 1, no Release" "[ $rc -eq 1 ] && has 'npm.txt is missing' && ! grep -q '^release ' '$logs/gh.log'"
+sed '1s/1\.2\.3/1.2.4/' "$tmp/npm.keep" >"$rel/npm.txt"
+run "${GR[@]}" -- github-release --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
+check "github-release with an npm.txt that isn't the tarballs' record: exit 1, no Release" \
+  "[ $rc -eq 1 ] && has \"npm.txt isn't the record of\" && ! grep -q '^release ' '$logs/gh.log'"
+mv "$tmp/npm.keep" "$rel/npm.txt"
+cp "$rel/telflo-mcp-0.4.5.tgz" "$tmp/mcp.keep"; printf 'x' >>"$rel/telflo-mcp-0.4.5.tgz"
+run "${GR[@]}" -- github-release --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
+check "github-release with an npm tarball that doesn't match SHA256SUMS: exit 1, no Release" \
+  "[ $rc -eq 1 ] && has \"telflo-mcp-0.4.5.tgz doesn't match SHA256SUMS\" && ! grep -q '^release ' '$logs/gh.log'"
+cp "$tmp/mcp.keep" "$rel/telflo-mcp-0.4.5.tgz"
 
 # --- github-release --draft (stand-in gh): the stage's draft, with its record --------------------
 record_of() { # <oci dir> <chart digest> <package sha256>: a stage's digests.txt
@@ -465,8 +497,8 @@ record_of "$gh_oci" "$SEVENS" "$chart_sum" >"$rel/digests.txt"
 run "${GR[@]}" -- github-release --draft --tag v0.1.0 --commit "$gr_commit" --oci "$gh_oci" --release "$rel"
 # shellcheck disable=SC2034 # read by check's eval
 create_line="$(grep '^release create' "$logs/gh.log" 2>/dev/null || true)"
-check "github-release --draft: gh release create v0.1.0 --verify-tag --draft, with the four files and digests.txt (exit 0)" \
-  "[ $rc -eq 0 ] && printf '%s' \"\$create_line\" | grep -qE '^release create v0\\.1\\.0 --repo telflo/telflo --verify-tag --draft --title Telflo 0\\.1\\.0 --notes-file [^ ]+ $rel/telflo-compose-0\\.1\\.0\\.tar\\.gz $rel/create-secrets\\.sh $rel/install\\.sh $rel/SHA256SUMS $rel/digests\\.txt\$' && has 'the finalize workflow publishes it'"
+check "github-release --draft: gh release create v0.1.0 --verify-tag --draft, with the files, npm.txt and digests.txt (exit 0)" \
+  "[ $rc -eq 0 ] && printf '%s' \"\$create_line\" | grep -qE '^release create v0\\.1\\.0 --repo telflo/telflo --verify-tag --draft --title Telflo 0\\.1\\.0 --notes-file [^ ]+ $rel/telflo-compose-0\\.1\\.0\\.tar\\.gz $rel/create-secrets\\.sh $rel/install\\.sh $rel/SHA256SUMS $rel/telflo-cli-1\\.2\\.3\\.tgz $rel/telflo-mcp-0\\.4\\.5\\.tgz $rel/npm\\.txt $rel/digests\\.txt\$' && has 'the finalize workflow publishes it'"
 check "github-release --draft: never a prerelease, the tag asked of GitHub first, no token on argv" \
   "! grep -q -- '--prerelease' '$logs/gh.log' && [ \"\$(grep -n '' '$logs/gh.log' | grep -E 'git/ref/tags/v0\\.1\\.0\$' | cut -d: -f1)\" = 1 ] && ! grep -qF '$token' '$logs/gh.log'"
 rm -f "$rel/digests.txt"
@@ -491,8 +523,10 @@ g() { git -c user.name=steps-test -c user.email=steps-test@example.invalid -c ta
   -c init.defaultBranch=main -c core.hooksPath=/dev/null "$@"; }
 fsrc="$tmp/fin-src"
 g init -q "$fsrc"
-mkdir -p "$fsrc/charts/telflo"
+mkdir -p "$fsrc/charts/telflo" "$fsrc/telflo-core/apps/cli" "$fsrc/telflo-core/apps/mcp"
 printf 'apiVersion: v2\nname: telflo\nversion: 0.1.0\nappVersion: "0.1.0"\n' >"$fsrc/charts/telflo/Chart.yaml"
+printf '{"name":"@telflo/cli","version":"0.3.1"}\n' >"$fsrc/telflo-core/apps/cli/package.json"
+printf '{"name":"@telflo/mcp","version":"0.1.0"}\n' >"$fsrc/telflo-core/apps/mcp/package.json"
 g -C "$fsrc" add -A && g -C "$fsrc" commit -qm one
 fc1="$(g -C "$fsrc" rev-parse HEAD)"
 g -C "$fsrc" tag -a v0.1.0 -m "telflo 0.1.0"
@@ -506,7 +540,7 @@ fin="$tmp/fin"
 g clone -q "$fsrc" "$fin"
 g -C "$fin" fetch -q --tags origin
 mkdir -p "$fin/scripts/release"
-for f in steps.sh version.sh oci.sh github-tag.sh; do cp "$root/scripts/release/$f" "$fin/scripts/release/"; done
+for f in steps.sh version.sh oci.sh github-tag.sh npm.sh; do cp "$root/scripts/release/$f" "$fin/scripts/release/"; done
 FZ="$tmp/fz"; mkdir -p "$FZ" "$tmp/fzbin"
 ftag_sha=abababababababababababababababababababab
 cat >"$tmp/fzbin/gh" <<'GH'
@@ -528,8 +562,10 @@ case "$1 $2" in
     assets='[]'; [ ! -f "$FZ/digests.txt" ] || assets='[{"name":"telflo-compose-0.1.0.tar.gz"},{"name":"digests.txt"}]'
     printf '{"tagName":"%s","isDraft":%s,"assets":%s}\n' "$3" "$([ "$(cat "$FZ/state")" = draft ] && echo true || echo false)" "$assets" ;;
   "release download")
-    dir=""; while [ $# -gt 0 ]; do [ "$1" = --dir ] && dir="$2"; shift; done
-    mkdir -p "$dir" && cp "$FZ/digests.txt" "$dir/digests.txt" ;;
+    dir=""; pattern=""
+    while [ $# -gt 0 ]; do [ "$1" = --dir ] && dir="$2"; [ "$1" = --pattern ] && pattern="$2"; shift; done
+    [ -f "$FZ/$pattern" ] || { echo "no assets match the file pattern" >&2; exit 1; }
+    mkdir -p "$dir" && cp "$FZ/$pattern" "$dir/$pattern" ;;
   "release edit") echo published >"$FZ/state" ;;
   *) echo "UNEXPECTED $*" >>"$FZ/gh.log"; exit 97 ;;
 esac
@@ -544,7 +580,10 @@ frun() { # <env assignments...> -- <args...>: the clone's steps.sh; sets rc, out
   : >"$FZ/gh.log"
   out="$(env TMPDIR="$tmp/t" DOCKER_CONFIG="$tmp/stub" ${envs[@]+"${envs[@]}"} "$shell" "$fin/scripts/release/steps.sh" "$@" 2>&1 </dev/null)"; rc=$?
 }
-fz_reset() { rm -f "$FZ/latest" "$FZ/digests.txt"; echo draft >"$FZ/state"; record_of "$gh_oci" "$SEVENS" "$chart_sum" >"$FZ/digests.txt"; rm -rf "$tmp/fout"; mkdir -p "$tmp/fout"; }
+fz_reset() {
+  rm -f "$FZ/latest" "$FZ/digests.txt" "$FZ/npm.txt"; echo draft >"$FZ/state"; record_of "$gh_oci" "$SEVENS" "$chart_sum" >"$FZ/digests.txt"
+  cp "$rel/npm.txt" "$FZ/npm.txt"; rm -rf "$tmp/fout"; mkdir -p "$tmp/fout"
+}
 fz_reset
 frun -- finalize-check --version 0.1.0 --out "$tmp/fout"
 check "finalize-check outside Actions: refused (exit 2)" "[ $rc -eq 2 ] && has 'GitHub Actions job only'"
@@ -557,10 +596,22 @@ for bad in 0.1 v0.1.0 "\$(echo EXPANDED)"; do
   check "finalize-check --version '$bad': refused (exit 2), nothing expanded" "[ $rc -eq 2 ] && ! has EXPANDED && [ ! -s '$FZ/gh.log' ]"
 done
 frun "${FIN[@]}" -- finalize-check --version 0.1.0 --out "$tmp/fout"
-check "finalize-check: the tag on main, annotated on GitHub, the draft's digests.txt downloaded into <out> (exit 0)" \
-  "[ $rc -eq 0 ] && cmp -s '$tmp/fout/digests.txt' '$FZ/digests.txt' && has 'v0.1.0 is the annotated tag $ftag_sha of $fc1, on main' && [ \"\$(printf '%s\n' \"\$out\" | tail -n 1)\" = '$tmp/fout/digests.txt' ]"
+check "finalize-check: the tag on main, annotated on GitHub, the draft's digests.txt and npm.txt downloaded into <out> (exit 0)" \
+  "[ $rc -eq 0 ] && cmp -s '$tmp/fout/digests.txt' '$FZ/digests.txt' && cmp -s '$tmp/fout/npm.txt' '$FZ/npm.txt' && has 'v0.1.0 is the annotated tag $ftag_sha of $fc1, on main' \
+   && [ \"\$(printf '%s\n' \"\$out\" | tail -n 2 | tr '\n' ' ')\" = '$tmp/fout/digests.txt $tmp/fout/npm.txt ' ]"
 frun "${FIN[@]}" -- finalize-check --version 0.1.0 --out "$tmp/fout"
 check "finalize-check again: <out>/digests.txt never overwritten (exit 1)" "[ $rc -eq 1 ] && has 'never overwritten'"
+fz_reset; rm -f "$FZ/npm.txt"
+frun "${FIN[@]}" -- finalize-check --version 0.1.0 --out "$tmp/fout"
+check "finalize-check with a draft that holds no npm.txt: refused (exit 1), nothing written" \
+  "[ $rc -eq 1 ] && has \"npm.txt couldn't be downloaded\" && [ ! -e '$tmp/fout/digests.txt' ] && [ ! -e '$tmp/fout/npm.txt' ]"
+fz_reset; sed -n 2p "$rel/npm.txt" >"$FZ/npm.txt"; sed -n 1p "$rel/npm.txt" >>"$FZ/npm.txt"
+frun "${FIN[@]}" -- finalize-check --version 0.1.0 --out "$tmp/fout"
+check "finalize-check with a draft whose npm.txt isn't a stage's npm record: refused (exit 1), nothing written" \
+  "[ $rc -eq 1 ] && has \"npm.txt isn't a stage's npm record\" && [ ! -e '$tmp/fout/digests.txt' ] && [ ! -e '$tmp/fout/npm.txt' ]"
+fz_reset; : >"$tmp/fout/npm.txt"
+frun "${FIN[@]}" -- finalize-check --version 0.1.0 --out "$tmp/fout"
+check "finalize-check with <out>/npm.txt there already: never overwritten (exit 1)" "[ $rc -eq 1 ] && has 'npm.txt exists already' && [ ! -s '$tmp/fout/npm.txt' ]"
 fz_reset; rm -f "$FZ/state"
 frun "${FIN[@]}" -- finalize-check --version 0.1.0 --out "$tmp/fout"
 check "finalize-check with no draft Release: refused (exit 1), nothing downloaded" "[ $rc -eq 1 ] && has 'there is no draft Release v0.1.0' && [ ! -e '$tmp/fout/digests.txt' ]"
@@ -635,6 +686,8 @@ GH
 chmod +x "$tmp/abbin/gh"
 export AB
 AR=(PATH="$tmp/abbin:$PATH")
+# npm: a closed port on 127.0.0.1, so abandon-stage's npm check never leaves this machine.
+NPM_DEAD="http://127.0.0.1:$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')/"
 hex() { printf '%064d' "$1"; }
 # versions <file> <id:tag[,tag]...>...: a page of package versions (two pages when a fifth is given).
 versions() {
@@ -667,16 +720,16 @@ ab_reset() {
 }
 deletes() { grep -c -- '-X DELETE' "$AB/gh.log" 2>/dev/null || true; }
 ab_reset
-run "${ACTIONS[@]}" "${AR[@]}" -- abandon-stage --version 0.1.0
+run "${ACTIONS[@]}" "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD"
 check "abandon-stage in a GitHub Actions job: refused (exit 2), nothing asked" "[ $rc -eq 2 ] && has 'a workflow never abandons a stage' && [ ! -s '$AB/gh.log' ]"
 for bad in 0.1 v0.1.0 "\$(echo EXPANDED)"; do
-  run "${AR[@]}" -- abandon-stage --version "$bad"
+  run "${AR[@]}" -- abandon-stage --version "$bad" --npm-registry "$NPM_DEAD"
   check "abandon-stage --version '$bad': refused (exit 2), nothing asked" "[ $rc -eq 2 ] && ! has EXPANDED && [ ! -s '$AB/gh.log' ]"
 done
-run "${AR[@]}" -- abandon-stage --version 0.1.0 --dry-run
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD" --dry-run
 check "abandon-stage --dry-run: what it would delete listed (the six staged versions, the fallback tag's, the draft), nothing deleted (exit 0)" \
   "[ $rc -eq 0 ] && [ \$(deletes) -eq 0 ] && [ \$(printf '%s\n' \"\$out\" | grep -c 'to delete: ghcr.io/telflo/telflo-staging/') -eq 7 ] && has 'to delete: the draft Release v0.1.0' && has 'dry run: nothing deleted' && ! grep -q '^release delete' '$AB/gh.log'"
-run "${AR[@]}" -- abandon-stage --version 0.1.0
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD"
 # shellcheck disable=SC2034 # read by check's eval
 want_deletes="$(for p in api:11 api:13 otelcol-testing:21 otelcol-validator:31 ottl-evaluator:41 web:51 charts%2Ftelflo:91; do
   echo "api --hostname github.com -H Accept: application/vnd.github+json -X DELETE orgs/telflo/packages/container/telflo-staging%2F${p%%:*}/versions/${p#*:}"; done)"
@@ -687,33 +740,55 @@ check "abandon-stage: the draft Release deleted, never its tag; the owner told t
 check "abandon-stage: every public package asked before anything was deleted" \
   "[ \"\$(grep -n 'container/telflo%2F' '$AB/gh.log' | tail -n 1 | cut -d: -f1)\" -lt \"\$(grep -n -- '-X DELETE' '$AB/gh.log' | head -n 1 | cut -d: -f1)\" ]"
 ab_reset; versions "$AB/telflo%2Fweb.json" "50:0.0.9" "52:0.1.0"
-run "${AR[@]}" -- abandon-stage --version 0.1.0
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD"
 check "abandon-stage when a public image holds the version: refused (exit 1), spent, nothing deleted" \
   "[ $rc -eq 1 ] && has 'ghcr.io/telflo/telflo/web:0.1.0 is public' && has 'nothing deleted' && [ \$(deletes) -eq 0 ] && ! grep -q '^release delete' '$AB/gh.log'"
 ab_reset; echo published >"$AB/release"
-run "${AR[@]}" -- abandon-stage --version 0.1.0
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD"
 check "abandon-stage when the Release is published: refused (exit 1), nothing deleted" \
   "[ $rc -eq 1 ] && has 'the Release v0.1.0 is published' && [ \$(deletes) -eq 0 ]"
 ab_reset; versions "$AB/telflo-staging%2Fweb.json" "51:0.1.0,keep" "52:0.0.8"
-run "${AR[@]}" -- abandon-stage --version 0.1.0
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD"
 check "abandon-stage when a staged version holds another tag too: refused (exit 1), nothing deleted" \
   "[ $rc -eq 1 ] && has 'also holds the tag(s) keep' && [ \$(deletes) -eq 0 ]"
 ab_reset; rm -f "$AB/telflo-staging%2Fottl-evaluator.json"; printf '[]\n' >"$AB/telflo-staging%2Fweb.json"
-run "${AR[@]}" -- abandon-stage --version 0.1.0
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD"
 check "abandon-stage with a staged package missing (404) or holding no 0.1.0: the rest deleted (exit 0)" \
   "[ $rc -eq 0 ] && has 'there is no package telflo-staging/ottl-evaluator' && has 'telflo-staging/web holds no version tagged 0.1.0' && [ \$(deletes) -eq 5 ]"
 ab_reset; printf '[{"id":1,"name":"sha256:%s","metadata":{"container":{"tags":["0.1.0"]}}}][{"id":2,"name":"sha256:%s","metadata":{"container":{"tags":["0.0.1"]}}}]\n' "$(hex 1)" "$(hex 2)" >"$AB/telflo-staging%2Fweb.json"
-run "${AR[@]}" -- abandon-stage --version 0.1.0 --dry-run
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD" --dry-run
 check "abandon-stage reads every page gh --paginate gives (two JSON arrays)" "[ $rc -eq 0 ] && has 'telflo-staging/web version 1 '"
 ab_reset; printf '{"message":"x"}\n' >"$AB/telflo-staging%2Fweb.json"
-run "${AR[@]}" -- abandon-stage --version 0.1.0
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD"
 check "abandon-stage with an answer that isn't a list of versions: refused (exit 1), nothing deleted" "[ $rc -eq 1 ] && has \"isn't a list of versions\" && [ \$(deletes) -eq 0 ]"
 ab_reset; : >"$AB/api-fails"
-run "${AR[@]}" -- abandon-stage --version 0.1.0
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD"
 check "abandon-stage when GitHub's API fails (not a 404): refused (exit 1), nothing deleted" "[ $rc -eq 1 ] && has \"didn't answer for the package\" && [ \$(deletes) -eq 0 ]"
 ab_reset; for f in "$AB"/telflo-staging*.json; do printf '[]\n' >"$f"; done; rm -f "$AB/release"
-run "${AR[@]}" -- abandon-stage --version 0.1.0
+run "${AR[@]}" -- abandon-stage --version 0.1.0 --npm-registry "$NPM_DEAD"
 check "abandon-stage with nothing staged and no draft: nothing to abandon (exit 0)" "[ $rc -eq 0 ] && has 'nothing to abandon' && [ \$(deletes) -eq 0 ]"
+# npm, from the throwaway repository (its v0.1.0 holds the CLI 0.3.1 and the MCP server 0.1.0) and
+# a stand-in registry: the CLI on next only (spent), the MCP server latest (an earlier release's).
+npmreg="$tmp/npmreg"; mkdir -p "$npmreg/@telflo"
+printf '{"name":"@telflo/cli","versions":{"0.0.0":{},"0.3.1":{}},"dist-tags":{"latest":"0.0.0","next":"0.3.1"}}\n' >"$npmreg/@telflo/cli"
+printf '{"name":"@telflo/mcp","versions":{"0.1.0":{}},"dist-tags":{"latest":"0.1.0"}}\n' >"$npmreg/@telflo/mcp"
+npm_port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+python3 -I -m http.server "$npm_port" --bind 127.0.0.1 --directory "$npmreg" >"$tmp/npmreg.log" 2>&1 &
+npm_server=$!
+disown "$npm_server" 2>/dev/null || true
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do curl -s -o /dev/null "http://127.0.0.1:$npm_port/" && break; sleep 0.25; done
+ab_reset
+out="$(env TMPDIR="$tmp/t" "${AR[@]}" "$shell" "$fin/scripts/release/steps.sh" abandon-stage --version 0.1.0 --dry-run --npm-registry "http://127.0.0.1:$npm_port/" 2>&1 </dev/null)"; rc=$?
+check "abandon-stage: the stage's CLI version on npm's next only: spent, the deprecate command printed, npm never written" \
+  "[ $rc -eq 0 ] && has '@telflo/cli@0.3.1 is on npm (dist-tags: next) and was never released' && has 'npm deprecate @telflo/cli@0.3.1' && has '@telflo/mcp@0.1.0 is @telflo/mcp'\''s latest' && has 'dry run: nothing deleted'"
+ab_reset
+out="$(env TMPDIR="$tmp/t" "${AR[@]}" "$shell" "$fin/scripts/release/steps.sh" abandon-stage --version 0.1.0 --dry-run --npm-registry "$NPM_DEAD" 2>&1 </dev/null)"; rc=$?
+check "abandon-stage when npm doesn't answer: said so, the abandon goes on" "[ $rc -eq 0 ] && has \"npm couldn't be checked for every package\" && has 'dry run: nothing deleted'"
+ab_reset
+out="$(env TMPDIR="$tmp/t" "${AR[@]}" "$shell" "$fin/scripts/release/steps.sh" abandon-stage --version 0.3.0 --dry-run --npm-registry "$NPM_DEAD" 2>&1 </dev/null)"; rc=$?
+check "abandon-stage for a version the checkout holds no tag of: npm not checked, said so" \
+  "[ $rc -eq 0 ] && has \"this checkout has no tag v0.3.0: the npm packages weren't checked\""
+kill "$npm_server" 2>/dev/null
 
 # --- against a throwaway registry: collector-archive, chart-if-new --------------------------
 reg_ok=false
@@ -758,7 +833,7 @@ if $reg_ok; then
   run "${RC[@]}" -- digests --oci "$gh_oci" --version 0.1.0 --chart "$dg/telflo-0.1.0.tgz" --out "$dg/digests.txt" --registry "$REG"
   check "digests: a stage's record written: the images' digest files, the staged chart's OCI digest, its package's sha256 (exit 0)" \
     "[ $rc -eq 0 ] && [ \"\$(cat '$dg/digests.txt')\" = \"\$(record_of '$gh_oci' '$staged_chart' 'sha256:$(sha "$dg/telflo-0.1.0.tgz")')\" ] && has '$REG/telflo/telflo-staging/charts/telflo:0.1.0 $staged_chart'"
-  "$shell" "$root/scripts/release/release-notes.sh" --oci "$gh_oci" --chart "$dg/telflo-0.1.0.tgz" --version 0.1.0 >"$dg/notes.md" 2>/dev/null
+  "$shell" "$root/scripts/release/release-notes.sh" --oci "$gh_oci" --chart "$dg/telflo-0.1.0.tgz" --version 0.1.0 --npm "$rel/npm.txt" >"$dg/notes.md" 2>/dev/null
   notes_match=true
   for i in api otelcol-testing otelcol-validator ottl-evaluator web; do
     grep -qF "| \`ghcr.io/telflo/telflo/$i:0.1.0\` | \`$(awk -v n="$i" '$1 == n { print $2 }' "$dg/digests.txt")\` |" "$dg/notes.md" || notes_match=false

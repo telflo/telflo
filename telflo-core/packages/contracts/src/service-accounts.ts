@@ -131,8 +131,8 @@ export const ServiceAccountNameSchema = nameSchema("Service account name is requ
 /** A token's name: the account's rule. */
 export const ApiTokenNameSchema = nameSchema("Token name is required", API_TOKEN_NAME_MAXIMUM_LENGTH);
 
-const uuid = z.string().uuid();
-const instant = z.string().datetime();
+const uuid = z.uuid();
+const instant = z.iso.datetime();
 
 /** The admin who created an account, or null once that user is hard-deleted. */
 export const ServiceAccountCreatorSchema = z.object({ userId: uuid, email: z.string() }).strict();
@@ -233,7 +233,8 @@ export const CreateApiTokenRequestSchema = z
     name: ApiTokenNameSchema,
     access: ApiTokenAccessSchema,
     expiresInDays: z
-      .number({ invalid_type_error: API_TOKEN_EXPIRY_DAYS_MESSAGE })
+      // A number the wrong type is these words; a missing one keeps zod's own.
+      .number({ error: (issue) => (issue.input === undefined ? undefined : API_TOKEN_EXPIRY_DAYS_MESSAGE) })
       .int(API_TOKEN_EXPIRY_DAYS_MESSAGE)
       .min(1, API_TOKEN_EXPIRY_DAYS_MESSAGE)
       .max(API_TOKEN_EXPIRY_DAYS_MAXIMUM, API_TOKEN_EXPIRY_DAYS_MESSAGE)

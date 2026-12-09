@@ -133,8 +133,8 @@ describe("NAME_PATTERN", () => {
 });
 
 /** The keys of a zod object, through any nullable wrapper. */
-function keysOf(schema: z.ZodTypeAny): string[] {
-  const inner = schema instanceof z.ZodNullable ? (schema.unwrap() as z.ZodTypeAny) : schema;
+function keysOf(schema: z.ZodType): string[] {
+  const inner = schema instanceof z.ZodNullable ? (schema.unwrap() as z.ZodType) : schema;
   if (!(inner instanceof z.ZodObject)) throw new Error("not an object schema");
   return Object.keys(inner.shape as Record<string, unknown>).sort();
 }

@@ -2071,9 +2071,11 @@ The steps for whoever releases are in `docs/releasing.md`.
 Three workflows publish, and nothing else does:
 `.github/workflows/release.yml`, on a `v*` tag, stages a release (the five
 platform images and the chart `telflo` in `ghcr.io/telflo/telflo-staging`,
-and a draft GitHub Release); `.github/workflows/finalize.yml`, started by
-hand once the end-to-end tests have passed on that stage, copies the same
-bytes by digest to `ghcr.io/telflo/telflo` and publishes the Release; and
+the CLI `@telflo/cli` and the MCP server `@telflo/mcp` on npm under the
+dist-tag `next`, and a draft GitHub Release); `.github/workflows/finalize.yml`,
+started by hand once the end-to-end tests have passed on that stage, copies
+the same bytes by digest to `ghcr.io/telflo/telflo`, moves npm's `latest` to
+the staged versions and publishes the Release; and
 `.github/workflows/collector.yml`, started by hand, publishes the collector
 images and the supervisor-collector chart. Every step of each is tool
 setup, moving artifacts, or one call of a committed script, so each rule
@@ -2082,9 +2084,17 @@ below is held by a script and its self-test, and
 files themselves.
 
 - **The job's own `GITHUB_TOKEN`, and nothing else.** No repository or
-  organization secret, no personal token, no deploy key: a publish logs
-  in to GHCR with the token GitHub makes for that job and revokes when it
-  ends (`docker/login-action`; `helm registry login --password-stdin`).
+  organization secret, no personal token, no deploy key, no npm token: a
+  publish logs in to GHCR with the token GitHub makes for that job and
+  revokes when it ends (`docker/login-action`; `helm registry login
+  --password-stdin`), and publishes to npm through npm's trusted
+  publishing, which trades the job's OIDC token for a short-lived npm one
+  that only the configured package, workflow file (`release.yml` to
+  publish, `finalize.yml` to move a dist-tag) and environment (`release`)
+  can get. `scripts/release/npm.sh` refuses to run with `NODE_AUTH_TOKEN`,
+  `NPM_TOKEN` or any `npm_config_*` set, and runs npm from an empty folder
+  with a temporary HOME, user config and cache, the registry named on its
+  command line.
   The repository's default token is read-only, and Actions may not create
   or approve pull requests (repository settings, `docs/releasing.md`).
 - **Least privilege.** The top-level `permissions: {}`; each job asks for
@@ -2092,7 +2102,8 @@ files themselves.
   read` (they read the packages); only the jobs that publish hold
   `packages: write`, and only the release workflow's `publish` and the
   finalize workflow's job `contents: write` (the draft GitHub Release, and
-  publishing it).
+  publishing it) and `id-token: write` (npm's trusted publishing): no other
+  job, and nothing in `ci.yml` or `collector.yml`, can get an OIDC token.
 - **The triggers.** `release.yml` runs only on `push: tags: ["v*"]`;
   `collector.yml` only on `workflow_dispatch`, from `main`, its `publish`
   input false by default; `finalize.yml` only on `workflow_dispatch`, from
@@ -2107,9 +2118,11 @@ files themselves.
   never promoted by mistake). Pushing the tag is the maintainers' yes to
   stage. The publishing jobs run in the protected `release` environment
   (admitting only `v*` tags and `main`), whose required reviewer, a
-  maintainer, must approve each one: the stage, and again the finalize
-  that makes it public. A collector run with `publish: true` is a
-  maintainer's yes alike.
+  maintainer, must approve each one: the stage (which publishes the npm
+  versions under `next`), and again the finalize that makes it public (and
+  moves `latest`). npm's trusted publishers name that environment, so a
+  run that skipped the approval couldn't publish either. A collector run
+  with `publish: true` is a maintainer's yes alike.
 - **Two fixed namespaces, and nothing else.** The release scripts name a
   repository only through `scripts/release/oci.sh`'s
   `telflo_namespace_path`: `telflo` is `ghcr.io/telflo/telflo` (what users
@@ -2121,6 +2134,17 @@ files themselves.
   and the Compose file's `TELFLO_IMAGE_REGISTRY` default to the public
   registry, and point an end-to-end test at the stage only at install
   time.
+- **npm: two packages, two dist-tags.** The npm steps
+  (`scripts/release/npm.sh`) name only `@telflo/cli` and `@telflo/mcp`, on
+  `https://registry.npmjs.org/` (a loopback registry for the self-test
+  only). The stage publishes with `--tag next` only, and `latest` moves
+  only in the finalize, to the versions the draft's `npm.txt` records,
+  never down to a lower version than `latest` already is. A version npm
+  holds is never published again: one there with the same bytes (npm's
+  sha512 `integrity`) is skipped, one with other bytes fails the run in the
+  package job, before anything is staged. npm itself is `tools.lock`'s
+  pinned tarball (11.21.3), checked by `tools.sh` like crane, never the
+  runner's.
 - **Every action pinned by its full commit SHA**, its version in a
   comment, and the same SHA as the opamp-server's workflow where the action
   is the same. The repository's Actions setting allows only the selected
@@ -2195,7 +2219,14 @@ files themselves.
   version's content digest with the file's sha256 first.
   `scripts/release/pull-back.sh` compares once more before the draft
   GitHub Release is made, and `steps.sh digests` records the staged digests
-  in its `digests.txt`. The finalize workflow builds, packages and re-tags
+  in its `digests.txt`. The npm tarballs are packed once, in the package
+  job; the stack smoke installs the CLI's from that artifact (and both pass
+  the package check); the publish job publishes those same files, reads
+  each version back (its integrity the file's, a SLSA provenance
+  attestation on it) and records them in `npm.txt`, which `steps.sh
+  github-release` checks is exactly the tarballs' record before the draft
+  holds it. The finalize checks each recorded version's integrity and
+  provenance on npm before it moves `latest`. The finalize workflow builds, packages and re-tags
   nothing: its only inputs are the version and that `digests.txt`
   (`check-workflows.sh` holds its `run:` steps to the copy, the checks and
   their setup). `scripts/release/promote.sh` checks the whole stage against
@@ -2211,7 +2242,12 @@ files themselves.
   workflow (no workflow token can delete a package version), refuses when
   anything of the version is public, and deletes only the staged versions
   tagged with it (and their referrers' fallback tags) and the draft
-  Release: never a tag, never a public package version.
+  Release: never a tag, never a public package version. It never writes to
+  npm: an npm version the stage published stays published (npm never frees
+  a version, even after an unpublish), so it lists each one, read only
+  (`npm.sh spent`), and prints the `npm deprecate` command a maintainer
+  runs with their own login once the fix replaces that version (one the
+  fix doesn't change is reused by the next stage, the same bytes).
 - **One run at a time.** The workflow's concurrency group, never canceled
   part way and shared with the finalize workflow, keeps two runs of a
   version from both passing the "absent" check before either pushes, and a
@@ -2248,6 +2284,10 @@ files themselves.
   comes from the same Release, so it catches a broken download, not a
   changed Release; docs/compose.md says so and shows how to read the
   script before running it.
+- **A bad npm version is deprecated**, by a maintainer with their own npm
+  login and its two-factor authentication (never a workflow, never an
+  agent), and its fix is the package's next version: unpublishing wouldn't
+  free the number.
 - **A bad version is deleted.** A package's visibility covers every
   version, so a version found bad is deleted from GHCR, with the
   `sha256-<digest>` tags crane leaves beside its images (the OCI
@@ -3185,7 +3225,7 @@ role and their drafts, in any organization they belong to.
   sign-out everywhere, and an email on a create, were left for later.
 - **`X-Telflo-Org`** names the organization on each request (an id only:
   it is never logged). Missing where a route needs it (every route but
-  `/whoami` and `/orgs`), or not a uuid wherever it is sent: `400
+  `/whoami`, `/orgs` and the flows), or not a uuid wherever it is sent: `400
   organization_required`. Then the person's live membership in that live organization is
   read on every request, with no cache (`findLiveMembershipRole`), so a
   removal or a role change takes effect on the next request. **One 403**:
@@ -3240,7 +3280,7 @@ checks.
   residue).
 
 **Install replies are bearer replies.**
-`POST /api/public/v1/fleets/{fleetId}/install` answers a ready command
+`POST /api/public/v1/fleets/{fleetId}/install-commands` answers a ready command
 holding the fleet's default token's bearer (docker), the bearer and a
 quick-deploy link's secret (linux), or a Helm values link's secret, whose
 download answers the bearer (kubernetes): a secret on every platform. A
@@ -3347,10 +3387,11 @@ the CLI acts with.
 
 **Nothing prints a token**, not even its prefix (`whoami` names the token by
 its name). There is no verbose or debug mode: nothing prints a request, a
-header or a reply's body. Errors are fixed words (`src/output.ts`,
-`src/api.ts`): the envelope's `message` (the API's own fixed words), or the
-CLI's by status for anything else (the gateway's HTML `413`, `502` and
-`504`, "Unexpected reply (HTTP n)."); a network error names the origin only.
+header or a reply's body. Errors are fixed words (`src/output.ts`, and
+`@telflo/client`'s errors): the envelope's `message` (the API's own fixed
+words), or the client's by status for anything else (the gateway's HTML
+`413`, `502` and `504`, "Unexpected reply (HTTP n)."); a network error
+names the origin only.
 Every error message, commander's usage errors included, goes through
 `withoutTokens` (a `tf_` value replaced), and a server's string on the
 terminal loses its C0 and C1 control characters and DEL (`terminalText`), so
@@ -3359,7 +3400,8 @@ needs no stripping. The data a command was asked for (a pulled YAML, a run's
 output, the install command) stays byte for byte. Replies are read with a
 size cap.
 
-**The credentials file** (`src/credentials.ts`):
+**The credentials file** (`telflo-core/packages/login/src/credentials.ts`,
+`@telflo/login`, which the MCP server shares):
 `$TELFLO_CLI_CONFIG_DIR/credentials.json`, else
 `$XDG_CONFIG_HOME/telflo/credentials.json`, else
 `~/.config/telflo/credentials.json`; JSON `{ version: 1, server, token,
@@ -3380,9 +3422,11 @@ kind, tokenName, organizationId }` (no expiry: `/whoami` carries none).
   or is revoked: the Account page (a personal token) or Settings › Service
   Accounts. No OS keychain.
 
-**The server and the origin rule** (`src/server.ts`, `src/context.ts`):
-`--server` (on `login` only), else `TELFLO_SERVER`, else the stored server,
-else `https://telflo.com`.
+**The server and the origin rule** (`telflo-core/packages/login/src/server.ts`
+and `login.ts`):
+`--server` (on `login` only), else `TELFLO_SERVER`, else the stored server;
+there is no default server (with none, `telflo login` at a terminal asks
+for it, and anything else is a usage error).
 - It is reduced to an origin; a path, query, fragment or user part is
   refused with fixed words (the typed text is never echoed: a user part
   could hold a password).
@@ -3392,7 +3436,7 @@ else `https://telflo.com`.
 - **A token goes only to the origin it was entered for.** The stored token
   is sent only to the stored server: `TELFLO_SERVER` naming another origin
   is refused (exit 3, "run telflo login --server …"). `TELFLO_TOKEN` pairs
-  with `TELFLO_SERVER` or the default, never the stored server.
+  with `TELFLO_SERVER` only, never the stored server.
 - **No redirect is followed** (`redirect: "manual"`): a 3xx is fixed words
   with its status, so the `Authorization` header never goes to another
   location.
@@ -3558,6 +3602,56 @@ at a loopback stand-in. The e2e spec (`e2e/cli-auth.e2e.ts`, under
 token's SHA-256 into the page. The stack smoke's CLI steps search its
 outputs and the API's and gateway's logs with counts only
 (`docs/conventions/testing.md`).
+
+## The telflo MCP server
+
+The MCP server is `telflo-core/apps/mcp` (`docs/conventions/mcp.md`), a
+client of the public API through `@telflo/client`, with no access of its
+own; it acts with one login, read once when it starts. Paths below are
+under it.
+
+**Stdio only.** It serves its host over standard input and output and
+listens on no port, so only the process that started it can call it.
+
+**The login is the CLI's** (`@telflo/login`, "The telflo CLI" above):
+`TELFLO_TOKEN` with `TELFLO_SERVER` (and `TELFLO_ORG` for a person's
+token), else the CLI's credentials file, with the same file checks, the
+HTTPS rule, a token sent only to its own origin, no redirect followed, and
+the same timeouts and 429 retries. It never writes the credentials file
+and never asks for a token. With no usable login it still starts, and
+every tool answers the login's problem in fixed words (`src/session.ts`).
+
+**Nothing is logged.** stdout carries the protocol only, and nothing is
+written to stderr while it serves: no banner, no request, no reply (a
+tool's failure is its result, never thrown).
+
+**A tool's result lands in the model's context and the host's
+transcript**, so:
+- **No tool returns an install command** (it holds the fleet's bearer, or
+  a link's secret): the instructions send the person to `telflo fleet
+  install`. No tool reads or returns a token, a fleet's bearer or a
+  service account's secret.
+- **Errors are fixed words** (`src/errors.ts`): the API's own `message`,
+  code and status, the client's words for a transport failure, or the
+  server's own for the workflows' outcomes; anything else is "Something
+  went wrong in the Telflo MCP server." (`internal_error`), never the
+  error's own message or a reply's body. Every error's text and structure
+  go through `withoutTokens`.
+- **No file is read**: a test spec's sample is its `sample_text` only,
+  never a path, so a tool can't be steered into reading the machine's
+  files.
+- Configuration text, a run's output and the validator's errors are
+  returned as asked: they are the person's own data.
+
+**Writes are the token's to allow.** A read token's write answers "This
+token is read-only: it can't make changes." Each tool's annotations say
+whether it writes (`readOnlyHint`, `destructiveHint: false`,
+`idempotentHint`), so a host can ask before a write; nothing here deletes.
+
+**Tests** run against a fake `TelfloApi` or the real API in process with
+the stand-in services, never a developer's login: each file has a
+temporary config folder and the `TELFLO_*` variables blanked
+(`packages/login/src/testing/setup.ts`).
 
 ## The file store's credentials
 

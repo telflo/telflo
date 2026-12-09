@@ -14,9 +14,12 @@ paths:
         expression in it (the transform, filter and tail_sampling processors
         and the routing connector), each finding with its `location` in the
         YAML and the `context` it was checked against. Also refused: OTTL
-        nested more than 12 deep, and a single-escaped regex sequence such as
-        `\d`, which can never match. A transform processor's own functions
-        aren't known to the linter: their use is a `note`, not an error.
+        nested more than 12 deep, and a single-escaped regex sequence in a
+        string: OTTL reads one level of backslashes, so `"\b"` is a
+        backspace and can never match, and `"\d"`, `"\w"` or `"\s"` don't
+        parse at all. Write `"\\b"`, `"\\d"`. A transform processor's own
+        functions aren't known to the linter: their use is a `note`, not an
+        error.
         What the linter can't judge is listed in `skipped`. Each item's
         `input` is the expression as sent (or as the YAML holds it). Both
         modes, neither, an unknown context and more than 200 expressions
@@ -56,6 +59,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "413":
           $ref: "#/components/responses/OttlLintBodyTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           description: >-
             The YAML doesn't parse, or isn't a collector configuration (a

@@ -273,7 +273,7 @@ export const HelmInstallFactsSchema = z
           .refine((name) => !(HELM_CHART_ENV_NAMES as readonly string[]).includes(name)),
       )
       .refine((names) => new Set(names).size === names.length),
-    groupId: z.string().uuid(),
+    groupId: z.uuid(),
     helm: z
       .object({
         chartReference: z.string().regex(HELM_CHART_REFERENCE_PATTERN),
@@ -289,12 +289,12 @@ export const HelmInstallFactsSchema = z
       .strict()
       .superRefine((helm, context) => {
         if ((helm.role === "gateway") !== (helm.replicas !== null)) {
-          context.addIssue({ code: z.ZodIssueCode.custom, message: "A gateway's replicas only.", path: ["replicas"] });
+          context.addIssue({ code: "custom", message: "A gateway's replicas only.", path: ["replicas"] });
         }
         const release = helm.role === "gateway" ? gatewayNameProblem(helm.release) === null : helm.release === helmReleaseName(helm.role, helm.release);
-        if (!release) context.addIssue({ code: z.ZodIssueCode.custom, message: "Not the group's release.", path: ["release"] });
+        if (!release) context.addIssue({ code: "custom", message: "Not the group's release.", path: ["release"] });
         if (!fullnameOverrideFits(helm.role, helm.fullnameOverride)) {
-          context.addIssue({ code: z.ZodIssueCode.custom, message: "Not the group's fullnameOverride.", path: ["fullnameOverride"] });
+          context.addIssue({ code: "custom", message: "Not the group's fullnameOverride.", path: ["fullnameOverride"] });
         }
       }),
   })

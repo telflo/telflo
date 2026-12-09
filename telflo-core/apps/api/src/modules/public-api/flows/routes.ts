@@ -14,12 +14,14 @@ import type { PublicApiArea } from "../area.js";
 /*
  * The public surface's flows, registered into the `/api/public/v1` plugin
  * (routes.ts), so each runs the token check, the per-token limit and its
- * access check first. Flows are global, not an organization's: both read
- * the shared flows service as `publicFlowReader`, never a product admin, so
- * a token sees the published flows only and a hidden one is 404
- * `flow_not_found`, as an unknown slug is. The list answers each flow
- * without its description and YAML, the get with both. Its OpenAPI fragment
- * is `openapi/flows.yaml`.
+ * access check first. Flows are global, not an organization's, so a
+ * personal token reads them with or without X-Telflo-Org
+ * (`organization: "optional"`; a header that is sent is still checked, 400
+ * or 403, as on /whoami and /orgs). Both read the shared flows service as
+ * `publicFlowReader`, never a product admin, so a token sees the published
+ * flows only and a hidden one is 404 `flow_not_found`, as an unknown slug
+ * is. The list answers each flow without its description and YAML, the get
+ * with both. Its OpenAPI fragment is `openapi/flows.yaml`.
  *
  * Every reply is `no-store`, as the signed-in flow reads are: the get holds
  * a YAML, and a flow hidden since must not be served from a cache.
@@ -30,7 +32,7 @@ const NO_STORE = "no-store";
 /** Any string: one that isn't a flow's slug is 404 `flow_not_found`, not 400. */
 const SlugParamsSchema = z.object({ slug: z.string() });
 
-/** The list's refusals: the token's 401, a personal token's organization (400, 403) and the per-token limit. */
+/** The list's refusals: the token's 401, a personal token's organization when one is sent (400, 403) and the per-token limit. */
 const listErrorResponses = {
   400: ErrorResponseSchema,
   401: ErrorResponseSchema,
@@ -71,7 +73,7 @@ export const registerFlowPublicRoutes: PublicApiArea = (api, { deps }) => {
   typed.get(
     "/flows",
     {
-      config: { access: "read" },
+      config: { access: "read", organization: "optional" },
       schema: { response: { 200: PublicFlowsSchema, ...listErrorResponses } },
     },
     async (_request, reply) => {
@@ -84,7 +86,7 @@ export const registerFlowPublicRoutes: PublicApiArea = (api, { deps }) => {
   typed.get(
     "/flows/:slug",
     {
-      config: { access: "read" },
+      config: { access: "read", organization: "optional" },
       schema: { params: SlugParamsSchema, response: { 200: PublicFlowDetailSchema, ...getErrorResponses } },
     },
     async (request, reply) => {

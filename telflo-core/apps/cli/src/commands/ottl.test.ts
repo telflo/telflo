@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { envelope, routedFetch, type Answer, type FakeFetch, type RecordedCall } from "../../tests/fake-fetch.js";
+import { beforeEach, describe, expect, it } from "vitest";
+import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
-import { deleteCredentials, saveCredentials } from "../credentials.js";
-import { EXPRESSION_TOO_LONG_MESSAGE, EXPR_NEEDS_CONTEXT_MESSAGE, NO_INPUT_MESSAGE, NOTHING_TO_LINT_MESSAGE, TOO_MANY_EXPRESSIONS_MESSAGE } from "../ops/ottl.js";
+import { deleteCredentials, saveCredentials } from "@telflo/login";
+import { EXPR_NEEDS_CONTEXT_MESSAGE, NO_INPUT_MESSAGE, NOTHING_TO_LINT_MESSAGE } from "../ops/ottl.js";
 import { LINT_FAILED_MESSAGE, YAML_INVALID_MESSAGE } from "./ottl.js";
 
 /*
@@ -40,17 +40,19 @@ async function cli(...args: Parameters<typeof runCli>): Promise<CliRun> {
   expect(result.stdout.includes(token) || result.stderr.includes(token)).toBe(false);
   return result;
 }
-let fake: FakeFetch;
+const fake = useFakeApi();
 
-function routes(table: Record<string, Answer | ((call: RecordedCall) => Answer)>): FakeFetch {
-  fake = routedFetch(table);
-  vi.stubGlobal("fetch", fake.fetch);
-  return fake;
+/** What the last lint was sent. */
+function bodyOf(): unknown {
+  return fake.api.ottl.lint.mock.lastCall?.[0];
 }
 
-function bodyOf(index = 0): unknown {
-  const body = fake.calls[index]?.body;
-  return body === undefined ? undefined : JSON.parse(body);
+function answer(reply: unknown): void {
+  fake.api.ottl.lint.mockResolvedValue(reply as never);
+}
+
+function refuse(error: Error): void {
+  fake.api.ottl.lint.mockRejectedValue(error);
 }
 
 beforeEach(() => {
@@ -59,17 +61,11 @@ beforeEach(() => {
   saveCredentials({ version: 1, server: SERVER, token, kind: "service_account", tokenName: "ci", organizationId: ORGANIZATION });
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 describe("telflo ottl lint", () => {
   it("sends a configuration's YAML without --context, and prints every item and the summary", async () => {
     const path = join(process.env.HOME!, "lint.yaml");
     writeFileSync(path, CONFIG);
-    routes({
-      "POST /ottl/lint": {
-        json: {
+    answer({
           valid: false,
           ottlVersion: "v0.147.0",
           checked: 2,
@@ -87,8 +83,6 @@ describe("telflo ottl lint", () => {
               note: "context inferred as log",
             },
           ],
-        },
-      },
     });
     const result = await cli(["ottl", "lint", path]);
     expect(result.code).toBe(4);
@@ -111,18 +105,18 @@ describe("telflo ottl lint", () => {
   });
 
   it("lints --expr and a file's lines against --context, as the kind asked", async () => {
-    routes({ "POST /ottl/lint": { json: OK } });
+    answer(OK);
     const conditions = await cli(["ottl", "lint", "-", "--context", "span", "--expr", "status.code == 1"], {
       input: '# a comment\n\nname == "x"\n',
     });
     expect(conditions.code).toBe(0);
     expect(bodyOf()).toEqual({ context: "span", conditions: ["status.code == 1", 'name == "x"'] });
     expect(conditions.stdout).toBe(['ok   condition[0]', '      attributes["a"] == 1', "All 1 expressions parse (OTTL v0.147.0).", ""].join("\n"));
-    routes({ "POST /ottl/lint": { json: OK } });
+    answer(OK);
     await cli(["ottl", "lint", "--context", "log", "--kind", "statement", "--expr", "set(a, 1)"]);
     expect(bodyOf()).toEqual({ context: "log", statements: ["set(a, 1)"] });
     for (const kind of ["value", "valueExpression"]) {
-      routes({ "POST /ottl/lint": { json: OK } });
+      answer(OK);
       await cli(["ottl", "lint", "--context", "log", "--kind", kind, "--expr", "body"]);
       expect(bodyOf()).toEqual({ context: "log", valueExpressions: ["body"] });
     }
@@ -130,14 +124,13 @@ describe("telflo ottl lint", () => {
 
   it("prints the reply as JSON with --json, and says when a YAML holds no OTTL", async () => {
     const none = { valid: true, ottlVersion: null, checked: 0, items: [], skipped: [] };
-    routes({ "POST /ottl/lint": { json: none } });
+    answer(none);
     expect(JSON.parse((await cli(["--json", "ottl", "lint", "-"], { input: "receivers: {}\n" })).stdout)).toEqual(none);
-    routes({ "POST /ottl/lint": { json: none } });
+    answer(none);
     expect((await cli(["ottl", "lint", "-"], { input: "receivers: {}\n" })).stdout).toBe("No OTTL expressions found.\n");
   });
 
-  it("refuses usage errors before any request (exit 2)", async () => {
-    routes({});
+  it("refuses usage errors before any call (exit 2); how many and how long are the API's", async () => {
     const cases: Array<[string[], string | null]> = [
       [["ottl", "lint"], NO_INPUT_MESSAGE],
       [["ottl", "lint", "--expr", "true"], EXPR_NEEDS_CONTEXT_MESSAGE],
@@ -150,53 +143,51 @@ describe("telflo ottl lint", () => {
       expect(result.code).toBe(2);
       if (message !== null) expect(result.stderr).toBe(`error: ${message}\n`);
     }
-    const long = await cli(["ottl", "lint", "--context", "log", "--expr", "true", "--expr", "x".repeat(8_193)]);
-    expect(long.code).toBe(2);
-    expect(long.stderr).toBe(`error: ${EXPRESSION_TOO_LONG_MESSAGE(1)}\n`);
+    expect(fake.clients).toHaveLength(0);
+    refuse(refusal(400, "invalid_request", "At most 200 expressions can be linted at once."));
     const many = await cli(["ottl", "lint", "-", "--context", "log"], { input: Array.from({ length: 201 }, () => "true").join("\n") });
     expect(many.code).toBe(2);
-    expect(many.stderr).toBe(`error: ${TOO_MANY_EXPRESSIONS_MESSAGE}\n`);
-    expect(fake.calls).toHaveLength(0);
+    expect(many.stderr).toBe("error: At most 200 expressions can be linted at once.\n");
   });
 
   it("prints a YAML's 422 errors (exit 4), and a 503 is exit 1: nothing checked", async () => {
     const errors = [{ message: "mapping values are not allowed here", componentPath: null }];
-    routes({ "POST /ottl/lint": { status: 422, json: envelope("configuration_invalid", "The configuration isn't valid.", { errors }) } });
+    refuse(refusal(422, "configuration_invalid", "The configuration isn't valid.", { errors }));
     const invalid = await cli(["ottl", "lint", "-"], { input: "a: b: c\n" });
     expect(invalid.code).toBe(4);
     expect(invalid.stdout).toBe("Invalid YAML:\n  - mapping values are not allowed here\n");
     expect(invalid.stderr).toBe(`error: ${YAML_INVALID_MESSAGE}\n`);
-    routes({ "POST /ottl/lint": { status: 503, json: envelope("ottl_lint_unavailable", "OTTL lint is unavailable right now.") } });
+    refuse(refusal(503, "ottl_lint_unavailable", "OTTL lint is unavailable right now."));
     const unavailable = await cli(["ottl", "lint", "--context", "log", "--expr", "true"]);
     expect(unavailable.code).toBe(1);
     expect(unavailable.stderr).toBe("error: Couldn't lint (not a verdict on the OTTL): OTTL lint is unavailable right now.\n");
-    routes({ "POST /ottl/lint": { status: 503, text: "<html>Service Unavailable</html>", headers: { "content-type": "text/html" } } });
+    refuse(refusal(503, null, "Unexpected reply (HTTP 503)."));
     expect((await cli(["ottl", "lint", "--context", "log", "--expr", "true"])).stderr).toBe(
       "error: Couldn't lint (not a verdict on the OTTL): Unexpected reply (HTTP 503).\n",
     );
-    routes({ "POST /ottl/lint": { status: 400, json: envelope("invalid_request", "The configuration holds more than 200 OTTL expressions.") } });
+    refuse(refusal(400, "invalid_request", "The configuration holds more than 200 OTTL expressions."));
     const refused = await cli(["--json", "ottl", "lint", "-"], { input: CONFIG });
     expect(refused.code).toBe(2);
     expect(JSON.parse(refused.stderr)).toEqual({
       error: { code: "invalid_request", message: "The configuration holds more than 200 OTTL expressions.", status: 400 },
     });
-    routes({ "POST /ottl/lint": { status: 400, json: envelope("organization_required", "Name the organization.") } });
+    refuse(refusal(400, "organization_required", "Name the organization."));
     expect((await cli(["ottl", "lint", "-"], { input: CONFIG })).code).toBe(1);
   });
 
   it("keeps the HTTP status in --json for a YAML's 422 and a 503", async () => {
-    routes({ "POST /ottl/lint": { status: 422, json: envelope("configuration_invalid", "The configuration isn't valid.", { errors: [] }) } });
+    refuse(refusal(422, "configuration_invalid", "The configuration isn't valid.", { errors: [] }));
     expect(JSON.parse((await cli(["--json", "ottl", "lint", "-"], { input: "a: b: c\n" })).stderr)).toEqual({
       error: { code: "configuration_invalid", message: YAML_INVALID_MESSAGE, status: 422 },
     });
-    routes({ "POST /ottl/lint": { status: 503, json: envelope("ottl_lint_unavailable", "Unavailable.") } });
+    refuse(refusal(503, "ottl_lint_unavailable", "Unavailable."));
     expect(JSON.parse((await cli(["--json", "ottl", "lint", "--context", "log", "--expr", "true"])).stderr)).toMatchObject({
       error: { code: "ottl_lint_unavailable", status: 503 },
     });
   });
 
   it("keeps a 401 as exit 3 with Run telflo login.", async () => {
-    routes({ "POST /ottl/lint": { status: 401, json: envelope("invalid_api_token", "Missing or invalid API token") } });
+    refuse(refusal(401, "invalid_api_token", "Missing or invalid API token"));
     const result = await cli(["ottl", "lint", "-"], { input: CONFIG });
     expect(result.code).toBe(3);
     expect(result.stderr).toBe("error: Missing or invalid API token. Run telflo login.\n");
@@ -204,8 +195,7 @@ describe("telflo ottl lint", () => {
 
   it("exits 3 when not logged in", async () => {
     deleteCredentials();
-    routes({});
     expect((await cli(["ottl", "lint", "--context", "log", "--expr", "true"])).code).toBe(3);
-    expect(fake.calls).toHaveLength(0);
+    expect(fake.clients).toHaveLength(0);
   });
 });

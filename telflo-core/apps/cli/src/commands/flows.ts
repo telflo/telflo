@@ -8,9 +8,9 @@
 
 import type { Command } from "commander";
 import { requireClient } from "../context.js";
-import { flowPath, getFlow, getFlowYaml, listFlows } from "../ops/flows.js";
+import { flowYamlOf, requireSlug } from "../ops/flows.js";
+import { describePin } from "../ops/validate.js";
 import { emit, isJsonMode, printTable, terminalLines, terminalText, writeYaml } from "../output.js";
-import { describePin } from "../pin.js";
 import { writeOutputFile } from "./config.js";
 
 export const NO_FLOWS_MESSAGE = "No flows.";
@@ -20,7 +20,7 @@ const TELFLO = "Telflo";
 
 /** `telflo flows list`. */
 export async function flowsList(): Promise<void> {
-  const rows = await listFlows(requireClient());
+  const rows = (await requireClient().api.flows.list()).items;
   emit(rows, () =>
     rows.length === 0
       ? NO_FLOWS_MESSAGE
@@ -39,8 +39,8 @@ export async function flowsList(): Promise<void> {
 
 /** `telflo flows get <slug>`: the flow, its description and its YAML. */
 export async function flowsGet(slug: string): Promise<void> {
-  flowPath(slug); // A slug refused is exit 2 before the login is read.
-  const flow = await getFlow(requireClient(), slug);
+  requireSlug(slug); // A slug refused is exit 2 before the login is read.
+  const flow = await requireClient().api.flows.get(slug);
   emit(flow, () =>
     [
       `${terminalText(flow.name)} (${terminalText(flow.slug)})`,
@@ -61,9 +61,10 @@ export async function flowsGet(slug: string): Promise<void> {
 
 /** `telflo flows pull <slug> [-o <file>]`: the YAML to stdout, a file, or the JSON. */
 export async function flowsPull(slug: string, options: { out?: string }): Promise<void> {
-  flowPath(slug); // A slug refused is exit 2 before the login is read.
-  const flow = await getFlowYaml(requireClient(), slug);
-  const pin = { distribution: flow.distribution, collectorVersion: flow.collectorVersion };
+  requireSlug(slug); // A slug refused is exit 2 before the login is read.
+  const detail = await requireClient().api.flows.get(slug);
+  const flow = { slug: detail.slug, yaml: flowYamlOf(detail.yaml) };
+  const pin = { distribution: detail.distribution, collectorVersion: detail.collectorVersion };
   if (options.out !== undefined) {
     const out = options.out;
     writeOutputFile(out, flow.yaml);

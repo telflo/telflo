@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { truncateAll } from "@telflo/db/testing";
 import { useFakeOtelcolValidator } from "../../api/src/testing/otelcol-validator.js";
-import { deleteCredentials } from "../src/credentials.js";
+import { deleteCredentials } from "@telflo/login";
 import { CONFIG_NEEDS_LOGIN_MESSAGE, VALIDATION_FAILED_MESSAGE } from "../src/commands/validate.js";
 import { runCli, serviceAccountWithToken, useApiServer, type CliRun } from "./harness.js";
 
@@ -73,11 +73,10 @@ describe("telflo validate, logged in", () => {
     tokens.push(account.token);
     vi.stubEnv("TELFLO_TOKEN", account.token);
     vi.stubEnv("TELFLO_SERVER", api.origin);
-    const created = JSON.parse((await cli(["--json", "config", "create", "--name", "pinned", "-f", "-"], VALID_YAML)).stdout) as {
-      id: string;
-      distribution: string;
-      collectorVersion: string;
-    };
+    const { id } = JSON.parse((await cli(["--json", "config", "create", "--name", "pinned", "-f", "-"], VALID_YAML)).stdout) as { id: string };
+    const [pin] = (JSON.parse((await cli(["--json", "config", "get", id])).stdout) as { versions: Array<{ distribution: string; collectorVersion: string }> })
+      .versions;
+    const created = { distribution: pin!.distribution, collectorVersion: pin!.collectorVersion, id };
     validator.fake.takeRequests();
     const result = await cli(["validate", "-", "--config", created.id], VALID_YAML);
     expect(result.code).toBe(0);

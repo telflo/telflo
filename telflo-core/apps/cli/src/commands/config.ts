@@ -1,9 +1,10 @@
 /*
  * The `config` commands: `list`, `get`, `pull`, `create`, `publish`, `push`,
- * added to the `config` command `program.ts` creates (`config rules` is
- * `config-rules.ts`'). They print the public API's fields: `versionNumber`,
- * `publishedVersionNumber` (the highest published), the pin (`distribution`,
- * `collectorVersion`) and a version's `label`.
+ * added to the `config` command `program.ts` creates (`config rules
+ * show|save` are `config-rules.ts`'). Each is one call of the client, or one of its
+ * workflows (`pull`: pullVersion; `push`: pushVersion). They print the
+ * public API's fields: `latestVersionNumber`, `latestPublishedVersionNumber`,
+ * a version's pin (`distribution`, `collectorVersion`) and its `label`.
  *
  * A configuration's YAML is printed only where it's asked for (`pull`, byte
  * for byte: data, not a message), and the collector's errors only as
@@ -14,35 +15,26 @@
 
 import { writeFileSync } from "node:fs";
 import type { Command } from "commander";
-import type { PublicConfiguration } from "@telflo/contracts";
+import type { ConfigurationsApi } from "@telflo/client";
 import { requireClient } from "../context.js";
-import { requireId } from "../ids.js";
+import { requireId } from "@telflo/login";
 import { readInput } from "../input.js";
-import {
-  createConfiguration,
-  getConfigurationWithVersions,
-  listConfigurations,
-  parseVersionNumber,
-  publishVersion,
-  pullConfiguration,
-  pushConfiguration,
-} from "../ops/configurations.js";
-import { renderValidationErrors } from "../ops/validate.js";
-import { emit, EXIT, ExitError, isJsonMode, printTable, terminalText, writeErr, writeNote, writeYaml } from "../output.js";
-import { describePin } from "../pin.js";
+import { parseVersionNumber, pushRefusalOf } from "../ops/configurations.js";
+import { describePin, renderValidationErrors } from "../ops/validate.js";
+import { emit, EXIT, ExitError, isJsonMode, printTable, terminalText, writeErr, writeYaml } from "../output.js";
 
 export const NO_CONFIGURATIONS_MESSAGE = "No configurations.";
 export const CANNOT_WRITE_MESSAGE = (path: string): string => `Can't write the file ${path}.`;
 export const PUSH_INVALID_MESSAGE = "The configuration failed validation: nothing was saved.";
 export const LABEL_AND_DESCRIPTION_MESSAGE = "Give --label or --description (its alias), not both.";
-/** A version's label's most characters (the contracts' `CONFIGURATION_VERSION_LABEL_MAXIMUM_LENGTH`; a drift test holds them equal). */
-export const LABEL_MAXIMUM_LENGTH = 80;
-export const LABEL_LENGTH_MESSAGE = `--label must be 1 to ${LABEL_MAXIMUM_LENGTH} characters.`;
-export const LABEL_NOT_APPLIED_NOTE =
-  "The latest version is a draft, so it was updated in place: --label names a new version only, and wasn't applied.";
+export const PUSH_TARGET_MESSAGE = "Give --version <n> (the draft to update) or --new (a new version).";
+export const PUSH_BOTH_TARGETS_MESSAGE = "Give --version <n> or --new, not both.";
+export const LABEL_NEEDS_NEW_MESSAGE = "--label names a new version: use it with --new.";
 
-function published(configuration: Pick<PublicConfiguration, "publishedVersionNumber">): string | null {
-  return configuration.publishedVersionNumber === null ? null : `v${configuration.publishedVersionNumber}`;
+type Configuration = Awaited<ReturnType<ConfigurationsApi["get"]>>;
+
+function published(configuration: Pick<Configuration, "latestPublishedVersionNumber">): string | null {
+  return configuration.latestPublishedVersionNumber === null ? null : `v${configuration.latestPublishedVersionNumber}`;
 }
 
 /** Writes a file the command was asked to (`-o`): a failure is fixed words naming the path given, exit 2. */
@@ -54,9 +46,9 @@ export function writeOutputFile(path: string, text: string): void {
   }
 }
 
-/** `telflo config list`: every page of route 4. */
+/** `telflo config list`: every page. */
 export async function configList(): Promise<void> {
-  const rows = await listConfigurations(requireClient());
+  const rows = await requireClient().api.configurations.listAll();
   emit(rows, () =>
     rows.length === 0
       ? NO_CONFIGURATIONS_MESSAGE
@@ -65,23 +57,25 @@ export async function configList(): Promise<void> {
             id: row.id,
             name: row.name,
             published: published(row) ?? "-",
-            latest: `v${row.versionNumber}`,
-            collector: describePin(row),
+            latest: `v${row.latestVersionNumber}`,
           })),
-          ["id", "name", "published", "latest", "collector"],
+          ["id", "name", "published", "latest"],
         ),
   );
 }
 
-/** `telflo config get <id>`: the configuration (routes 5) and its versions (route 8). */
+/** `telflo config get <id>`: the configuration and its versions (two calls); the collector line is the latest version's pin. */
 export async function configGet(id: string): Promise<void> {
   const configurationId = requireId(id, "configuration");
-  const { configuration, versions } = await getConfigurationWithVersions(requireClient(), configurationId);
+  const { api } = requireClient();
+  const configuration = await api.configurations.get(configurationId);
+  const versions = (await api.configurations.listVersions(configurationId)).items;
+  const latest = versions.find((version) => version.versionNumber === configuration.latestVersionNumber);
   emit({ ...configuration, versions }, () =>
     [
       `${terminalText(configuration.name)} (${configuration.id})`,
       `published: ${published(configuration) ?? "no"}`,
-      `collector: ${terminalText(describePin(configuration))} (v${configuration.versionNumber}'s pin)`,
+      ...(latest === undefined ? [] : [`collector: ${terminalText(describePin(latest))} (v${latest.versionNumber}'s pin)`]),
       "",
       printTable(
         versions.map((version) => ({
@@ -100,8 +94,9 @@ export async function configGet(id: string): Promise<void> {
 /** `telflo config pull <id> [--version <n>] [-o <file>]`: the YAML exactly as stored, its pin on stderr. */
 export async function configPull(id: string, options: { version?: number; out?: string }): Promise<void> {
   const configurationId = requireId(id, "configuration");
-  const pulled = await pullConfiguration(requireClient(), configurationId, options.version);
-  const pin = { distribution: pulled.distribution, collectorVersion: pulled.collectorVersion };
+  const { version } = await requireClient().workflows.pullVersion({ configurationId, version: options.version });
+  const pulled = { id: configurationId, versionNumber: version.versionNumber, yaml: version.yaml };
+  const pin = { distribution: version.distribution, collectorVersion: version.collectorVersion };
   // The pin every time: whoever edits the file next validates and tests it on that collector (`--config <id>`).
   const pinned = `pinned to ${terminalText(describePin(pin))}`;
   if (options.out !== undefined) {
@@ -119,61 +114,69 @@ export async function configPull(id: string, options: { version?: number; out?: 
   }
 }
 
-/** `telflo config create --name <name> -f <file>`: route 6. */
+/** `telflo config create --name <name> -f <file>`: the configuration and its draft v1. */
 export async function configCreate(options: { name: string; file: string }): Promise<void> {
   const yaml = await readInput(options.file);
-  const created = await createConfiguration(requireClient(), options.name, yaml);
+  const created = await requireClient().api.configurations.create({ name: options.name, yaml });
   emit(
     created,
     () =>
-      `Created configuration "${terminalText(created.name)}" (${created.id}) with draft v${created.versionNumber}. ` +
-      `Publish it with: telflo config publish ${created.id} --version ${created.versionNumber}`,
+      `Created configuration "${terminalText(created.name)}" (${created.id}) with draft v${created.latestVersionNumber}. ` +
+      `Publish it with: telflo config publish ${created.id} --version ${created.latestVersionNumber}`,
   );
 }
 
-/** `telflo config publish <id> --version <n>`: route 12. */
+/** `telflo config publish <id> --version <n>`: answers the version, so the line names the configuration by its id. */
 export async function configPublish(id: string, options: { version: number }): Promise<void> {
   const configurationId = requireId(id, "configuration");
-  const configuration = await publishVersion(requireClient(), configurationId, options.version);
-  emit(configuration, () => `Published v${options.version} of "${terminalText(configuration.name)}" (${configuration.id}).`);
+  const version = await requireClient().api.configurations.publishVersion(configurationId, options.version);
+  emit(version, () => `Published v${version.versionNumber} of configuration ${configurationId}.`);
 }
 
-/**
- * `--label`, or `--description` (its alias): both is a usage error, and so
- * is a label the API would refuse (trimmed, 1 to 80 characters: the
- * contracts' `ConfigurationVersionLabelSchema`).
- */
+/** `--label`, or `--description` (its alias): both is a usage error. Its length is the API's to check. */
 export function labelOf(options: { label?: string; description?: string }): string | undefined {
   if (options.label !== undefined && options.description !== undefined) throw new ExitError(LABEL_AND_DESCRIPTION_MESSAGE, EXIT.USAGE);
-  const label = options.label ?? options.description;
-  if (label === undefined) return undefined;
-  const length = label.trim().length;
-  if (length < 1 || length > LABEL_MAXIMUM_LENGTH) throw new ExitError(LABEL_LENGTH_MESSAGE, EXIT.USAGE);
-  return label;
+  return options.label ?? options.description;
+}
+
+export interface PushOptions {
+  file: string;
+  version?: number;
+  new?: boolean;
+  publish?: boolean;
+  label?: string;
+  description?: string;
+}
+
+/** What `push` saves to: `--version <n>`, a draft PATCHed in place, or `--new`, the next version. One of them, never a default. */
+export function pushTargetOf(options: Pick<PushOptions, "version" | "new">): { version: number } | "new" {
+  if (options.version !== undefined && options.new === true) throw new ExitError(PUSH_BOTH_TARGETS_MESSAGE, EXIT.USAGE);
+  if (options.version !== undefined) return { version: options.version };
+  if (options.new === true) return "new";
+  throw new ExitError(PUSH_TARGET_MESSAGE, EXIT.USAGE);
 }
 
 /**
- * `telflo config push <id> -f <file> [--publish] [--label <text>]`. Invalid
- * YAML prints the collector's errors (stdout, or the JSON) and exits 4;
- * nothing is saved.
+ * `telflo config push <id> -f <file> (--version <n> | --new) [--publish]
+ * [--label <text>]`: pushVersion. Invalid YAML prints the collector's
+ * errors (stdout, or the JSON) and exits 4; nothing is saved.
  */
-export async function configPush(
-  id: string,
-  options: { file: string; publish?: boolean; label?: string; description?: string },
-): Promise<void> {
-  // Every usage check before the login: the label, the id, the file.
+export async function configPush(id: string, options: PushOptions): Promise<void> {
+  // Every usage check before the login: the target, the label, the id, the file.
+  const target = pushTargetOf(options);
   const label = labelOf(options);
+  if (label !== undefined && target !== "new") throw new ExitError(LABEL_NEEDS_NEW_MESSAGE, EXIT.USAGE);
   const configurationId = requireId(id, "configuration");
   const yaml = await readInput(options.file);
-  const result = await pushConfiguration(requireClient(), configurationId, yaml, {
-    ...(options.publish === true && { publish: true }),
-    ...(label !== undefined && { label }),
-  });
+  const result = await requireClient()
+    .workflows.pushVersion({ configurationId, yaml, target, label, publish: options.publish === true })
+    .catch((error: unknown) => {
+      throw pushRefusalOf(error);
+    });
   if (result.status === "invalid") {
     emit({ status: result.status, errors: result.errors }, () => ["Invalid:", ...renderValidationErrors(result.errors)].join("\n"));
     throw new ExitError(PUSH_INVALID_MESSAGE, EXIT.FAILED);
   }
-  if (label !== undefined && result.action === "patched") writeNote(LABEL_NOT_APPLIED_NOTE);
   const { action, versionNumber } = result;
   emit(
     { action, versionNumber, published: result.published },
@@ -219,13 +222,13 @@ export function registerConfigCommands(config: Command): void {
 
   config
     .command("push")
-    .description("Push a YAML file: updates the latest draft in place, or adds a new version when the latest is published")
+    .description("Push a YAML file, validated: as a draft's new text (--version <n>), or as a new version (--new)")
     .argument("<id>", "the configuration's id")
     .requiredOption("-f, --file <file>", "the YAML file, or - for stdin")
+    .option("--version <n>", "the draft version to update in place", parseVersionNumber)
+    .option("--new", "add the text as the configuration's next version")
     .option("--publish", "publish the version pushed")
-    .option("--label <text>", "the new version's label (when one is added)")
+    .option("--label <text>", "the new version's label (with --new)")
     .option("--description <text>", "the same as --label")
-    .action((id: string, options: { file: string; publish?: boolean; label?: string; description?: string }) =>
-      configPush(id, options),
-    );
+    .action((id: string, options: PushOptions) => configPush(id, options));
 }

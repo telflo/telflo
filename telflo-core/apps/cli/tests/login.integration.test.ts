@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { truncateAll } from "@telflo/db/testing";
-import type { RecordedCall } from "./fake-fetch.js";
-import { ApiClient } from "../src/api.js";
-import { clientFor, requireLogin } from "../src/context.js";
-import { deleteCredentials, loadCredentials } from "../src/credentials.js";
+import { createTelfloApi } from "@telflo/client";
+import { clientFor } from "../src/context.js";
+import { requireLogin, deleteCredentials, loadCredentials } from "@telflo/login";
 import { addGroupOrganization, personWithToken, runCli, serviceAccountWithToken, useApiServer } from "./harness.js";
 
 /*
@@ -38,6 +37,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   // Nothing the API logged holds a token.
   expect(holdsAnyToken(...api.logLines)).toBe(false);
 });
@@ -146,23 +146,27 @@ describe("telflo org list and org use", () => {
 });
 
 describe("X-Telflo-Org, for a person's token only", () => {
-  /** The real fetch, recording each request's X-Telflo-Org. */
-  function recordingFetch(calls: Array<Pick<RecordedCall, "url" | "headers">>): typeof fetch {
-    return (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+  type Call = { url: URL; headers: Headers };
+
+  /** The real fetch, as the client calls it, recording each request's URL and headers. */
+  function recordFetch(): Call[] {
+    const calls: Call[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       calls.push({ url: new URL(String(input)), headers: new Headers(init?.headers) });
-      return fetch(input, init);
-    }) as typeof fetch;
+      return real(input, init);
+    }) as typeof fetch);
+    return calls;
   }
 
   it("is sent on an organization's route for a person, and the API answers it", async () => {
     const person = await personWithToken(api.ownerDb);
     tokens.push(person.token);
     expect((await cli(["login", "--server", api.origin], { input: person.token })).code).toBe(0);
-    const calls: Array<Pick<RecordedCall, "url" | "headers">> = [];
-    const client = clientFor(requireLogin(), { fetch: recordingFetch(calls) });
-    const page = await client.request<{ items: unknown[] }>("GET", "/configurations");
-    expect(page.items).toEqual([]);
-    await client.request("GET", "/whoami", { organization: false });
+    const calls = recordFetch();
+    const { api: client } = clientFor(requireLogin());
+    expect((await client.configurations.list()).items).toEqual([]);
+    await client.session.whoami();
     expect(calls.map((call) => call.headers.get("x-telflo-org"))).toEqual([person.organizationId, null]);
   });
 
@@ -170,10 +174,10 @@ describe("X-Telflo-Org, for a person's token only", () => {
     const account = await serviceAccountWithToken(api.ownerDb);
     tokens.push(account.token);
     expect((await cli(["login", "--server", api.origin], { input: account.token })).code).toBe(0);
-    const calls: Array<Pick<RecordedCall, "url" | "headers">> = [];
-    const client = clientFor(requireLogin(), { fetch: recordingFetch(calls) });
-    await client.request("GET", "/configurations");
-    await client.request("GET", "/orgs", { organization: false });
+    const calls = recordFetch();
+    const { api: client } = clientFor(requireLogin());
+    await client.configurations.list();
+    await client.organizations.list();
     expect(calls.map((call) => call.headers.get("x-telflo-org"))).toEqual([null, null]);
   });
 
@@ -183,15 +187,15 @@ describe("X-Telflo-Org, for a person's token only", () => {
     vi.stubEnv("TELFLO_TOKEN", person.token);
     vi.stubEnv("TELFLO_SERVER", api.origin);
     vi.stubEnv("TELFLO_ORG", person.organizationId);
-    const calls: Array<Pick<RecordedCall, "url" | "headers">> = [];
-    const client = clientFor(requireLogin(), { fetch: recordingFetch(calls) });
-    await client.request("GET", "/configurations");
+    const calls = recordFetch();
+    const { api: client } = clientFor(requireLogin());
+    await client.configurations.list();
     expect(calls.map((call) => `${call.url.pathname} ${call.headers.get("x-telflo-org")}`)).toEqual([
       "/api/public/v1/whoami null",
       `/api/public/v1/configurations ${person.organizationId}`,
     ]);
     // Without the header, the API's own refusal: the reason the CLI sends it.
-    const bare = new ApiClient({ server: api.origin, token: person.token });
-    await expect(bare.request("GET", "/configurations")).rejects.toMatchObject({ status: 400, code: "organization_required" });
+    const bare = createTelfloApi({ baseUrl: api.origin, token: person.token });
+    await expect(bare.configurations.list()).rejects.toMatchObject({ status: 400, code: "organization_required" });
   });
 });

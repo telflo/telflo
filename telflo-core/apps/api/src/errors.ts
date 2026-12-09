@@ -1,5 +1,6 @@
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { z } from "zod";
 import { sendPlainTextRefusal } from "./http/plain-text-refusal.js";
 import { isPublicPath } from "./http/public-path.js";
 import { loggedRequestUrl, urlMayHoldPublicLinkSecret } from "./http/request-log.js";
@@ -124,27 +125,62 @@ function isPublicRequest(request: FastifyRequest): boolean {
 const SCHEMA_KEY = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
 const UNKNOWN_KEY = "<unknown>";
 
+/**
+ * The codes a public 400's request-validation details can carry: zod 4's
+ * issue codes, every one (the type below fails to compile when zod adds or
+ * drops one). common.yaml's RequestValidationIssueCode lists the same, and
+ * a test holds the two together.
+ */
+export const REQUEST_VALIDATION_ISSUE_CODES = [
+  "custom",
+  "invalid_element",
+  "invalid_format",
+  "invalid_key",
+  "invalid_type",
+  "invalid_union",
+  "invalid_value",
+  "not_multiple_of",
+  "too_big",
+  "too_small",
+  "unrecognized_keys",
+] as const satisfies readonly z.core.$ZodIssue["code"][];
+
+export type RequestValidationIssueCode = (typeof REQUEST_VALIDATION_ISSUE_CODES)[number];
+
+/** Holds at compile time that the list above names every zod issue code. */
+type MissingIssueCodes = Exclude<z.core.$ZodIssue["code"], RequestValidationIssueCode>;
+const everyIssueCode: [MissingIssueCodes] extends [never] ? true : MissingIssueCodes = true;
+void everyIssueCode;
+
+const ISSUE_CODES: ReadonlySet<string> = new Set(REQUEST_VALIDATION_ISSUE_CODES);
+
 /** One issue of a public 400's details: where, and Zod's code, never a value. */
 export interface PublicValidationIssue {
   path: Array<string | number>;
-  code: string;
+  code: RequestValidationIssueCode;
 }
+
+/** A JSON pointer segment that is an array's index. */
+const INDEX = /^(0|[1-9][0-9]{0,8})$/;
 
 /**
  * A Zod validation failure's details for the public surface: each issue's
  * path (the field's keys and indexes) and Zod's code, nothing else. No
- * message, `received`, `params` or `keys`, so no value the caller sent, an
- * enum's, an unknown key's name or a pasted `tf_` token, comes back in an
- * error. An unrecognized key is named UNKNOWN_KEY, and so is any path
- * segment that isn't a schema's camelCase key (belt and braces: a record's
- * key would be the caller's).
+ * message or `params`, so no value the caller sent, an enum's, an unknown
+ * key's name or a pasted `tf_` token, comes back in an error. The type
+ * provider gives each issue as `keyword` (the code) and `instancePath` (its
+ * path as a JSON pointer, `/rules/1/ottl`): a segment of digits is an
+ * index (no public schema takes keys from the caller: schema-keys.test.ts),
+ * one that isn't a schema's camelCase key is UNKNOWN_KEY, and an
+ * unrecognized key is named UNKNOWN_KEY too.
  */
 export function publicValidationDetails(validation: readonly unknown[]): PublicValidationIssue[] {
   return validation.map((item) => {
-    const issue = (item as { params?: { issue?: { code?: unknown; path?: unknown } } } | null)?.params?.issue;
-    const code = typeof issue?.code === "string" ? issue.code : "invalid";
-    const path: Array<string | number> = (Array.isArray(issue?.path) ? (issue.path as unknown[]) : []).map((segment) =>
-      typeof segment === "number" ? segment : typeof segment === "string" && SCHEMA_KEY.test(segment) ? segment : UNKNOWN_KEY,
+    const { keyword, instancePath } = (item ?? {}) as { keyword?: unknown; instancePath?: unknown };
+    const code = typeof keyword === "string" && ISSUE_CODES.has(keyword) ? (keyword as RequestValidationIssueCode) : "custom";
+    const segments = typeof instancePath === "string" ? instancePath.split("/").filter((segment) => segment !== "") : [];
+    const path: Array<string | number> = segments.map((segment) =>
+      INDEX.test(segment) ? Number(segment) : SCHEMA_KEY.test(segment) ? segment : UNKNOWN_KEY,
     );
     if (code === "unrecognized_keys") path.push(UNKNOWN_KEY);
     return { path, code };
@@ -157,14 +193,20 @@ export interface PublicRefusalIssue {
   message: string;
 }
 
-/** The fleets area's entry (fleets/errors.ts' fieldDetail, Zod-like for the browser): its path and fixed words only. */
+/**
+ * The fleets area's entry (fleets/errors.ts' fieldDetail, Zod-like for the
+ * browser): its path, from its pointer (a segment of digits an index), and
+ * its fixed words only.
+ */
 function fieldDetailIssue(item: unknown): PublicRefusalIssue | undefined {
   if (typeof item !== "object" || item === null) return undefined;
-  const { keyword, message, params } = item as { keyword?: unknown; message?: unknown; params?: { issue?: { path?: unknown } } };
-  const path = params?.issue?.path;
-  if (keyword !== "custom" || typeof message !== "string" || !Array.isArray(path)) return undefined;
-  if (!path.every((segment) => typeof segment === "string" || typeof segment === "number")) return undefined;
-  return { path: [...(path as Array<string | number>)], message };
+  const { keyword, message, instancePath } = item as { keyword?: unknown; message?: unknown; instancePath?: unknown };
+  if (keyword !== "custom" || typeof message !== "string" || typeof instancePath !== "string" || !instancePath.startsWith("/")) return undefined;
+  const path = instancePath
+    .split("/")
+    .filter((segment) => segment !== "")
+    .map((segment) => (INDEX.test(segment) ? Number(segment) : segment));
+  return { path, message };
 }
 
 /**

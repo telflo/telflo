@@ -6,7 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "./api-error.js";
+import {
+  NoSuchVersion,
+  RunTimedOut,
+  SavedNotPublished,
+  TelfloApiError as ApiError,
+  TelfloArgumentError,
+  TelfloTransportError,
+  TestSpecError,
+} from "@telflo/client";
 import {
   emit,
   endingOf,
@@ -177,6 +185,49 @@ describe("endingOf", () => {
     expect(endingOf(new ApiError(502, null, "The server couldn't be reached (502)."))).toMatchObject({ code: "api_error", exitCode: 1 });
   });
 
+  it("ends no usable reply as exit 1: a timeout, an unreachable server and a reply too large keep their kind as the code", () => {
+    for (const kind of ["timeout", "unreachable", "reply_too_large"] as const) {
+      expect(endingOf(new TelfloTransportError(kind, "Words.", 200))).toEqual({ message: "Words.", exitCode: 1, code: kind, status: null });
+    }
+    expect(endingOf(new TelfloTransportError("redirect", "A redirect.", 302))).toEqual({ message: "A redirect.", exitCode: 1, code: "api_error", status: 302 });
+    expect(endingOf(new TelfloTransportError("invalid_reply", "Unexpected reply (HTTP 200)."))).toMatchObject({ code: "api_error", status: null });
+  });
+
+  it("ends a refused argument and an unreadable spec as usage errors; a rule the API refused keeps its code and status", () => {
+    expect(endingOf(new TelfloArgumentError("A name or id can't be . or .."))).toEqual({
+      message: "A name or id can't be . or ..",
+      exitCode: 2,
+      code: "usage_error",
+      status: null,
+    });
+    expect(endingOf(new TestSpecError("pipeline is needed.", "pipeline"))).toEqual({
+      message: "test spec: pipeline is needed.",
+      exitCode: 2,
+      code: "usage_error",
+      status: null,
+    });
+    const cause = new ApiError(400, "validation_rule_invalid", "A rule is not valid.");
+    expect(endingOf(new TestSpecError("rules[0] isn't a valid rule.", "rules[0]", { cause }))).toMatchObject({ exitCode: 2, code: "validation_rule_invalid", status: 400 });
+  });
+
+  it("ends the workflows' errors in the CLI's words, each with its exit code", () => {
+    const id = "1c8f9bad-2e3f-4a41-9b5c-6d7e8f9a0b1c";
+    expect(endingOf(new NoSuchVersion(id, 9))).toEqual({ message: `Configuration ${id} has no version 9.`, exitCode: 1, code: "api_error", status: null });
+    expect(endingOf(new RunTimedOut("r1", 3_000, "running"))).toEqual({
+      message: "Test run r1 didn't end within 3 s (its last status: running).",
+      exitCode: 1,
+      code: "test_run_not_ended",
+      status: null,
+    });
+    // A version saved, its publish refused: the refusal's own ending, its words wrapped.
+    expect(endingOf(new SavedNotPublished(4, new ApiError(401, "invalid_api_token", "Expired")))).toEqual({
+      message: "Saved v4, but couldn't publish it: Expired. Run telflo login.",
+      exitCode: 3,
+      code: "invalid_api_token",
+      status: 401,
+    });
+  });
+
   it("never shows another error's own message", () => {
     const token = `tf_${randomBytes(32).toString("base64url")}`;
     const ending = endingOf(new Error(`boom ${token}`));
@@ -324,7 +375,8 @@ describe("guardOutputStreams", () => {
           "pump();",
         ].join("\n"),
       );
-      const child = spawn(process.execPath, ["--import", "tsx", script], {
+      // `@telflo/source`: output.ts imports @telflo/client, read from its source as the tests do.
+      const child = spawn(process.execPath, ["--conditions=@telflo/source", "--import", "tsx", script], {
         cwd: fileURLToPath(new URL("../../../", import.meta.url)),
         stdio: ["ignore", "pipe", "pipe"],
       });

@@ -64,11 +64,11 @@ export type CreateInvitationRequest = z.infer<typeof CreateInvitationRequestSche
  */
 export const InvitationSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     email: z.string(),
     role: OrganizationRoleSchema,
-    invitedAt: z.string().datetime(),
-    expiresAt: z.string().datetime(),
+    invitedAt: z.iso.datetime(),
+    expiresAt: z.iso.datetime(),
     isExpired: z.boolean(),
   })
   .strict();

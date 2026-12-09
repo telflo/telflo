@@ -1,0 +1,11 @@
+# Breaks one rule: an npm token given to the publish step (trusted publishing only).
+file: release.yml
+rule: env-names
+<<<
+      - name: The npm packages, next (trusted publishing), and their record (npm.txt)
+        env:
+===
+      - name: The npm packages, next (trusted publishing), and their record (npm.txt)
+        env:
+          NODE_AUTH_TOKEN: x
+>>>

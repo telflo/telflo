@@ -1,6 +1,8 @@
 import type { ConfigurationsListFilter, ConfigurationVersionsFilter } from "@telflo/contracts";
 import type { FastifyBaseLogger } from "fastify";
 import type { ActorContext } from "../../database/context.js";
+import type { AppError } from "../../errors.js";
+import { ifMatchHolds, preconditionFailed, type IfMatch } from "../../http/entity-tags.js";
 import { rateLimited } from "../../http/rate-limits.js";
 import { OpampServerMisconfigurationError, type GetConfigurationUsageResult } from "../../opamp-server/client.js";
 import type {
@@ -16,13 +18,16 @@ import type {
   Organization,
 } from "../organizations/repositories/organization-repository.js";
 import { assertActiveOrganization, canonicalIdOf, type Actor } from "../organizations/service.js";
+import { collectorVersionRetired } from "../test-runs/errors.js";
 import type { ITestSuiteRepository } from "../test-suites/repositories/test-suite-repository.js";
 import type { IValidationPipelineRepository } from "../validation-pipelines/repositories/validation-pipeline-repository.js";
 import { decodeCursor, encodeCursor } from "./cursor.js";
 import {
   collectorDistributionUnknown,
   collectorVersionUnknown,
+  configurationChangedWhileValidating,
   configurationDeleteForbidden,
+  configurationInvalid,
   configurationVersionChangedWhileValidating,
   configurationInUse,
   configurationNotFound,
@@ -43,6 +48,7 @@ import type {
   SaveConfigurationVersionInput,
 } from "./repositories/configuration-version-repository.js";
 import type { IConfigurationVersionSelectionRepository } from "./repositories/configuration-version-selection-repository.js";
+import type { IValidationService } from "./validation.js";
 
 /**
  * The repositories a unit of work uses, bound to one transaction that
@@ -104,6 +110,12 @@ export interface ConfigurationServiceDependencies {
   fleetUsage: (context: ActorContext, configurationId: string) => Promise<FleetUsageAnswer>;
   /** A delete's usage check that failed: ids and the result's kind only. */
   log: Pick<FastifyBaseLogger, "warn" | "error">;
+  /**
+   * The validation service: the public API's validated writes
+   * (`appendVersion` and `patchVersion` with `validate`) check a text with
+   * it, outside any transaction, before they write.
+   */
+  validation: Pick<IValidationService, "validateVersion">;
 }
 
 /**
@@ -209,17 +221,26 @@ export interface ConfigurationsWithFactsPage {
   nextCursor: string | null;
 }
 
-/** A configuration with its facts and its latest version's YAML (the public read). */
-export interface ConfigurationDetail extends ConfigurationWithFacts {
-  /** The latest version's text, exactly as saved. Never logged. */
-  yamlContent: string;
-}
-
-/** What the public API's version append asks for: the text, and a label or none. */
+/**
+ * What the public API's version append asks for: the text, a label or
+ * none, and whether to validate the text first.
+ */
 export interface AppendConfigurationVersionInput {
   yamlContent: string;
   /** Trimmed, 1 to 80 characters; undefined for none. */
   label?: string | undefined;
+  /**
+   * Validate the text on the pin the new version takes from the latest
+   * before anything is written: invalid is 422 `configuration_invalid`, a
+   * retired pin 400 `collector_version_retired`. Left out, unchecked.
+   */
+  validate?: boolean | undefined;
+}
+
+/** What the public API's configuration change may add: its `If-Match`. */
+export interface ConfigurationUpdateOptions {
+  /** Left out, unchecked; else a tag not the configuration's is 412 `precondition_failed`, nothing written. */
+  ifMatch?: IfMatch | undefined;
 }
 
 /**
@@ -230,12 +251,28 @@ export interface PatchConfigurationVersionInput {
   yamlContent?: string | undefined;
   collectorVersion?: string | undefined;
   /**
-   * The version's `updatedAt` as the caller read it for its validation:
-   * a save since is 409 `configuration_version_changed`, and
-   * nothing is written, so the text validated is the text saved. Left out,
-   * the merge writes over whatever is saved.
+   * Validate the merged text first, on the pin it would have, through the
+   * validation service and its limit: invalid is 422
+   * `configuration_invalid`, a retired pin 400 `collector_version_retired`,
+   * and nothing is written. The text validated is the text saved: a save
+   * landing in between is 409 `configuration_version_changed`.
    */
-  expectedUpdatedAt?: Date | undefined;
+  validate?: boolean | undefined;
+  /**
+   * The caller's `If-Match`: a tag that isn't the version's is 412
+   * `precondition_failed`, nothing written; checked before any validation.
+   * Left out, the merge writes over whatever is saved.
+   */
+  ifMatch?: IfMatch | undefined;
+}
+
+/**
+ * A write's check of the version's save it writes over: the time it must
+ * still hold (`matches`), and the refusal when it doesn't (`stale`).
+ */
+interface SaveExpectation {
+  matches: (updatedAt: Date) => boolean;
+  stale: () => AppError;
 }
 
 /**
@@ -271,8 +308,9 @@ export interface IConfigurationService {
   /**
    * The live configuration's versions' summaries, highest number first,
    * without content or layout (the route answers only their ids, numbers,
-   * labels and published dates): every one the caller can see, or only the
-   * published ones (`published`, possibly none). The configuration's read's
+   * labels and published dates): every one the caller can see, only the
+   * published ones (`published`, possibly none), or only the drafts
+   * (`draft`, the public API's, possibly none). The configuration's read's
    * visibility and refusals: 404 `configuration_not_found` for one the caller
    * can't see (another organization's, another member's draft-only one, a
    * deleted, unknown or malformed one). No lock.
@@ -281,7 +319,7 @@ export interface IConfigurationService {
     actor: Actor,
     organizationId: string,
     configurationId: string,
-    filter: ConfigurationVersionsFilter,
+    filter: ConfigurationVersionsFilter | "draft",
   ): Promise<ConfigurationVersionSummary[]>;
   /**
    * A new configuration, created by the caller, with its version 1 holding
@@ -300,13 +338,16 @@ export interface IConfigurationService {
   /**
    * Changes the fields given. None given, or none different from what is
    * there, changes and audits nothing, and answers the configuration as it
-   * is.
+   * is. With `ifMatch`, checked first under the lock: a configuration
+   * changed since (renamed, or a version saved, appended or published, all
+   * of which move its `updatedAt`) is 412 `precondition_failed`.
    */
   update(
     actor: Actor,
     organizationId: string,
     configurationId: string,
     changes: ConfigurationUpdate,
+    options?: ConfigurationUpdateOptions,
   ): Promise<Configuration>;
   /**
    * Deletes it softly. Only its author or an organization admin may: anyone
@@ -383,11 +424,11 @@ export interface IConfigurationService {
   ): Promise<ConfigurationsWithFactsPage>;
   /**
    * The public API's read of one configuration: the live configuration the
-   * caller can see, its version facts and its latest version's YAML (the
-   * highest number; a selection never counts). 404
-   * `configuration_not_found` otherwise, a malformed id included. No lock.
+   * caller can see and its version facts (its latest version's number, the
+   * highest; a selection never counts). 404 `configuration_not_found`
+   * otherwise, a malformed id included. No lock.
    */
-  getDetail(actor: Actor, organizationId: string, configurationId: string): Promise<ConfigurationDetail>;
+  getWithFacts(actor: Actor, organizationId: string, configurationId: string): Promise<ConfigurationWithFacts>;
   /**
    * The id of the live configuration's version numbered `versionNumber`:
    * 404 `configuration_not_found` for a configuration the caller can't see
@@ -400,6 +441,11 @@ export interface IConfigurationService {
    * `createVersion` from the configuration's latest version, read under its
    * lock: the latest's pin, its suites and validation pipelines copied, and
    * the text given with an empty graph (the web rebuilds it from the text).
+   * With `validate`, the text is first validated on the latest's pin,
+   * outside any transaction (404s, the validation's 429 and 503s first);
+   * then, under the lock, a latest that isn't the one validated against (a
+   * version appended since, or its pin changed) is 409
+   * `configuration_version_changed`, and nothing is written.
    */
   appendVersion(
     actor: Actor,
@@ -413,7 +459,10 @@ export interface IConfigurationService {
    * given or the stored one, by `saveVersion`'s rules (a published version
    * 409, a pin change the distribution doesn't offer 400). Neither field
    * given changes, writes and audits nothing, and answers the version as it
-   * is, still 409 for a published one.
+   * is, still 409 for a published one. A published version is 409 before
+   * `ifMatch` is checked, and `ifMatch` before any validation (412); with
+   * `validate`, the merged text is validated before the write, which then
+   * writes only over the save it validated.
    */
   patchVersion(
     actor: Actor,
@@ -544,7 +593,7 @@ async function collectorPinFor(
  * didn't exist.
  */
 export function createConfigurationService(deps: ConfigurationServiceDependencies): IConfigurationService {
-  const { withTransaction, now, afterDelete, fleetUsage, log } = deps;
+  const { withTransaction, now, afterDelete, fleetUsage, log, validation } = deps;
 
   /**
    * A published configuration's delete asks the opamp-server first, outside
@@ -608,8 +657,14 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
     return versions;
   }
 
-  /** What a version's write sends: the whole content (the browser's save), or fields to merge (the public PATCH). */
-  type VersionWrite = { kind: "save"; content: SaveVersionInput } | { kind: "patch"; change: PatchConfigurationVersionInput };
+  /**
+   * What a version's write sends: the whole content (the browser's save), or
+   * fields to merge (the public PATCH) over the save `expected` names, if
+   * any.
+   */
+  type VersionWrite =
+    | { kind: "save"; content: SaveVersionInput }
+    | { kind: "patch"; change: Pick<PatchConfigurationVersionInput, "yamlContent" | "collectorVersion">; expected?: SaveExpectation };
 
   /** `saveVersion` and `patchVersion`: the one write of a version's content, under the configuration's lock. */
   async function writeVersion(
@@ -649,11 +704,10 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
       } else {
         // Read whole above: a patch's version is never only a summary.
         if (stored === undefined) throw configurationNotFound();
-        const { yamlContent, collectorVersion, expectedUpdatedAt } = write.change;
-        // Saved since the caller validated it; to the millisecond, as a publish's check.
-        if (expectedUpdatedAt !== undefined && stored.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
-          throw configurationVersionChangedWhileValidating();
-        }
+        const { yamlContent, collectorVersion } = write.change;
+        // Saved since the caller read or validated it; to the millisecond,
+        // as a publish's check. Under the lock, so it holds until the write.
+        if (write.expected !== undefined && !write.expected.matches(stored.updatedAt)) throw write.expected.stale();
         // Nothing to merge: the version as it is, nothing written or audited.
         if (yamlContent === undefined && collectorVersion === undefined) return stored;
         content = {
@@ -720,7 +774,7 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
     organizationId: string,
     configurationId: string,
     input: Omit<NewConfigurationVersionInput, "sourceVersionId">,
-    from: { versionId: string } | { latest: true },
+    from: { versionId: string } | { latest: true; validatedOn?: { versionId: string; collectorVersion: string } },
   ): Promise<ConfigurationVersion> {
     assertActiveOrganization(actor, organizationId);
     const id = canonicalIdOf(configurationId);
@@ -743,6 +797,13 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
             : await transaction.versions.findSummary(current.id, sourceVersionId)
           : (await transaction.versions.listSummaries(current.id))[0];
       if (!source) throw configurationVersionNotFound();
+      // The append validated its text on the latest's pin: a latest
+      // appended since, or its pin changed, would give the new version
+      // another pin than the one validated.
+      if ("latest" in from && from.validatedOn !== undefined) {
+        const { versionId, collectorVersion } = from.validatedOn;
+        if (source.id !== versionId || source.collectorVersion !== collectorVersion) throw configurationChangedWhileValidating();
+      }
       // The source's saved pin, or the one the editor holds for it, by the
       // save's rule against the source's.
       const collectorVersion = await collectorVersionFor(
@@ -795,7 +856,7 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
     });
   }
 
-  return {
+  const service: IConfigurationService = {
     async list(actor: Actor, organizationId: string, options: ListConfigurationsOptions): Promise<ConfigurationsPage> {
       assertActiveOrganization(actor, organizationId);
       const after = options.cursor === undefined ? undefined : decodeCursor(options.cursor);
@@ -862,7 +923,7 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
       actor: Actor,
       organizationId: string,
       configurationId: string,
-      filter: ConfigurationVersionsFilter,
+      filter: ConfigurationVersionsFilter | "draft",
     ): Promise<ConfigurationVersionSummary[]> {
       assertActiveOrganization(actor, organizationId);
       const id = canonicalIdOf(configurationId);
@@ -872,6 +933,8 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
         // 404 whatever its versions.
         if (!(await transaction.configurations.find(id))) throw configurationNotFound();
         if (filter === "all") return summariesOf(transaction, id);
+        // None a draft is an empty list, as none published is.
+        if (filter === "draft") return (await summariesOf(transaction, id)).filter((version) => version.publishedAt === null);
         // None published is an empty list, not a refusal.
         return transaction.versions.listSummaries(id, { publishedOnly: true });
       });
@@ -934,12 +997,16 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
       organizationId: string,
       configurationId: string,
       changes: ConfigurationUpdate,
+      options: ConfigurationUpdateOptions = {},
     ): Promise<Configuration> {
       assertActiveOrganization(actor, organizationId);
       const id = canonicalIdOf(configurationId);
       return withTransaction(actor.context, async (transaction) => {
         await lockAsMember(transaction, actor);
         const current = await lockedConfiguration(transaction, id);
+        // Before anything else, even a change of nothing: the caller's
+        // precondition is about what they read, not what they send.
+        if (options.ifMatch !== undefined && !ifMatchHolds(options.ifMatch, current.updatedAt)) throw preconditionFailed();
         // Only the fields that differ from what is there.
         const from: ConfigurationChanges = {};
         const to: ConfigurationChanges = {};
@@ -1095,20 +1162,17 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
       };
     },
 
-    async getDetail(actor: Actor, organizationId: string, configurationId: string): Promise<ConfigurationDetail> {
+    async getWithFacts(actor: Actor, organizationId: string, configurationId: string): Promise<ConfigurationWithFacts> {
       assertActiveOrganization(actor, organizationId);
       const id = canonicalIdOf(configurationId);
       if (id === undefined) throw configurationNotFound();
       return withTransaction(actor.context, async (transaction) => {
         const configuration = await transaction.configurations.find(id);
         if (!configuration) throw configurationNotFound();
-        // The facts first, then the text of the version they name as the
-        // latest, so the two agree even when a version is added meanwhile.
         const facts = (await transaction.versions.listFacts([id])).get(id);
-        const latest = facts === undefined ? undefined : await transaction.versions.find(id, facts.latestVersionId);
         // Missing only if the configuration was deleted since the read above.
-        if (facts === undefined || latest === undefined) throw configurationNotFound();
-        return { ...withFacts(configuration, facts), yamlContent: latest.yamlContent };
+        if (facts === undefined) throw configurationNotFound();
+        return withFacts(configuration, facts);
       });
     },
 
@@ -1137,13 +1201,29 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
       configurationId: string,
       input: AppendConfigurationVersionInput,
     ): Promise<ConfigurationVersion> {
+      let validatedOn: { versionId: string; collectorVersion: string } | undefined;
+      if (input.validate === true) {
+        // The latest, in a read of its own that commits before the
+        // validation: its pin is the one the new version takes.
+        assertActiveOrganization(actor, organizationId);
+        const id = canonicalIdOf(configurationId);
+        if (id === undefined) throw configurationNotFound();
+        const latest = await withTransaction(actor.context, async (transaction) => {
+          if (!(await transaction.configurations.find(id))) throw configurationNotFound();
+          return (await summariesOf(transaction, id))[0]!;
+        });
+        const answer = await validation.validateVersion(actor, organizationId, id, latest.id, { yaml: input.yamlContent });
+        if (answer.status === "retired") throw collectorVersionRetired();
+        if (answer.status === "invalid") throw configurationInvalid(answer.errors);
+        validatedOn = { versionId: latest.id, collectorVersion: answer.collectorVersion };
+      }
       // An empty graph: the web lays the version out from its text.
       return createNextVersion(
         actor,
         organizationId,
         configurationId,
         { yamlContent: input.yamlContent, label: input.label, nodes: [], edges: [], pipelines: [] },
-        { latest: true },
+        { latest: true, ...(validatedOn !== undefined && { validatedOn }) },
       );
     },
 
@@ -1154,7 +1234,41 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
       versionId: string,
       input: PatchConfigurationVersionInput,
     ): Promise<ConfigurationVersion> {
-      return writeVersion(actor, organizationId, configurationId, versionId, { kind: "patch", change: input });
+      const { yamlContent, collectorVersion, validate, ifMatch } = input;
+      const change = { yamlContent, collectorVersion };
+      const ifMatchExpectation: SaveExpectation | undefined =
+        ifMatch === undefined ? undefined : { matches: (updatedAt) => ifMatchHolds(ifMatch, updatedAt), stale: preconditionFailed };
+      if (validate !== true) {
+        return writeVersion(actor, organizationId, configurationId, versionId, {
+          kind: "patch",
+          change,
+          ...(ifMatchExpectation !== undefined && { expected: ifMatchExpectation }),
+        });
+      }
+      // The save the validation reads: the write goes only over it, so the
+      // text validated is the text saved.
+      const { version } = await service.getVersion(actor, organizationId, configurationId, versionId);
+      // A published version is 409 before anything is checked, then the
+      // caller's tag, so nothing is validated for a write that would be refused.
+      if (version.publishedAt !== null) throw configurationVersionPublished();
+      if (ifMatchExpectation !== undefined && !ifMatchExpectation.matches(version.updatedAt)) throw preconditionFailed();
+      const answer = await validation.validateVersion(actor, organizationId, configurationId, versionId, {
+        yaml: yamlContent ?? version.yamlContent,
+        collectorVersion,
+      });
+      if (answer.status === "retired") throw collectorVersionRetired();
+      if (answer.status === "invalid") throw configurationInvalid(answer.errors);
+      const validatedAt = version.updatedAt.getTime();
+      return writeVersion(actor, organizationId, configurationId, versionId, {
+        kind: "patch",
+        change,
+        expected: {
+          matches: (updatedAt) => updatedAt.getTime() === validatedAt,
+          // A tag sent and passed is stale now too: the caller's
+          // precondition is what failed. Without one, the race's own 409.
+          stale: ifMatchExpectation === undefined ? configurationVersionChangedWhileValidating : preconditionFailed,
+        },
+      });
     },
 
     async selectVersion(
@@ -1180,4 +1294,5 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
       });
     },
   };
+  return service;
 }

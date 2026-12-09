@@ -1,6 +1,7 @@
 /*
- * `telflo fleet list|create|groups|install`, in the platform's names
- * (collector groups, `--group`, `--display-name`, the `server` type).
+ * `telflo fleet list|create|install`, in the platform's names (collector
+ * groups, `--group`, `--display-name`, the `server` type). Each is one call
+ * of the client. A fleet's groups are `telflo group`'s (`group.ts`).
  *
  * `fleet install` prints a SECRET: its command holds the fleet's bearer, or
  * a link's secret whose download answers it. The command goes to stdout
@@ -10,47 +11,45 @@
  */
 
 import { Option, type Command } from "commander";
-import type { ApiClient } from "../api.js";
+import type { Client } from "../client.js";
 import { requireClient } from "../context.js";
-import { requireId } from "../ids.js";
+import { requireId } from "@telflo/login";
 import {
-  createFleet,
+  createFleetRequestOf,
   FLEET_TOKEN_EXPIRIES,
   FLEET_TYPES,
   INSTALL_ARCHES,
   INSTALL_PLATFORMS,
-  installFleet,
+  installRefusalOf,
   installRequestOf,
-  listFleets,
-  listGroups,
   type CreateFleetOptions,
   type FleetInstallOptions,
 } from "../ops/fleets.js";
 import { emit, isJsonMode, printTable, terminalText, writeErr, writeOut } from "../output.js";
 
 export const NO_FLEETS_MESSAGE = "No fleets.";
-export const NO_GROUPS_MESSAGE = "No groups in this fleet.";
 
 /** `telflo fleet list`: every page. */
-export async function fleetList(client: ApiClient): Promise<void> {
-  const fleets = await listFleets(client);
+export async function fleetList(client: Client): Promise<void> {
+  const fleets = await client.api.fleets.listAll();
   emit(fleets, () => (fleets.length === 0 ? NO_FLEETS_MESSAGE : printTable(fleets, ["id", "label", "type", "status", "createdAt"])));
 }
 
 /**
  * `telflo fleet create`: the fleet's id and its rotate token's id (no bearer:
  * the reply holds none), then the next steps: a new fleet's Default group
- * serves nothing, so a deploy comes first (it goes to the Default group),
- * then the install, which joins it.
+ * serves nothing, so assigning it a version comes first (`group list`
+ * names its id: the reply doesn't), then the install, which joins it.
  */
-export async function fleetCreate(client: ApiClient, options: CreateFleetOptions): Promise<void> {
-  const fleet = await createFleet(client, options);
+export async function fleetCreate(client: Client, options: CreateFleetOptions): Promise<void> {
+  const fleet = await client.api.fleets.create(createFleetRequestOf(options));
   const platform = fleet.type === "kubernetes-supervisor" ? "kubernetes" : "docker";
   emit(fleet, () =>
     [
       `Created fleet "${fleet.label}" (${fleet.id}). Connection token id: ${fleet.tokenId}.`,
-      "Next, deploy a published configuration to its Default group, then install a collector:",
-      `  telflo deploy --fleet ${fleet.id} --config <configuration-id>`,
+      "Next, assign a published version to its Default group (group list shows its id), then install a collector:",
+      `  telflo group list --fleet ${fleet.id}`,
+      `  telflo group assign --fleet ${fleet.id} --group <group-id> --config <configuration-id> --version <n>`,
       `  telflo fleet install ${fleet.id} --platform ${platform}`,
     ]
       .map(terminalText)
@@ -58,19 +57,13 @@ export async function fleetCreate(client: ApiClient, options: CreateFleetOptions
   );
 }
 
-/** `telflo fleet groups <fleet-id>`. */
-export async function fleetGroups(client: ApiClient, fleetId: string): Promise<void> {
-  const groups = await listGroups(client, fleetId);
-  emit(groups, () =>
-    groups.length === 0
-      ? NO_GROUPS_MESSAGE
-      : printTable(groups, ["id", "name", "isDefault", "configurationId", "versionNumber", "replicas", "namespace", "role"]),
-  );
-}
-
 /** `telflo fleet install <fleet-id>`: the command once on stdout (a secret), the rest on stderr. */
-export async function fleetInstall(client: ApiClient, fleetId: string, options: FleetInstallOptions): Promise<void> {
-  const reply = await installFleet(client, fleetId, options);
+export async function fleetInstall(client: Client, fleetId: string, options: FleetInstallOptions): Promise<void> {
+  const reply = await client.api.fleets
+    .createInstallCommand(requireId(fleetId, "fleet"), installRequestOf(options))
+    .catch((error: unknown) => {
+      throw installRefusalOf(error);
+    });
   if (isJsonMode()) {
     emit(reply, () => "");
     return;
@@ -88,7 +81,7 @@ function collect(value: string, previous: string[]): string[] {
 }
 
 export function registerFleetCommands(program: Command): void {
-  const fleet = program.command("fleet").description("List, create and install into the organization's fleets");
+  const fleet = program.command("fleet").description("List, create and install into the organization's fleets (their groups: telflo group)");
 
   fleet
     .command("list")
@@ -104,15 +97,6 @@ export function registerFleetCommands(program: Command): void {
     .action((options: CreateFleetOptions) => fleetCreate(requireClient(), options));
 
   fleet
-    .command("groups")
-    .description("List a fleet's collector groups")
-    .argument("<fleet-id>", "the fleet's id (telflo fleet list)")
-    .action((fleetId: string) => {
-      requireId(fleetId, "fleet");
-      return fleetGroups(requireClient(), fleetId);
-    });
-
-  fleet
     .command("install")
     .description(
       "Print the command that installs a collector into a fleet (docker or linux for a server fleet, kubernetes for a " +
@@ -122,8 +106,8 @@ export function registerFleetCommands(program: Command): void {
     .addOption(new Option("--platform <platform>", "where the collector runs").choices(INSTALL_PLATFORMS).makeOptionMandatory())
     .option("--group <id>", "the collector group it joins (default: a server fleet's Default group, a Kubernetes fleet's only group)")
     .option("--display-name <name>", "docker, linux: the name shown for this collector")
-    .addOption(new Option("--arch <arch>", "linux: the host's architecture (default amd64)").choices(INSTALL_ARCHES))
-    .option("--root-path <dir>", "linux: the install folder (default /etc/otelcol)")
+    .addOption(new Option("--arch <arch>", "linux: the host's architecture (the server's default: amd64)").choices(INSTALL_ARCHES))
+    .option("--root-path <dir>", "linux: the install folder (the server's default: /etc/otelcol)")
     .option("--no-systemd", "linux: run the collector in the foreground instead of as a systemd service")
     .option("--env <NAME=value>", "a variable the configuration reads (repeatable)", collect, [] as string[])
     .action((fleetId: string, options: FleetInstallOptions) => {

@@ -1832,7 +1832,7 @@ function unavailableAfterFailure(controller: AbortController): Unavailable {
  * the fields at fault and nothing of their values (zod's messages can quote
  * what it received).
  */
-function parse<Schema extends z.ZodTypeAny>(operation: Operation, reply: Reply, schema: Schema): z.infer<Schema> {
+function parse<Schema extends z.ZodType>(operation: Operation, reply: Reply, schema: Schema): z.infer<Schema> {
   const result = schema.safeParse(reply.body);
   if (result.success) return result.data as z.infer<Schema>;
   const fields = [...new Set(result.error.issues.map((issue) => fieldPath(issue.path)))];
@@ -1846,10 +1846,10 @@ function parse<Schema extends z.ZodTypeAny>(operation: Operation, reply: Reply, 
  * the collector's own text, so a path into `attributes` stops there, the key
  * replaced by `*`.
  */
-function fieldPath(path: (string | number)[]): string {
+function fieldPath(path: readonly PropertyKey[]): string {
   const attributes = path.indexOf("attributes");
   const kept = attributes === -1 || attributes === path.length - 1 ? path : [...path.slice(0, attributes + 1), "*"];
-  return kept.join(".") || "(the body)";
+  return kept.map(String).join(".") || "(the body)";
 }
 
 /**

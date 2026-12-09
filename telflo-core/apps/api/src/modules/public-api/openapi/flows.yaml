@@ -1,6 +1,7 @@
 # Flows: the public catalog of prebuilt collector configurations. Global,
-# not an organization's: a token sees the published flows only. Assembled by
-# document.ts. Every reply is no-store.
+# not an organization's: a token sees the published flows only, and a
+# personal token needs no X-Telflo-Org. Assembled by document.ts. Every reply
+# is no-store.
 paths:
   /flows:
     get:
@@ -8,7 +9,8 @@ paths:
       summary: List flows
       description: >-
         Every published flow, in the gallery's order, without its description
-        and YAML. Not paginated.
+        and YAML. Not paginated. Needs no X-Telflo-Org; one that is sent is
+        checked as on any route.
       tags: [flows]
       x-telflo-access: read
       responses:
@@ -19,11 +21,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/FlowList"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/OrganizationHeaderMalformed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/OrganizationAccessDenied"
         "429":
           $ref: "#/components/responses/RateLimited"
   /flows/{slug}:
@@ -31,15 +33,16 @@ paths:
       - name: slug
         in: path
         required: true
-        description: The flow's slug, its stable identity.
+        description: The flow's slug, as `GET /flows` lists it (a product admin can change it).
         schema:
           type: string
     get:
       operationId: getFlow
       summary: Get a flow
       description: >-
-        One published flow with its description (Markdown) and its YAML. A
-        slug no published flow has answers 404 `flow_not_found`.
+        One published flow with its description (plain text) and its YAML. A
+        slug no published flow has answers 404 `flow_not_found`. Needs no
+        X-Telflo-Org; one that is sent is checked as on any route.
       tags: [flows]
       x-telflo-access: read
       responses:
@@ -50,11 +53,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/FlowDetail"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "#/components/responses/OrganizationHeaderMalformed"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/OrganizationAccessDenied"
         "404":
           $ref: "#/components/responses/NotFound"
         "429":
@@ -71,7 +74,7 @@ components:
           type: string
           format: uuid
         slug:
-          description: Its stable identity, also its path segment.
+          description: Its path segment (`GET /flows/{slug}`). A product admin can change it, so keep the `id` to know a flow again.
           type: string
         name:
           type: string
@@ -145,7 +148,7 @@ components:
           type: string
           format: date-time
         description:
-          description: The long description, in Markdown.
+          description: The long description, plain text; a blank line separates its paragraphs, which the app shows as written.
           type: string
         yaml:
           description: The flow's collector configuration.

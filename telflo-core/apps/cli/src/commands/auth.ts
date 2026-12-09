@@ -17,15 +17,16 @@
  */
 
 import type { Command } from "commander";
-import type { PublicOrganization, PublicOrganizations, WhoAmIResponse } from "@telflo/contracts";
-import { ApiClient } from "../api.js";
-import { deleteCredentials, saveCredentials, storedServer, TOKEN_PATTERN, type TokenKind } from "../credentials.js";
-import { clientFor, organizationFromEnvironment, requireLogin } from "../context.js";
-import { requireId } from "../ids.js";
+import type { ReplyOf } from "@telflo/client";
+import { createClient, type Client } from "../client.js";
+import { deleteCredentials, saveCredentials, storedServer, TOKEN_PATTERN, type TokenKind, organizationFromEnvironment, requireLogin, requireId, namedServer, NO_SERVER_MESSAGE, serverOrigin } from "@telflo/login";
+import { clientFor } from "../context.js";
 import { browserLoginToken } from "../login-browser.js";
 import { emit, EXIT, ExitError, terminalText, writeErr, writeNote } from "../output.js";
 import { ask, readHidden, readLine, stdinIsTerminal } from "../prompt.js";
-import { namedServer, NO_SERVER_MESSAGE, serverOrigin } from "../server.js";
+
+type WhoAmI = ReplyOf<"getWhoAmI">;
+type Organization = ReplyOf<"listOrganizations">["items"][number];
 
 export const NOT_A_TOKEN_MESSAGE = "That isn't a Telflo token (tf_ and 43 characters).";
 export const SERVICE_ACCOUNT_WITH_ORG_MESSAGE =
@@ -87,12 +88,12 @@ export function checkedToken(text: string): string {
   return token;
 }
 
-function describeOrganization(organization: Pick<PublicOrganization, "name" | "type" | "role">): string {
+function describeOrganization(organization: Pick<Organization, "name" | "type" | "role">): string {
   return `${terminalText(organization.name)} (${terminalText(organization.type)}, ${terminalText(organization.role)})`;
 }
 
 /** A person's organization at a terminal: the list, numbered as `/orgs` sorts it, and a number typed. */
-async function pickAtTerminal(items: readonly PublicOrganization[]): Promise<PublicOrganization> {
+async function pickAtTerminal(items: readonly Organization[]): Promise<Organization> {
   writeErr("This token can act in several organizations:");
   items.forEach((organization, index) => writeErr(`  ${index + 1}. ${describeOrganization(organization)}`));
   for (let attempt = 1; ; attempt += 1) {
@@ -106,13 +107,13 @@ async function pickAtTerminal(items: readonly PublicOrganization[]): Promise<Pub
 
 /** The organization the login acts in. */
 async function chooseOrganization(
-  client: ApiClient,
-  who: WhoAmIResponse,
+  client: Client,
+  who: WhoAmI,
   requested: string | undefined,
   interactive: boolean,
 ): Promise<{ id: string; name: string | undefined }> {
   if (who.kind === "service_account" && requested !== undefined) throw new ExitError(SERVICE_ACCOUNT_WITH_ORG_MESSAGE, EXIT.USAGE);
-  const { items } = await client.request<PublicOrganizations>("GET", "/orgs", { organization: false });
+  const { items } = await client.api.organizations.list();
   if (who.kind === "service_account") {
     return { id: who.organizationId, name: items.find((item) => item.id === who.organizationId)?.name };
   }
@@ -135,9 +136,9 @@ export async function login(options: LoginOptions, env: NodeJS.ProcessEnv = proc
   const server = await loginServer(options.server, env);
   const interactive = stdinIsTerminal();
   const token = checkedToken(await readToken(server, options.browser));
-  const client = new ApiClient({ server, token });
+  const client = createClient({ server, token });
   // A 401 ends the login here (exit 3): nothing is stored.
-  const who = await client.request<WhoAmIResponse>("GET", "/whoami", { organization: false });
+  const who = await client.api.session.whoami();
   const organization = await chooseOrganization(client, who, requested, interactive);
   saveCredentials({ version: 1, server, token, kind: who.kind, tokenName: who.tokenName, organizationId: organization.id }, env);
   if (env.TELFLO_TOKEN !== undefined && env.TELFLO_TOKEN.trim() !== "") writeNote(ENVIRONMENT_TOKEN_SHADOWS_MESSAGE);
@@ -152,11 +153,11 @@ export async function login(options: LoginOptions, env: NodeJS.ProcessEnv = proc
 export async function whoami(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   const current = requireLogin(env);
   const client = clientFor(current);
-  const who = await client.request<WhoAmIResponse>("GET", "/whoami", { organization: false });
+  const who = await client.api.session.whoami();
   const organizationId = who.kind === "service_account" ? who.organizationId : (current.organizationId ?? null);
   let organizationName: string | null = null;
   if (organizationId !== null) {
-    const { items } = await client.request<PublicOrganizations>("GET", "/orgs", { organization: false });
+    const { items } = await client.api.organizations.list();
     organizationName = items.find((item) => item.id === organizationId)?.name ?? null;
   }
   const organizationWords =

@@ -5098,8 +5098,8 @@ step "create a configuration (201), PATCH its version 1 ?validate=true with the 
 public_api_call public_api_write_token POST /configurations "$public_api_file"
 [ "$status" = "201" ] || fail "creating the public API configuration returned HTTP $status: $(reply_code)"
 public_api_configuration_id=$(reply_json '.id // empty')
-[ -n "$public_api_configuration_id" ] && public_api_reply_is --arg org "$group_id" '.organizationId == $org and .versionNumber == 1' ||
-  fail "the public API configuration's create answered no id or another organization: $(reply_json -c '{organizationId, versionNumber}')"
+[ -n "$public_api_configuration_id" ] && public_api_reply_is --arg org "$group_id" '.organizationId == $org and .latestVersionNumber == 1' ||
+  fail "the public API configuration's create answered no id or another organization: $(reply_json -c '{organizationId, latestVersionNumber}')"
 public_api_body invalid --arg yaml "$PUBLIC_API_INVALID_YAML" '{yaml: $yaml}'
 public_api_call public_api_write_token PATCH "/configurations/$public_api_configuration_id/versions/1?validate=true" "$public_api_file"
 [ "$status" = "422" ] && [ "$(reply_code)" = "configuration_invalid" ] ||
@@ -5119,9 +5119,9 @@ public_api_call public_api_read_token GET "/configurations/$public_api_configura
 [ "$status" = "200" ] && public_api_reply_is --arg name "logs/$PIPELINE_MARKER" '[.items[] | select(.pipeline == $name) | .rules | length] == [1]' ||
   fail "the version's validation pipelines returned HTTP $status, or not the marker's pipeline with its one rule"
 
-step "publish version 1 (200): the opamp-server holds it"
+step "publish version 1 (200, the version): the opamp-server holds it"
 public_api_call public_api_write_token POST "/configurations/$public_api_configuration_id/versions/1/publish"
-[ "$status" = "200" ] && public_api_reply_is '.publishedVersionNumber == 1 and .isPublished == true' ||
+[ "$status" = "200" ] && public_api_reply_is '.versionNumber == 1 and .status == "published"' ||
   fail "publishing the public API configuration's version 1 returned HTTP $status: $(reply_code)"
 stack_smoke publications "$group_id" "$public_api_configuration_id" 1 ||
   fail "the opamp-server doesn't hold the public API configuration's published version (above)"
@@ -5140,7 +5140,7 @@ public_api_call public_api_read_token POST /ottl/lint "$public_api_file"
 [ "$status" = "200" ] && public_api_reply_is '.valid == false and .ottlVersion != null and .checked == 2 and [.items[].valid] == [true, false]' ||
   fail "/ottl/lint returned HTTP $status: $(reply_code) $(reply_json -c '{valid, checked, ottlVersion}')"
 
-step "a fleet (201, no bearer in the reply), a group assigned the published version (201), and a docker install (200, no-store, its command a docker run: a boolean, never printed)"
+step "a fleet (201, no bearer in the reply), a group assigned the published version (201), and a docker install command (201, no-store, a docker run: a boolean, never printed)"
 public_api_body fleet --arg label "public-api-$(date +%s)-$$" '{label: $label, type: "server"}'
 public_api_call public_api_write_token POST /fleets "$public_api_file"
 # Exactly the route's five keys (jq's keys are sorted): no bearer, no tokens object, nothing else.
@@ -5154,8 +5154,8 @@ public_api_call public_api_write_token POST "/fleets/$public_api_fleet_id/groups
   fail "creating the public API group returned HTTP $status: $(reply_code)"
 public_api_group_id=$(reply_json '.id // empty')
 public_api_body install --arg group "$public_api_group_id" '{platform: "docker", groupId: $group}'
-public_api_call public_api_write_token POST "/fleets/$public_api_fleet_id/install" "$public_api_file"
-[ "$status" = "200" ] || fail "the public API docker install returned HTTP $status: $(reply_code)"
+public_api_call public_api_write_token POST "/fleets/$public_api_fleet_id/install-commands" "$public_api_file"
+[ "$status" = "201" ] || fail "the public API docker install command returned HTTP $status: $(reply_code)"
 no_store || fail "the public API docker install's reply, holding the fleet's bearer, isn't Cache-Control: no-store"
 public_api_reply_is '.platform == "docker" and (.command | startswith("OPAMP_TOKEN=\u0027")) and any(.command | split("\n")[]; startswith("docker run "))' ||
   fail "the public API docker install's command isn't a docker run (not printed)"
@@ -5266,19 +5266,19 @@ cli_run org-list --json org list
 [ "$cli_code" = "0" ] && cli_json_is org-list --arg org "$group_id" '.current == $org and ([.items[].id] | index($org)) != null' ||
   fail "telflo org list didn't list the group organization as the current one: $(cli_said org-list)"
 
-step "telflo config create (draft v1), config push (the draft updated in place, validated), config publish (v1) and config pull -o (the pushed text, byte for byte)"
+step "telflo config create (draft v1), config push --version 1 (the draft updated in place, validated), config publish (v1) and config pull -o (the pushed text, byte for byte)"
 (umask 077 && printf '%s' "$TEST_RUN_YAML" >"$CLI_DIR/config.yaml" && printf '# Pushed by the telflo CLI\n%s' "$TEST_RUN_YAML" >"$CLI_DIR/config-pushed.yaml") ||
   fail "writing the CLI's configuration files failed"
 cli_run config-create --json config create --name "Stack smoke CLI $CLI_STAMP" -f "$CLI_DIR/config.yaml"
 cli_configuration_id=$(cli_json config-create '.id // empty')
 [ "$cli_code" = "0" ] && [ -n "$cli_configuration_id" ] &&
-  cli_json_is config-create --arg org "$group_id" '.organizationId == $org and .versionNumber == 1 and .publishedVersionNumber == null' ||
+  cli_json_is config-create --arg org "$group_id" '.organizationId == $org and .latestVersionNumber == 1 and .latestPublishedVersionNumber == null' ||
   fail "telflo config create didn't create a draft v1 in the group organization: $(cli_said config-create)"
-cli_run config-push --json config push "$cli_configuration_id" -f "$CLI_DIR/config-pushed.yaml"
+cli_run config-push --json config push "$cli_configuration_id" -f "$CLI_DIR/config-pushed.yaml" --version 1
 [ "$cli_code" = "0" ] && cli_json_is config-push '.action == "patched" and .versionNumber == 1 and .published == false' ||
   fail "telflo config push didn't update the draft v1 in place: $(cli_said config-push)"
 cli_run config-publish --json config publish "$cli_configuration_id" --version 1
-[ "$cli_code" = "0" ] && cli_json_is config-publish '.isPublished == true and .publishedVersionNumber == 1' ||
+[ "$cli_code" = "0" ] && cli_json_is config-publish '.status == "published" and .versionNumber == 1' ||
   fail "telflo config publish didn't publish v1: $(cli_said config-publish)"
 cli_run config-pull --json config pull "$cli_configuration_id" -o "$CLI_DIR/config-pulled.yaml"
 [ "$cli_code" = "0" ] && cli_json_is config-pull '.versionNumber == 1' && cmp -s "$CLI_DIR/config-pushed.yaml" "$CLI_DIR/config-pulled.yaml" ||
@@ -5340,22 +5340,23 @@ cli_run test --json test --spec "$CLI_DIR/spec.yaml" --config "$cli_configuratio
   cli_json_is test '.status == "succeeded" and .rulesSource == "inline" and ([.results[] | [.name, .passed]] == [["the record came through", true], ["nothing else came through", true]])' ||
   fail "telflo test didn't end succeeded with both rules passed: $(cli_said test) (status $(cli_json test '.status // empty'))"
 
-step "telflo fleet create --json (no bearer in its reply), fleet groups (the Default group), deploy --group (the Default group serves v1) and fleet install --platform docker (exit 0, its stdout a docker run: a boolean, never printed)"
+step "telflo fleet create --json (no bearer in its reply), group list (the Default group), group assign --group --version 1 (the Default group serves v1) and fleet install --platform docker (exit 0, its stdout a docker run: a boolean, never printed)"
 cli_run fleet-create --json fleet create --label "cli-$CLI_STAMP" --type server
 cli_fleet_id=$(cli_json fleet-create '.id // empty')
 # Exactly the route's five keys (jq's keys are sorted), as the public API steps' fleet: no bearer, nothing
 # else.
 [ "$cli_code" = "0" ] && [ -n "$cli_fleet_id" ] && cli_json_is fleet-create 'keys == ["id","label","tokenExpiresAt","tokenId","type"] and .type == "server"' ||
   fail "telflo fleet create didn't answer a server fleet's five keys: $(cli_said fleet-create)"
-cli_run fleet-groups --json fleet groups "$cli_fleet_id"
-cli_default_group_id=$(cli_json fleet-groups '[.[] | select(.isDefault)] | if length == 1 then .[0].id else empty end')
-[ "$cli_code" = "0" ] && [ -n "$cli_default_group_id" ] || fail "telflo fleet groups didn't list one Default group: $(cli_said fleet-groups)"
+cli_run group-list --json group list --fleet "$cli_fleet_id"
+cli_default_group_id=$(cli_json group-list '[.[] | select(.isDefault)] | if length == 1 then .[0].id else empty end')
+[ "$cli_code" = "0" ] && [ -n "$cli_default_group_id" ] || fail "telflo group list didn't list one Default group: $(cli_said group-list)"
 # A group must serve a published version before an install joins it (409 collector_group_unassigned otherwise).
-cli_run deploy --json deploy --fleet "$cli_fleet_id" --config "$cli_configuration_id" --group "$cli_default_group_id"
+cli_run group-assign --json group assign --fleet "$cli_fleet_id" --config "$cli_configuration_id" --group "$cli_default_group_id" --version 1
+# Exactly the group and its version: the reply names no choice (the group and the version are the caller's).
 [ "$cli_code" = "0" ] &&
-  cli_json_is deploy --arg group "$cli_default_group_id" --arg configuration "$cli_configuration_id" \
-    '.action == "updated" and .id == $group and .configurationId == $configuration and .versionNumber == 1' ||
-  fail "telflo deploy --group didn't put v1 on the Default group: $(cli_said deploy)"
+  cli_json_is group-assign --arg group "$cli_default_group_id" --arg configuration "$cli_configuration_id" \
+    'keys == ["group","versionNumber"] and .group.id == $group and .group.configurationId == $configuration and .versionNumber == 1' ||
+  fail "telflo group assign --group --version 1 didn't put v1 on the Default group: $(cli_said group-assign)"
 cli_run install fleet install "$cli_fleet_id" --platform docker
 [ "$cli_code" = "0" ] || fail "telflo fleet install --platform docker exited $cli_code (its output not printed)"
 { head -n 1 "$CLI_DIR/install.out" | grep -q "^OPAMP_TOKEN='" && grep -q '^docker run ' "$CLI_DIR/install.out"; } || fail "telflo fleet install's stdout isn't a docker run (not printed)"
@@ -5390,7 +5391,7 @@ cli_count=$(cat -- "${cli_outputs[@]}" | grep -cF -f "$work_dir/cli-install-patt
 cli_count=$(grep -cF -f "$work_dir/cli-install-patterns" -- "$work_dir/cli-logs" || true)
 [ "$cli_count" = "0" ] || fail "the API's or the gateway's logs hold a line of install's command on ${cli_count:-an unread number of} lines (not printed)"
 rm -f "$CLI_DIR/install.out" "$work_dir/cli-install-patterns" "$work_dir/cli-logs"
-cli_steps="drove the telflo CLI ($smoke_cli_version) through the gateway: logged in from stdin with the personal token (the credentials file 0600 in a 0700 folder), whoami, org list, a configuration created, pushed, published and pulled back byte for byte, validated on its pin and anonymously ($cli_anonymous), OTTL linted (exit 0 and 4), tested in the real tester (both rules passed), a fleet created (no bearer), its Default group deployed to, a docker install (a docker run, never printed) and logout (then exit 3), with no token in its outputs and its install command in no other output and no log"
+cli_steps="drove the telflo CLI ($smoke_cli_version) through the gateway: logged in from stdin with the personal token (the credentials file 0600 in a 0700 folder), whoami, org list, a configuration created, pushed, published and pulled back byte for byte, validated on its pin and anonymously ($cli_anonymous), OTTL linted (exit 0 and 4), tested in the real tester (both rules passed), a fleet created (no bearer), v1 assigned to its Default group, a docker install (a docker run, never printed) and logout (then exit 3), with no token in its outputs and its install command in no other output and no log"
 
 # The CLI's steps take minutes; the access cookie lasts 15, and the per-token step mints its token and the next
 # step revokes the personal one through the session.

@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // No browser is ever started: the opener is a stand-in.
 vi.mock("../browser.js", () => ({ openBrowser: vi.fn(() => true) }));
 
-import { envelope, routedFetch, type FakeFetch } from "../../tests/fake-fetch.js";
+import { TelfloTransportError } from "@telflo/client";
+import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { handOff, parametersOf } from "../../tests/listener-request.js";
 import { fakeStdin, runCli } from "../../tests/run-cli.js";
 import { openBrowser } from "../browser.js";
-import { deleteCredentials, loadCredentials, saveCredentials } from "../credentials.js";
+import { deleteCredentials, loadCredentials, saveCredentials, NO_SERVER_MESSAGE, SERVER_NOT_HTTPS_MESSAGE } from "@telflo/login";
 import { BROWSER_PASTE_PROMPT, BROWSER_WORDS } from "../login-browser.js";
-import { NO_SERVER_MESSAGE, SERVER_NOT_HTTPS_MESSAGE } from "../server.js";
 import {
   ENVIRONMENT_TOKEN_SHADOWS_MESSAGE,
   ENVIRONMENT_TOKEN_STILL_SET_MESSAGE,
@@ -27,7 +27,7 @@ import {
 } from "./auth.js";
 
 /*
- * login, whoami and logout against a stand-in API (and, for the browser
+ * login, whoami and logout against a fake TelfloApi (and, for the browser
  * flow, the real loopback listener). Tokens are made at run time; what the
  * CLI wrote is checked for them with boolean canaries only.
  */
@@ -40,21 +40,25 @@ const OWN = "2d9a0cbe-3f4a-4b52-8c6d-7e8f9a0b1c2d";
 const personalOrganization = { id: PERSONAL, name: "ada@example.com", type: "personal", role: "admin" };
 const groupOrganization = { id: GROUP, name: "Acme", type: "group", role: "contributor" };
 
+const fake = useFakeApi();
 let token: string;
-let fake: FakeFetch;
 
-function api(options: { kind?: "person" | "service_account"; orgs?: unknown[]; whoamiStatus?: number } = {}): FakeFetch {
+function api(options: { kind?: "person" | "service_account"; orgs?: unknown[]; whoamiStatus?: number } = {}): void {
   const kind = options.kind ?? "person";
-  fake = routedFetch({
-    "GET /whoami": options.whoamiStatus
-      ? { status: options.whoamiStatus, json: envelope("invalid_api_token", "Missing or invalid API token") }
-      : { json: { kind, tokenName: "laptop", access: "write", organizationId: kind === "person" ? null : OWN } },
-    "GET /orgs": {
-      json: { items: options.orgs ?? (kind === "person" ? [personalOrganization] : [{ id: OWN, name: "Robots", type: "group", role: "admin" }]), nextCursor: null },
-    },
-  });
-  vi.stubGlobal("fetch", fake.fetch);
-  return fake;
+  if (options.whoamiStatus === undefined) {
+    whoamiIs({ kind, tokenName: "laptop", access: "write", organizationId: kind === "person" ? null : OWN });
+  } else {
+    fake.api.session.whoami.mockRejectedValue(refusal(options.whoamiStatus, "invalid_api_token", "Missing or invalid API token"));
+  }
+  organizationsAre(options.orgs ?? (kind === "person" ? [personalOrganization] : [{ id: OWN, name: "Robots", type: "group", role: "admin" }]));
+}
+
+function whoamiIs(who: unknown): void {
+  fake.api.session.whoami.mockResolvedValue(who as never);
+}
+
+function organizationsAre(items: unknown[]): void {
+  fake.api.organizations.list.mockResolvedValue({ items, nextCursor: null } as never);
 }
 
 function holdsToken(...texts: string[]): boolean {
@@ -78,7 +82,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
@@ -94,10 +97,13 @@ describe("telflo login from stdin", () => {
     expect(stored?.server).toBe(SERVER);
     expect(stored?.kind).toBe("person");
     expect(stored?.organizationId).toBe(PERSONAL);
-    expect(fake.calls.map((call) => `${call.method} ${call.url.pathname} ${call.headers.get("x-telflo-org")}`)).toEqual([
-      "GET /api/public/v1/whoami null",
-      "GET /api/public/v1/orgs null",
-    ]);
+    // One client, for the server and the token pasted, with no organization: /whoami, then the organizations.
+    expect(fake.clients).toHaveLength(1);
+    expect(fake.clients[0]?.baseUrl).toBe(SERVER);
+    expect(fake.clients[0]?.token === token).toBe(true);
+    expect(fake.clients[0]?.organizationId).toBeUndefined();
+    expect(fake.api.session.whoami).toHaveBeenCalledTimes(1);
+    expect(fake.api.organizations.list).toHaveBeenCalledTimes(1);
   });
 
   it("prints JSON with --json, without the token", async () => {
@@ -141,15 +147,15 @@ describe("telflo login from stdin", () => {
     api();
     vi.stubEnv("TELFLO_SERVER", "http://localhost:50080");
     expect((await cli(["login"], { input: token })).code).toBe(0);
-    expect(fake.calls[0]?.url.origin).toBe("http://localhost:50080");
+    expect(fake.clients[0]?.baseUrl).toBe("http://localhost:50080");
     vi.unstubAllEnvs();
     expect((await cli(["login"], { input: token })).code).toBe(0);
-    expect(fake.calls[2]?.url.origin).toBe("http://localhost:50080");
+    expect(fake.clients[1]?.baseUrl).toBe("http://localhost:50080");
     deleteCredentials();
     const none = await cli(["login"], { input: token });
     expect(none.code).toBe(2);
     expect(none.stderr).toBe(`error: ${NO_SERVER_MESSAGE}\n`);
-    expect(fake.calls).toHaveLength(4);
+    expect(fake.clients).toHaveLength(2);
     expect(loadCredentials()).toBeNull();
   });
 
@@ -157,7 +163,7 @@ describe("telflo login from stdin", () => {
     api();
     const result = await cli(["login", "--server", "http://telflo.example"], { input: token });
     expect(result.code).toBe(2);
-    expect(fake.calls).toHaveLength(0);
+    expect(fake.clients).toHaveLength(0);
   });
 
   it.each([
@@ -172,7 +178,7 @@ describe("telflo login from stdin", () => {
     expect(result.stderr.includes(typed) || result.stdout.includes(typed)).toBe(false);
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(`error: ${NOT_A_TOKEN_MESSAGE}\n`);
-    expect(fake.calls).toHaveLength(0);
+    expect(fake.clients).toHaveLength(0);
     expect(loadCredentials()).toBeNull();
   });
 
@@ -186,10 +192,8 @@ describe("telflo login from stdin", () => {
   });
 
   it("redacts a token typed as the server's host from the unreachable words", async () => {
-    vi.stubGlobal("fetch", async () => {
-      throw new TypeError("fetch failed");
-    });
     const host = token.toLowerCase();
+    fake.api.session.whoami.mockRejectedValue(new TelfloTransportError("unreachable", `Couldn't reach https://${host}.invalid.`));
     const result = await runCli(["login", "--server", `https://${host}.invalid`], { input: token });
     expect(result.stderr.includes(host) || result.stdout.includes(host)).toBe(false);
     expect(result.code).toBe(1);
@@ -200,11 +204,8 @@ describe("telflo login from stdin", () => {
   });
 
   it("strips control characters from a token's and an organization's names", async () => {
-    fake = routedFetch({
-      "GET /whoami": { json: { kind: "person", tokenName: "lap\u001b]0;pwned\u0007top", access: "write", organizationId: null } },
-      "GET /orgs": { json: { items: [{ ...personalOrganization, name: "Ada\u001b[2J\u009b's" }], nextCursor: null } },
-    });
-    vi.stubGlobal("fetch", fake.fetch);
+    whoamiIs({ kind: "person", tokenName: "lap\u001b]0;pwned\u0007top", access: "write", organizationId: null });
+    organizationsAre([{ ...personalOrganization, name: "Ada\u001b[2J\u009b's" }]);
     const login = await cli(["login", "--server", SERVER], { input: token });
     expect(login.stdout).toBe(`Logged in to ${SERVER} as lap]0;pwnedtop (Ada[2J's).\n`);
     const whoami = await cli(["whoami"]);
@@ -217,19 +218,12 @@ describe("telflo login from stdin", () => {
   });
 
   it("strips them from a service account's organization id when /orgs doesn't name it", async () => {
-    fake = routedFetch({
-      "GET /whoami": { json: { kind: "service_account", tokenName: "robot", access: "read", organizationId: `${OWN}\u001b[2J` } },
-      "GET /orgs": { json: { items: [], nextCursor: null } },
-    });
-    vi.stubGlobal("fetch", fake.fetch);
+    whoamiIs({ kind: "service_account", tokenName: "robot", access: "read", organizationId: `${OWN}\u001b[2J` });
+    organizationsAre([]);
     saveCredentials({ version: 1, server: SERVER, token, kind: "service_account", tokenName: "robot", organizationId: OWN });
     const whoami = await cli(["whoami"]);
     expect(whoami.stdout.includes(`Organization: ${OWN}[2J\n`)).toBe(true);
-    fake = routedFetch({
-      "GET /whoami": { json: { kind: "service_account", tokenName: "robot", access: "read", organizationId: `${OWN}\u001b[2J` } },
-      "GET /orgs": { json: { items: [{ id: `${OWN}\u001b[2J`, name: "Robots", type: "group", role: "admin" }], nextCursor: null } },
-    });
-    vi.stubGlobal("fetch", fake.fetch);
+    organizationsAre([{ id: `${OWN}\u001b[2J`, name: "Robots", type: "group", role: "admin" }]);
     expect((await cli(["whoami"])).stdout.includes(`Organization: Robots (${OWN}[2J)\n`)).toBe(true);
   });
 
@@ -300,7 +294,7 @@ describe("the organization", () => {
     expect(other.stderr).toBe(`error: ${NOT_ONE_OF_THEM_MESSAGE}\n`);
     const malformed = await cli(["login", "--server", SERVER, "--org", "acme"], { input: token });
     expect(malformed.code).toBe(2);
-    expect(fake.calls).toHaveLength(2);
+    expect(fake.clients).toHaveLength(1);
     expect(loadCredentials()).toBeNull();
   });
 
@@ -329,7 +323,7 @@ describe("telflo login at a terminal", () => {
     const result = await cli(["login", "--no-browser"], { stdin });
     expect(result.code).toBe(0);
     expect(result.stderr).toBe(`${SERVER_PROMPT}\n${PASTE_PROMPT(SERVER)}\n`);
-    expect(fake.calls.every((call) => call.url.origin === SERVER)).toBe(true);
+    expect(fake.clients.every((options) => options.baseUrl === SERVER)).toBe(true);
     expect(loadCredentials()?.server).toBe(SERVER);
   });
 
@@ -341,7 +335,7 @@ describe("telflo login at a terminal", () => {
     const result = await cli(["login", "--no-browser"], { stdin });
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(`${SERVER_PROMPT}\nerror: ${SERVER_NOT_HTTPS_MESSAGE}\n`);
-    expect(fake.calls).toHaveLength(0);
+    expect(fake.clients).toHaveLength(0);
     expect(stdin.rawModes).toEqual([]);
   });
 
@@ -407,7 +401,7 @@ describe("telflo login at a terminal", () => {
     stdin.write("\r");
     const result = await cli(["login", "--server", SERVER, "--no-browser"], { stdin });
     expect(result.code).toBe(2);
-    expect(fake.calls).toHaveLength(0);
+    expect(fake.clients).toHaveLength(0);
   });
 
   it("without --no-browser still takes a token pasted at the prompt beside the browser", async () => {
@@ -468,7 +462,7 @@ describe("telflo login at a terminal", () => {
     const result = await cli(["login", "--server", SERVER, "--no-browser"], { stdin });
     expect(result.code).toBe(3);
     expect(stdin.rawModes).toEqual([true, false]);
-    expect(fake.calls).toHaveLength(0);
+    expect(fake.clients).toHaveLength(0);
   });
 });
 
@@ -486,7 +480,7 @@ describe("telflo whoami", () => {
       [`Server:       ${SERVER}`, "Token:        laptop (personal token)", "Access:       write", `Organization: ada@example.com (${PERSONAL})`, ""].join("\n"),
     );
     expect(holdsToken(result.stdout, result.stderr)).toBe(false);
-    expect(holdsToken(...fake.calls.map((call) => call.url.href))).toBe(false);
+    expect(holdsToken(...fake.clients.map((options) => options.baseUrl))).toBe(false);
   });
 
   it("prints JSON with --json, for a service account", async () => {

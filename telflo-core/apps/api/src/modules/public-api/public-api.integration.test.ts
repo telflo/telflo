@@ -155,6 +155,43 @@ describe("the public surface's plugin", () => {
       );
     });
 
+    it("every operation that takes a body lists the 415 it answers for a body of another type, or of none, and answers it", async () => {
+      const { token } = await liveToken("write");
+      const document = publicApiDocument() as unknown as { paths: Record<string, Record<string, { requestBody?: unknown; responses: Record<string, unknown> }>> };
+      const withBody = Object.entries(document.paths).flatMap(([path, operations]) =>
+        Object.entries(operations)
+          .filter(([, operation]) => typeof operation === "object" && operation !== null && "requestBody" in operation)
+          .map(([method, operation]) => ({ method: method.toUpperCase(), path, responses: operation.responses })),
+      );
+      expect(withBody.length).toBeGreaterThan(10);
+      for (const { method, path, responses } of withBody) {
+        expect(Object.keys(responses), `${method} ${path}`).toContain("415");
+        // Any id, number or pipeline does: the body's type is refused before the route reads them.
+        const url = `/api/public/v1${path.replace(/\{versionNumber\}/g, "1").replace(/\{pipeline\}/g, "logs").replace(/\{[^}]+\}/g, "00000000-0000-4000-8000-000000000000")}`;
+        for (const type of ["application/yaml", undefined]) {
+          const response = await server.inject({
+            method: method as "POST",
+            url,
+            headers: { authorization: `Bearer ${token}`, ...(type === undefined ? {} : { "content-type": type }) },
+            payload: "receivers: {}",
+          });
+          expect(response.statusCode, `${method} ${path} ${type ?? "(no type)"}`).toBe(415);
+          expect(response.json()).toEqual({ error: { code: "unsupported_media_type", message: "Unsupported content type." } });
+          const routeUrl = `/api/public/v1${path.replace(/\{([^}]+)\}/g, ":$1")}`;
+          expect(validatePublicReply(method, routeUrl, 415, response.json()), `${method} ${path}`).toEqual({ isValid: true, errors: [] });
+        }
+      }
+      // text/plain is parsed (as a string), so it is the schema's 400, as the 415's description says.
+      const plain = await server.inject({
+        method: "POST",
+        url: "/api/public/v1/configurations",
+        headers: { authorization: `Bearer ${token}`, "content-type": "text/plain" },
+        payload: "receivers: {}",
+      });
+      expect(plain.statusCode).toBe(400);
+      expect((plain.json() as { error: { code: string } }).error.code).toBe("invalid_request");
+    });
+
     it("the reply validator refuses a reply the document doesn't allow, naming no value", () => {
       const secret = `tf_${randomBytes(32).toString("base64url")}`;
       const refused = validatePublicReply("GET", WHOAMI, 200, { organizationId: "x", tokenName: secret, access: "admin", kind: "person" });
@@ -296,12 +333,12 @@ describe("the public surface's plugin", () => {
         [
           "an enum field",
           server.inject({ method: "POST", url: "/api/public/v1/fleets", headers, payload: JSON.stringify({ label: "edge", type: MARKER }) }),
-          [{ path: ["type"], code: "invalid_enum_value" }],
+          [{ path: ["type"], code: "invalid_value" }],
         ],
         [
           "a pasted token in an enum field",
           server.inject({ method: "POST", url: "/api/public/v1/fleets", headers, payload: JSON.stringify({ label: "edge", type: pasted }) }),
-          [{ path: ["type"], code: "invalid_enum_value" }],
+          [{ path: ["type"], code: "invalid_value" }],
         ],
         [
           "an unknown key",
@@ -316,12 +353,12 @@ describe("the public surface's plugin", () => {
         [
           "a query enum",
           server.inject({ method: "PATCH", url: `${version}/1?validate=${MARKER}`, headers, payload: JSON.stringify({ yaml: "receivers: {}" }) }),
-          [{ path: ["validate"], code: "invalid_enum_value" }],
+          [{ path: ["validate"], code: "invalid_value" }],
         ],
         [
           "a path parameter",
           server.inject({ method: "GET", url: `${version}/${MARKER}`, headers: { authorization: `Bearer ${token}` } }),
-          [{ path: ["versionNumber"], code: "invalid_string" }],
+          [{ path: ["versionNumber"], code: "invalid_format" }],
         ],
       ];
       for (const [label, pending, details] of cases) {

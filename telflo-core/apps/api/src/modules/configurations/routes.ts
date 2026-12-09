@@ -329,14 +329,6 @@ export function createConfigurationServices(
         audit: createAuditRepository(transaction),
       });
     });
-  const service = createConfigurationService({
-    withTransaction,
-    now,
-    afterDelete: createPublicationsCleanup({ opampServer, runAfterResponse, log }),
-    fleetUsage: createFleetUsage(opampServer, rateLimiters.fleetsPerUser),
-    log,
-  });
-  const publishing = createPublishingService({ withTransaction, now, opampServer, runAfterResponse, log });
   const validation = createValidationService({
     withTransaction,
     validator: otelcolValidator,
@@ -346,6 +338,16 @@ export function createConfigurationServices(
     // Global, so read outside any organization's transaction (validateText's distribution check).
     catalogue: createCollectorCatalogueRepository(db),
   });
+  const service = createConfigurationService({
+    withTransaction,
+    now,
+    afterDelete: createPublicationsCleanup({ opampServer, runAfterResponse, log }),
+    fleetUsage: createFleetUsage(opampServer, rateLimiters.fleetsPerUser),
+    log,
+    // The public API's validated writes: the same service, so one limiter.
+    validation,
+  });
+  const publishing = createPublishingService({ withTransaction, now, opampServer, runAfterResponse, log });
   return { service, publishing, validation };
 }
 
@@ -571,7 +573,8 @@ export function registerConfigurationRoutes(server: FastifyInstance, deps: Confi
   // isn't the contract's is 400 as every other route's: invalid JSON, an
   // unknown field, a timestamp that isn't a summary's, or a JSON content
   // type with an empty body (Fastify's own refusal). The answer is the
-  // version's summary, now published, as a rename's is. The YAML goes only
+  // version's summary, now published, as a rename's is; a version published
+  // already as the tab saw it is answered the same (publishing.ts). The YAML goes only
   // to the opamp-server, so nothing here needs `no-store`.
   typed.post(
     "/api/v1/organizations/:organizationId/configurations/:configurationId/versions/:versionId/publish",

@@ -1,6 +1,7 @@
 /*
  * The `telflo` command: the root's `--json` and `-V, --cli-version` (not
- * `--version`: `config pull`, `deploy` and `test` own a `--version <n>`),
+ * `--version`: `config pull`, `config push`, `group assign` and `test`, among
+ * others, own a `--version <n>`),
  * every area's commands, and how a run ends.
  *
  * Program.ts creates the `config` command and hands it to
@@ -18,9 +19,9 @@ import { Command, CommanderError } from "commander";
 import { registerAuthCommands } from "./commands/auth.js";
 import { registerConfigRulesCommand } from "./commands/config-rules.js";
 import { registerConfigCommands } from "./commands/config.js";
-import { registerDeployCommand } from "./commands/deploy.js";
 import { registerFleetCommands } from "./commands/fleet.js";
 import { registerFlowsCommands } from "./commands/flows.js";
+import { registerGroupCommands } from "./commands/group.js";
 import { registerOrgCommands } from "./commands/org.js";
 import { registerOttlCommands } from "./commands/ottl.js";
 import { registerSkillsCommands } from "./commands/skills.js";
@@ -79,7 +80,7 @@ export function createProgram(options: { json?: boolean } = {}): Command {
   registerOttlCommands(program);
   registerFlowsCommands(program);
   registerFleetCommands(program);
-  registerDeployCommand(program);
+  registerGroupCommands(program);
   registerTestCommand(program);
   registerSkillsCommands(program);
   return program;

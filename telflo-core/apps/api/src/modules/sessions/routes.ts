@@ -64,7 +64,7 @@ const errorResponses = {
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
 /** One session to sign out: a uuid, strictly (a non-uuid is 400 invalid_request; the static `current` wins). */
-const SessionParamsSchema = z.object({ sessionId: z.string().uuid() }).strict();
+const SessionParamsSchema = z.object({ sessionId: z.uuid() }).strict();
 
 /** Where a request came from, for the audit trail. */
 function requestOrigin(request: FastifyRequest): { ipAddress: string | undefined; userAgent: string | undefined } {

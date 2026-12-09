@@ -127,11 +127,11 @@ describe("CreateQuickDeployLinkRequestSchema", () => {
   });
 
   it.each([
-    ["no systemd", (({ systemd: _systemd, ...rest }) => rest)(request), [{ path: "systemd", message: "Required" }]],
-    ["systemd as a string", { ...request, systemd: "true" }, [{ path: "systemd", message: "Expected boolean, received string" }]],
-    ["an unknown field", { ...request, displayName: "web-1" }, [{ path: "", message: "Unrecognized key(s) in object: 'displayName'" }]],
-    ["a secret", { ...request, secret: SECRET }, [{ path: "", message: "Unrecognized key(s) in object: 'secret'" }]],
-    ["Kubernetes", { ...request, method: "kubernetes" }, [{ path: "method", message: "Invalid enum value. Expected 'all-in-one' | 'own-binary', received 'kubernetes'" }]],
+    ["no systemd", (({ systemd: _systemd, ...rest }) => rest)(request), [{ path: "systemd", message: "Invalid input: expected boolean, received undefined" }]],
+    ["systemd as a string", { ...request, systemd: "true" }, [{ path: "systemd", message: "Invalid input: expected boolean, received string" }]],
+    ["an unknown field", { ...request, displayName: "web-1" }, [{ path: "", message: 'Unrecognized key: "displayName"' }]],
+    ["a secret", { ...request, secret: SECRET }, [{ path: "", message: 'Unrecognized key: "secret"' }]],
+    ["Kubernetes", { ...request, method: "kubernetes" }, [{ path: "method", message: 'Invalid option: expected one of "all-in-one"|"own-binary"' }]],
     ["a relative root", { ...request, rootPath: "etc/otelcol" }, [{ path: "rootPath", message: "Use an absolute path, starting with /." }]],
     ["own-binary without its executable", { ...request, method: "own-binary" }, [{ path: "executablePath", message: "Type the path to otelcol-contrib." }]],
     [
@@ -203,7 +203,7 @@ describe("CreateQuickDeployLinkRequestSchema by kind", () => {
       { path: "env.1.name", message: "Each variable once." },
     ]);
     expect(createIssuesOf({ ...linux, kind: "linux", arch: "x86" })).toEqual([
-      { path: "arch", message: "Invalid enum value. Expected 'amd64' | 'arm64', received 'x86'" },
+      { path: "arch", message: 'Invalid option: expected one of "amd64"|"arm64"' },
     ]);
   });
 

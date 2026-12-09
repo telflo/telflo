@@ -6,8 +6,8 @@ stderr one JSON object a line, `{"note": "…"}` per note then `{"error":
 required option say, is `usage_error`, exit 2); only an interactive
 login's prompts and browser lines are plain text. `telflo -V` (or
 `--cli-version`) prints the CLI's version; `--version <n>` is always a
-configuration version's *number* (`config pull`, `config publish`, `config
-rules`, `deploy`, `test`).
+configuration version's *number* (`config pull`, `config push`, `config
+publish`, `config rules`, `group create`, `group assign`, `test`).
 
 Environment: `TELFLO_TOKEN` (a token for this shell, over the stored login),
 `TELFLO_SERVER` (the server; there is no default), `TELFLO_ORG`
@@ -78,12 +78,12 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
 ## config
 
 - `telflo config list` — every configuration. JSON: an array of `{id, name,
-  description, organizationId, isPublished, distribution, collectorVersion,
-  versionNumber (the latest), publishedVersionNumber (the highest
-  published, or null), updatedAt}`.
-- `telflo config get <id>` — the configuration (with its latest `yaml`)
-  and `versions: [{id, versionNumber, status (draft|published), label,
-  distribution, collectorVersion, createdAt, publishedAt}]`, highest first.
+  description, organizationId, updatedAt, latestVersionNumber,
+  latestPublishedVersionNumber (or null)}`.
+- `telflo config get <id>` — the configuration and `versions: [{id,
+  versionNumber, status (draft|published), label, distribution,
+  collectorVersion, createdAt, publishedAt}]`, highest first (no YAML:
+  `config pull` gives it).
 - `telflo config pull <id> [--version <n>] [-o <file>]` — the YAML exactly
   as stored, to stdout or the file; its pin on stderr (with `-o`, in
   stdout's "Wrote …" line instead). JSON: `{id,
@@ -91,20 +91,27 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
   `yaml` with `-o`).
 - `telflo config create --name <name> -f <file|->` — a new configuration
   with its draft v1. JSON: the configuration.
-- `telflo config push <id> -f <file|-> [--publish] [--label <text>]` — a
-  draft latest is updated in place (validated); a published latest gets a
-  new version (validated on its pin first). `--description` is `--label`'s
-  alias; a label names a new version only (a note says so on a draft).
-  JSON: `{action: "patched"|"appended", versionNumber, published}`; an
-  invalid text: `{status: "invalid", errors}` and exit 4, nothing saved. A
-  409 says to run it again (someone changed the version meanwhile).
+- `telflo config push <id> -f <file|-> (--version <n> | --new) [--publish]
+  [--label <text>]` — `--version <n>` replaces that draft's text in place,
+  `--new` adds the text as the next version; one of them is needed, and
+  both validate first. `--description` is `--label`'s alias; a label names
+  a new version, so it needs `--new`. JSON: `{action:
+  "patched"|"appended", versionNumber, published}`; an invalid text:
+  `{status: "invalid", errors}` and exit 4, nothing saved. A 409 says to
+  run it again (someone changed the version meanwhile).
 - `telflo config publish <id> --version <n>` — publish a version. JSON: the
-  configuration.
-- `telflo config rules <id> [--version <n>]` — the validation pipelines
-  saved on a version (default the latest): what `telflo test --saved` runs
-  and the Validation tab shows. JSON: `{configurationId, versionNumber,
-  items: [{id, pipeline, signal, versionNumber, rules: [{id, name, kind,
-  target, pattern, ottl, isApiOwned, …}], …}]}`.
+  version.
+- `telflo config rules show <id> [--version <n>]` — the validation
+  pipelines saved on a version (default the latest): what `telflo test
+  --saved` runs and the Validation tab shows. JSON: `{configurationId,
+  versionNumber, items: [{id, pipeline, signal, versionNumber, rules: [{id,
+  name, kind, target, pattern, ottl, isApiOwned, …}], …}]}`.
+- `telflo config rules save <id> --version <n> --spec <file|->` — the
+  spec's rules saved as that version's API-owned rules for the spec's
+  `pipeline`, with nothing run (no sample needed; rules people wrote are
+  kept). `telflo test --save` saves and then runs them. JSON:
+  `{configurationId, versionNumber, savedPipeline: {id, pipeline, created,
+  rulesReplaced, rulesKept}}`.
 
 ## flows
 
@@ -117,7 +124,7 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
   JSON: `{slug, distribution, collectorVersion, yaml}` (`out` in place of
   `yaml` with `-o`).
 
-## fleet and deploy
+## fleet and group
 
 - `telflo fleet list` — JSON: an array of `{id, label, type, status,
   createdAt}`.
@@ -125,10 +132,6 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
   [--expires-in 180d|1y|2y|never]` — JSON: `{id, label, type, tokenId,
   tokenExpiresAt}`; no bearer (the install command carries the fleet's
   credentials).
-- `telflo fleet groups <fleet-id>` — JSON: an array of `{id, fleetId, name,
-  isDefault, role, namespace, replicas, assignedPublishedVersionId,
-  configurationId, versionNumber, createdAt, updatedAt}`, the Default group
-  first.
 - `telflo fleet install <fleet-id> --platform docker|linux|kubernetes
   [--group <id>] [--display-name <name>] [--arch amd64|arm64] [--root-path
   <dir>] [--no-systemd] [--env NAME=value]...` — the command that installs
@@ -136,26 +139,29 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
   fleet's credentials. `docker` and `linux` need a `server` fleet (its
   Default group unless `--group`), `kubernetes` a `kubernetes-supervisor`
   fleet (its only group; with several, `--group`). The group must serve a
-  published version (`deploy` first: a new fleet's Default group serves
-  none). `linux` always sends `--arch` (amd64), `--root-path`
-  (`/etc/otelcol`) and systemd (`--no-systemd` runs the collector in the
-  foreground); its command's link works for 24 hours. JSON: `{fleetId,
+  published version (`group assign` first: a new fleet's Default group
+  serves none). For `linux`, `--arch`, `--root-path` and `--no-systemd` go
+  only when given: the server's defaults are amd64, `/etc/otelcol` and a
+  systemd service (`--no-systemd` runs the collector in the foreground);
+  its command's link works for 24 hours. JSON: `{fleetId,
   fleetType, platform, groupId, groupName, command, notes, expiresAt}`.
-- `telflo deploy --fleet <id> --config <id> [--version <n>] [--group <id> |
-  --name <name>] [--replicas <n>] [--namespace <ns>] [--role
-  node|cluster|gateway]` — the version (default the highest published; none
-  published is exit 4) to the fleet: the one group serving that
-  configuration is updated (several serving: exit 2, naming them);
-  `--group` names the group to update; `--name` creates one; with neither,
-  when no group serves the configuration, the Default group is assigned if
-  it serves no version yet (a new fleet's first deploy), else `--name` is
-  needed. A Kubernetes group's role comes from its name (`cluster` for a
-  group named `cluster`, `gateway` for any other; the Default group is the
-  Agent, `node`): `--role`, if given, must match. `--role cluster` or
-  `gateway` asks for a new group, so without `--name` it is refused (exit
-  2, "pass --name"); `--role node` is never valid on a create (alone, it
-  may still go to the Default group); on a group that exists `--role` does
-  nothing (a note). JSON: the group and `action: "updated"|"created"`.
+- `telflo group list --fleet <id>` — JSON: an array of `{id, fleetId,
+  name, isDefault, role, namespace, replicas, assignedPublishedVersionId,
+  configurationId, versionNumber, createdAt, updatedAt}`, the Default group
+  first.
+- `telflo group create --fleet <id> --config <id> --name <name> --version
+  <n> [--replicas <n>] [--namespace <ns>] [--role cluster|gateway]` — a
+  new group serving that published version (`--version` required; a draft
+  is the API's refusal, exit 1). A Kubernetes group's role comes from its
+  name (`cluster` for a group named `cluster`, `gateway` for any other; the
+  Default group is the Agent, `node`): `--role`, if given, must match, and
+  `node` is refused (exit 2). A group's role is fixed once made. JSON:
+  `{group, versionNumber}`.
+- `telflo group assign --fleet <id> --config <id> --group <id> --version
+  <n> [--replicas <n>] [--namespace <ns>]` — that published version to
+  that group (both required: nothing is picked; `group list` gives the
+  ids, a new fleet's Default group among them). An older version rolls
+  back. JSON: `{group, versionNumber}`.
 
 ## test
 
@@ -167,8 +173,9 @@ Ids are UUIDs; any case is accepted, a malformed one is exit 2.
   `--config` the configuration's pin over the spec's `collector_version` /
   `distribution`; for `--config` alone the spec's fields over the stored
   version's pin; for `-f` alone the spec's fields; else the server's
-  default. `--save` (a stored version only) replaces the
-  version's API-owned rules on the spec's pipeline, then runs the saved
+  default. `--save` (a stored version only, named with `--version`)
+  replaces the version's API-owned rules on the spec's pipeline, then runs
+  the saved
   rules; `--saved` runs the saved rules as they are (the spec's rules are
   ignored, with a note). `--output` saves the run's output (a failure there
   is a warning on stderr; the run's result stands). The spec's rules are

@@ -58,10 +58,10 @@ export const ORGANIZATION_PART_NAMES = ["name", "file"] as const;
  */
 export const OrganizationSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     name: z.string(),
     type: OrganizationTypeSchema,
-    logoId: z.string().uuid().nullable(),
+    logoId: z.uuid().nullable(),
   })
   .strict();
 
@@ -93,12 +93,12 @@ export type OrganizationSettings = z.infer<typeof OrganizationSettingsSchema>;
  */
 export const MemberSchema = z
   .object({
-    userId: z.string().uuid(),
+    userId: z.uuid(),
     email: z.string(),
     role: OrganizationRoleSchema,
     isOrganizationOwner: z.boolean(),
-    createdAt: z.string().datetime(),
-    deletedAt: z.string().datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    deletedAt: z.iso.datetime().nullable(),
   })
   .strict();
 

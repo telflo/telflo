@@ -2,11 +2,11 @@
 file: finalize.yml
 rule: status-functions
 <<<
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: release
 
 ===
-    timeout-minutes: 30
+    timeout-minutes: 45
     if: always()
     environment: release
 

@@ -52,7 +52,7 @@ export type SessionSystem = z.infer<typeof SessionSystemSchema>;
 /** At most this many live sessions are listed, the current one always among them. */
 export const ACCOUNT_SESSIONS_MAXIMUM = 100;
 
-const instant = z.string().datetime();
+const instant = z.iso.datetime();
 
 /**
  * One of the caller's live sessions. `signedInAt` is the session's
@@ -62,7 +62,7 @@ const instant = z.string().datetime();
  */
 export const AccountSessionSchema = z
   .object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     isCurrent: z.boolean(),
     signedInAt: instant,
     lastActiveAt: instant,
@@ -130,7 +130,7 @@ export const IdentityLinkRequestSchema = z
 export type IdentityLinkRequest = z.infer<typeof IdentityLinkRequestSchema>;
 
 /** The provider's authorization URL, where the browser goes next. */
-export const IdentityLinkResponseSchema = z.object({ authorizationUrl: z.string().url() }).strict();
+export const IdentityLinkResponseSchema = z.object({ authorizationUrl: z.url() }).strict();
 
 export type IdentityLinkResponse = z.infer<typeof IdentityLinkResponseSchema>;
 

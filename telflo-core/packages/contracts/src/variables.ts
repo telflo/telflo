@@ -60,10 +60,10 @@ function codePointLength(value: string): number {
   return [...value].length;
 }
 
-const uuid = z.string().uuid();
+const uuid = z.uuid();
 
 /** A time in a reply: UTC, ISO 8601. */
-const instant = z.string().datetime();
+const instant = z.iso.datetime();
 
 function nameSchema(pattern: RegExp) {
   return z

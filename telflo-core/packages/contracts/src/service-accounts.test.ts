@@ -396,7 +396,7 @@ describe("the replies", () => {
 
 describe("strictness", () => {
   it("every object is strict", () => {
-    const objects: [string, z.AnyZodObject][] = [];
+    const objects: [string, z.ZodObject][] = [];
     for (const [name, value] of Object.entries(serviceAccounts) as [string, unknown][]) {
       if (value instanceof z.ZodObject) objects.push([name, value]);
     }
@@ -412,9 +412,10 @@ describe("strictness", () => {
       "ServiceAccountSchema",
       "ServiceAccountsResponseSchema",
     ]);
-    for (const [name, schema] of objects) expect(schema._def.unknownKeys, name).toBe("strict");
+    // A strict object's catchall is never.
+    for (const [name, schema] of objects) expect(schema.def.catchall instanceof z.ZodNever, name).toBe(true);
     // /whoami's is a union on kind: each of its objects strict.
-    expect(WhoAmIResponseSchema.options.map((option) => option._def.unknownKeys)).toEqual(["strict", "strict"]);
+    expect(WhoAmIResponseSchema.options.map((option) => option.def.catchall instanceof z.ZodNever)).toEqual([true, true]);
 
     // And an extra key is refused, at every level.
     const extra = { extra: true };

@@ -1,0 +1,23 @@
+{
+  "name": "@telflo/login",
+  "version": "0.1.0",
+  "description": "The Telflo CLI's and MCP server's login: the stored credentials, the environment's token, the HTTPS rule",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@telflo/source": "./src/index.ts"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@telflo/tsconfig": "*",
+    "@types/node": "*"
+  }
+}

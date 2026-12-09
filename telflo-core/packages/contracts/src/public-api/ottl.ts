@@ -48,15 +48,15 @@ export const PublicOttlLintRequestSchema = z
     const total = lists.reduce((sum, list) => sum + (list?.length ?? 0), 0);
     if (body.yaml !== undefined) {
       if (body.context !== undefined || lists.some((list) => list !== undefined)) {
-        context.addIssue({ code: z.ZodIssueCode.custom, message: "Send either yaml, or a context with expressions, not both." });
+        context.addIssue({ code: "custom", message: "Send either yaml, or a context with expressions, not both." });
       }
       return;
     }
     if (body.context === undefined) {
-      context.addIssue({ code: z.ZodIssueCode.custom, path: ["context"], message: "Send yaml, or a context with expressions." });
+      context.addIssue({ code: "custom", path: ["context"], message: "Send yaml, or a context with expressions." });
     }
     if (total < 1 || total > PUBLIC_OTTL_LINT_MAXIMUM_EXPRESSIONS) {
-      context.addIssue({ code: z.ZodIssueCode.custom, message: "Send from 1 to 200 conditions, statements and value expressions in all." });
+      context.addIssue({ code: "custom", message: "Send from 1 to 200 conditions, statements and value expressions in all." });
     }
   });
 

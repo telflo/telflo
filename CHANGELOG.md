@@ -7,6 +7,154 @@ release's images, Helm chart and Compose install are on its
 
 ## Unreleased
 
+## 0.2.7 - 2026-12-09
+
+### Added
+
+- `@telflo/client` (`telflo-core/packages/client`), not yet published: a
+  typed client of the public API, with one method per operation of its
+  OpenAPI document and types generated from it, the test spec format, and
+  the workflows the CLI and the MCP server share. The `telflo` CLI and the
+  MCP server are built on it. Its first workflows pull a configuration's
+  version, push a text as a draft's new text or as the next version
+  (validated, and published if asked), read and save a version's
+  validation rules, find the collector a version is pinned to, to
+  validate or test a local file on it, create a fleet's group or assign a
+  named group a named published version, and run a test spec on a text or
+  a stored version (its rules, saved first, or the version's saved ones)
+  and wait for the run to end.
+- The Telflo MCP server (`telflo-core/apps/mcp`, published to npm as
+  `@telflo/mcp` 0.1.0, bin `telflo-mcp`): Telflo's configurations, validation, OTTL lint,
+  pipeline tests, flows and fleets as 20 tools for an AI assistant such as
+  Claude Code or Claude Desktop, over stdio. It acts with the `telflo`
+  CLI's login (`telflo login`) or `TELFLO_TOKEN`, `TELFLO_SERVER` and
+  `TELFLO_ORG`, through `@telflo/client`, so it and the CLI act alike. No
+  tool returns an install command (it holds the fleet's credentials):
+  that stays `telflo fleet install`. An assistant runs it with `npx -y
+  @telflo/mcp`, with no dependencies to download (its README).
+- `@telflo/login` (`telflo-core/packages/login`), private: the CLI's
+  login (the credentials file, the server and HTTPS rules, the
+  environment's token), shared by the CLI and the MCP server.
+- Public API: concurrent edits of configurations and versions. Every reply
+  of one configuration or one version carries an `ETag`, and their writes
+  (`PATCH` of a configuration or a version, and a version's publish) take
+  `If-Match`: a tag the resource no longer has answers
+  `412 precondition_failed`, writing nothing. Without `If-Match` a write is
+  unchecked, as before. A create's `201` carries `Location`.
+- Public API: `GET /configurations/{id}/versions?status=draft` or
+  `?status=published` lists only the drafts or only the published versions.
+- Public API: each of a test run's `validationResults` names its rule:
+  `name`, the rule's name when the run was queued (`""` for an unnamed
+  rule), and `position`, its place in the run from 1. The OpenAPI
+  document now describes each result's `detail` by its `kind`, with its
+  counts.
+- Public API: `GET /fleets/{id}` reads one fleet, as the list answers it.
+  Creating a fleet or a collector group answers its `Location`, and
+  queuing a test run answers the run's (the path to poll).
+- Releases publish the `telflo` CLI (`@telflo/cli`) and the MCP server
+  (`@telflo/mcp`) to npm (`npm install -g @telflo/cli`, `npx -y
+  @telflo/mcp`), through npm's trusted publishing, with provenance and no
+  npm token: the tag's stage publishes the tarballs its stack smoke
+  installed under the dist-tag `next`, and the finalize moves `latest` to
+  them. A package keeps its own version; one npm holds with other bytes
+  fails the tag's run (`docs/releasing.md`). The two tarballs and their
+  record, `npm.txt`, are attached to the GitHub Release and listed in
+  `SHA256SUMS`.
+- Public API: the flows (`GET /flows`, `GET /flows/{slug}`) need no
+  `X-Telflo-Org` with a personal token, as `/whoami` and `/orgs` don't; a
+  header that is sent is still checked.
+
+### Changed
+
+- Public API: a configuration's reply is its own data:
+  `{ id, name, description, organizationId, updatedAt, latestVersionNumber, latestPublishedVersionNumber }`.
+  `versionNumber` and `publishedVersionNumber` are renamed
+  `latestVersionNumber` and `latestPublishedVersionNumber`, and `yaml`,
+  `distribution`, `collectorVersion` and `isPublished` are gone: a version
+  holds the YAML and the collector (`GET …/versions/{n}`).
+- Public API: `POST /configurations/{id}/versions` validates the YAML first,
+  on the collector version the new version takes from the latest: an
+  invalid one answers `422 configuration_invalid` with the validator's
+  errors, saving nothing. `?validate=false` stores it as given, as before.
+- Public API: publishing a version answers the version, not the
+  configuration.
+- Public API: `PUT …/validation-pipelines/{pipeline}` answers `201` when it
+  creates the pipeline and `200` when the pipeline was there, with the same
+  body. A client that accepts only `200` now sees `201` on a pipeline's
+  first save.
+- Public API: `POST /fleets/{id}/install` is now
+  `POST /fleets/{id}/install-commands`, answering `201`. A Linux install's
+  `arch`, `rootPath` and `systemd` are optional, defaulting to the install
+  dialog's `amd64`, `/etc/otelcol` and a systemd service. The old path
+  answers `404`.
+- Public API: a request the schema refuses (`400 invalid_request`) names
+  each issue's code from zod 4, the codes now listed in the OpenAPI
+  document (`RequestValidationIssueCode`). Three are renamed:
+  `invalid_string` is `invalid_format`, and `invalid_enum_value` and
+  `invalid_literal` are `invalid_value`. A text's length limit counts code
+  points, as the database's checks and the document's `maxLength` do: a
+  character outside the Basic Multilingual Plane (an emoji, say) counts
+  once, where it counted twice.
+- The API, `@telflo/contracts` and the db package are on zod 4, and the
+  API on `fastify-type-provider-zod` 7. The browser's validation details
+  keep zod's issues, in zod 4's words.
+- The `telflo` CLI (0.3.1) makes every request through `@telflo/client`,
+  so it and the MCP server act alike. Its commands change with the API:
+  - `config push` takes `--version <n>` (that draft's text replaced) or
+    `--new` (the next version), one of them; `--label` goes with `--new`.
+  - `test --save` needs `--version <n>`: the rules are saved only to a
+    version named, never the latest by default. A run on a stored version
+    says which one it tests.
+  - `config rules <id>` is `config rules show <id>`, and `config rules
+    save <id> --version <n> --spec <file>` saves a test spec's rules to a
+    version without running them (`test --save` saves, then runs).
+  - The CLI is one self-contained file: `commander` and `yaml` are bundled
+    into `dist/index.js` with everything else, so its package declares no
+    dependency and installs offline, and the file runs even copied out of
+    its package. The MCP server's file runs alone too.
+  - `telflo deploy` is replaced by `telflo group create --version <n>` (a
+    new group) and `telflo group assign --group <id> --version <n>` (a
+    group sent a published version), and `telflo fleet groups <id>` by
+    `telflo group list --fleet <id>`. Both name the version, and `assign`
+    the group: nothing is picked (`deploy` sent the published version to
+    the group it found).
+  - `config get --json` no longer holds the latest YAML (`config pull`
+    gives it), `config list` has no collector column, and `config publish`
+    names the configuration by its id.
+  - A fleet install sends Linux's `--arch`, `--root-path` and
+    `--no-systemd` only when given: the server's defaults are the same.
+  - The limits it checked itself (a label's length, how many OTTL
+    expressions one lint takes, and how long each is) are the API's: its
+    refusal says so.
+- Publishing a version that is already published succeeds, in the editor
+  as on the public API: it answers the version as it was published, with
+  nothing sent or written again. Before, the editor's Publish refused it
+  with "Version N is already published." It still does when the version
+  was published from a save the editor didn't show, and two publishes of
+  one version at once now both succeed.
+
+### Fixed
+
+- The public API's OpenAPI document now matches what the API answers:
+  - An X-Telflo-Org that isn't a UUID is 400 `organization_required`; one
+    naming no organization the person can act in is 403
+    `organization_access_denied` (the document said 400 for both).
+  - A validation error's `componentPath` is the collector's `::` path
+    (`exporters::otlp/2`), not `section.component`.
+  - `GET /fleets` no longer lists a 404, nor `POST /fleets` a 422; the
+    group routes list 422 `variables_undefined`, and the group `PATCH` 409
+    `collector_group_is_default`.
+  - Every route that takes a body lists its 415 `unsupported_media_type`
+    (a body of another type than JSON, or of none).
+  - A test run's `failed` is the run's own failure; a failed rule is
+    `validation_failed`. Each rule's failure detail is described by kind,
+    with its misses and matches, and an example of a failed rule.
+  - A flow's slug can be changed by a product admin, and its description
+    is plain text, not Markdown.
+  - OTTL lint's escape example: `"\b"` parses (a backspace) and never
+    matches; `"\d"` doesn't parse.
+
+
 ## 0.2.6 - 2026-12-02
 
 ### Added

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addConfiguration, addConfigurationVersion, truncateAll } from "@telflo/db/testing";
 import { useFakeOtelcolValidator } from "../../api/src/testing/otelcol-validator.js";
-import { deleteCredentials } from "../src/credentials.js";
+import { deleteCredentials } from "@telflo/login";
 import { PUSH_INVALID_MESSAGE } from "../src/commands/config.js";
 import { READ_ONLY_TOKEN_MESSAGE } from "../src/output.js";
 import { personWithToken, runCli, serviceAccountWithToken, useApiServer, type CliRun } from "./harness.js";
@@ -77,12 +77,11 @@ describe("config create, get, pull and publish", () => {
     expect(get.code).toBe(0);
     const detail = JSON.parse(get.stdout) as {
       name: string;
-      isPublished: boolean;
-      versionNumber: number;
-      publishedVersionNumber: number | null;
+      latestVersionNumber: number;
+      latestPublishedVersionNumber: number | null;
       versions: Array<{ versionNumber: number; status: string }>;
     };
-    expect(detail).toMatchObject({ name: "prod", isPublished: false, versionNumber: 1, publishedVersionNumber: null });
+    expect(detail).toMatchObject({ name: "prod", latestVersionNumber: 1, latestPublishedVersionNumber: null });
     expect(detail.versions.map((version) => [version.versionNumber, version.status])).toEqual([[1, "draft"]]);
 
     const pull = await cli(["config", "pull", id]);
@@ -92,8 +91,8 @@ describe("config create, get, pull and publish", () => {
 
     const publish = await cli(["config", "publish", id, "--version", "1"]);
     expect(publish.code).toBe(0);
-    expect(publish.stdout).toBe(`Published v1 of "prod" (${id}).\n`);
-    expect(JSON.parse((await cli(["--json", "config", "get", id])).stdout)).toMatchObject({ isPublished: true, publishedVersionNumber: 1 });
+    expect(publish.stdout).toBe(`Published v1 of configuration ${id}.\n`);
+    expect(JSON.parse((await cli(["--json", "config", "get", id])).stdout)).toMatchObject({ latestPublishedVersionNumber: 1 });
   });
 
   it("answers an envelope refusal in its words (exit 1), and a read token's write is exit 3", async () => {
@@ -135,46 +134,47 @@ describe("config list", () => {
 });
 
 describe("config push", () => {
-  it("patches a draft latest in place, validated; a 422's errors are printed (exit 4) and nothing is saved", async () => {
+  it("--version patches that draft in place, validated; a 422's errors are printed (exit 4) and nothing is saved", async () => {
     await asServiceAccount();
     const id = await created();
 
-    const push = await cli(["config", "push", id, "-f", "-"], SECOND_YAML);
+    const push = await cli(["config", "push", id, "-f", "-", "--version", "1"], SECOND_YAML);
     expect(push.code).toBe(0);
     expect(push.stdout).toBe(`Updated draft v1. Publish it with: telflo config publish ${id} --version 1\n`);
     expect((await cli(["config", "pull", id])).stdout).toBe(SECOND_YAML);
 
-    const invalid = await cli(["config", "push", id, "-f", "-", "--publish"], INVALID_YAML);
+    const invalid = await cli(["config", "push", id, "-f", "-", "--version", "1", "--publish"], INVALID_YAML);
     expect(invalid.code).toBe(4);
     expect(invalid.stdout.startsWith("Invalid:\n  - ")).toBe(true);
     expect(invalid.stdout.includes("unknown_thing")).toBe(true);
     expect(invalid.stderr).toBe(`error: ${PUSH_INVALID_MESSAGE}\n`);
     expect((await cli(["config", "pull", id])).stdout).toBe(SECOND_YAML);
-    expect(JSON.parse((await cli(["--json", "config", "get", id])).stdout)).toMatchObject({ isPublished: false });
+    expect(JSON.parse((await cli(["--json", "config", "get", id])).stdout)).toMatchObject({ latestPublishedVersionNumber: null });
   });
 
-  it("validates on a published latest's pin, then appends the version with its label, and publishes it with --publish", async () => {
+  it("--new validates on the latest's pin, then appends the version with its label, and publishes it with --publish", async () => {
     await asServiceAccount();
     const id = await created();
     expect((await cli(["config", "publish", id, "--version", "1"])).code).toBe(0);
-    const pin = JSON.parse((await cli(["--json", "config", "get", id])).stdout) as { distribution: string; collectorVersion: string };
+    const [pin] = (JSON.parse((await cli(["--json", "config", "get", id])).stdout) as { versions: Array<{ distribution: string; collectorVersion: string }> })
+      .versions;
 
     validator.fake.takeRequests();
-    const invalid = await cli(["--json", "config", "push", id, "-f", "-"], INVALID_YAML);
+    const invalid = await cli(["--json", "config", "push", id, "-f", "-", "--new"], INVALID_YAML);
     expect(invalid.code).toBe(4);
     expect((JSON.parse(invalid.stdout) as { status: string; errors: unknown[] }).errors.length > 0).toBe(true);
-    expect(JSON.parse((await cli(["--json", "config", "get", id])).stdout)).toMatchObject({ versionNumber: 1 });
+    expect(JSON.parse((await cli(["--json", "config", "get", id])).stdout)).toMatchObject({ latestVersionNumber: 1 });
     const checked = validator.fake.takeRequests();
-    expect(checked.map((request) => [request.distribution, request.version])).toEqual([[pin.distribution, pin.collectorVersion]]);
+    expect(checked.map((request) => [request.distribution, request.version])).toEqual([[pin!.distribution, pin!.collectorVersion]]);
 
-    const push = await cli(["--json", "config", "push", id, "-f", "-", "--description", "tighter batching", "--publish"], SECOND_YAML);
+    const push = await cli(["--json", "config", "push", id, "-f", "-", "--new", "--description", "tighter batching", "--publish"], SECOND_YAML);
     expect(push.code).toBe(0);
     expect(JSON.parse(push.stdout)).toEqual({ action: "appended", versionNumber: 2, published: true });
     const detail = JSON.parse((await cli(["--json", "config", "get", id])).stdout) as {
-      publishedVersionNumber: number;
+      latestPublishedVersionNumber: number;
       versions: Array<{ versionNumber: number; status: string; label: string | null }>;
     };
-    expect(detail.publishedVersionNumber).toBe(2);
+    expect(detail.latestPublishedVersionNumber).toBe(2);
     expect(detail.versions[0]).toMatchObject({ versionNumber: 2, status: "published", label: "tighter batching" });
     expect((await cli(["config", "pull", id, "--version", "2"])).stdout).toBe(SECOND_YAML);
   });

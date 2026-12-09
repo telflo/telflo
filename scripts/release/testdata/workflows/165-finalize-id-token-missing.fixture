@@ -1,0 +1,9 @@
+# Breaks one rule: the finalize without its OIDC token (npm's latest can't move).
+file: finalize.yml
+rule: job-permissions
+<<<
+      packages: write # the images and the chart, in GHCR
+      id-token: write # npm's trusted publishing: the dist-tag latest
+===
+      packages: write # the images and the chart, in GHCR
+>>>
