@@ -31,8 +31,9 @@
 #       --access public`, by tools.sh's npm (tools.lock's, unpacked into a
 #       temporary folder, with a temporary HOME, npm config and cache: npm's
 #       trusted publishing, which generates the provenance); then each version
-#       read back until the registry answers it: the tarball's integrity, and a
-#       SLSA provenance attestation; then `record` into <file>. A re-run skips
+#       read back until the registry answers it (10 minutes at most): the
+#       tarball's integrity, and a SLSA provenance attestation; then `record`
+#       into <file>. A re-run skips
 #       what is published with the same bytes and refuses other bytes
 #   npm.sh latest --record <file> [--registry <url>]
 #       a GitHub Actions job only, likewise (the finalize's): each line's
@@ -69,9 +70,10 @@ REGISTRY_DEFAULT="https://registry.npmjs.org/"
 PACKAGES="@telflo/cli:telflo-core/apps/cli:telflo-cli @telflo/mcp:telflo-core/apps/mcp:telflo-mcp"
 INTEGRITY_RE='^sha512-[A-Za-z0-9+/]{86}==$'
 PROVENANCE_TYPE="https://slsa.dev/provenance/v1"
-# The read-back: the registry answers a new version or dist-tag within seconds, but its
-# cache may lag; 24 tries 5 seconds apart.
-READ_TRIES=24
+# The read-back: the registry usually answers a new version or dist-tag within seconds, but
+# its package document can lag by minutes (a new package's did, 2026-12-09); 120 tries 5
+# seconds apart, 10 minutes, well inside the jobs' timeouts.
+READ_TRIES=120
 READ_PAUSE=5
 # TELFLO_NPM_READ_PAUSE (0-9) is the self-test's, for a quick read-back of two tries; with CI
 # set it is refused.
