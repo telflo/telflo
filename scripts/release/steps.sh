@@ -27,10 +27,12 @@
 #       an existing builder of that name and driver is reused
 #   steps.sh release-files --out <dir>
 #       next to the Compose archive in <dir> (telflo-compose-<version>.tar.gz,
-#       build-compose-archive.sh's): create-secrets.sh (HEAD's blob, 0755),
+#       build-compose-archive.sh's) and the CLI's and MCP server's npm
+#       tarballs (telflo-cli-<v>.tgz and telflo-mcp-<v>.tgz, npm.sh pack's,
+#       exactly one each): create-secrets.sh (HEAD's blob, 0755),
 #       install.sh (HEAD's deploy/install.sh, 0755, its one
 #       `TELFLO_VERSION=""` line given the archive's version, nothing else
-#       changed) and SHA256SUMS (`<sha256>  <name>` for the three, sorted);
+#       changed) and SHA256SUMS (`<sha256>  <name>` for those five, sorted);
 #       refuses any of them existing
 #   steps.sh collector-archive --out <dir> [--registry <r>]
 #       the catalog's default collector version's image index, as the
@@ -61,9 +63,13 @@
 #       a notice and nothing pushed (a published version is never pushed
 #       again); absent, publish-chart.sh --package <dir>, then --push-package
 #       of that file; can't tell, refused
-#   steps.sh stack-smoke --version <v> --work <dir> [--project <name>] [--port-base <n>]
+#   steps.sh stack-smoke --version <v> --release <dir> --work <dir> [--project <name>] [--port-base <n>]
 #       the stack smoke in open-source mode on the release's images (local,
-#       never pulled): scripts/gates/stack.sh up (--images release:<v> --site
+#       never pulled) and its CLI: <release>'s telflo-cli-<v>.tgz and
+#       telflo-mcp-<v>.tgz (npm.sh pack's) each pass scripts/check-cli-package.sh
+#       --tarball (output into <work>/stack-package-*.log), the CLI's install
+#       kept in <work>/cli and run by the smoke (TELFLO_SMOKE_CLI); then
+#       scripts/gates/stack.sh up (--images release:<v> --site
 #       oss), scripts/smoke-test-stack.sh with smoke-env.sh's settings, its
 #       output through scripts/gates/redact.sh into <work>/stack-smoke.log
 #       (and stdout), then stack.sh down whatever happened; a REDACTED line
@@ -114,9 +120,12 @@
 #       is an annotated tag whose object is <sha>, the version job's commit
 #       (the tag wasn't moved during the run); then `gh release create <tag>
 #       --verify-tag`, never a prerelease, with <release>'s
-#       telflo-compose-<v>.tar.gz, create-secrets.sh, install.sh and
-#       SHA256SUMS, each checked against SHA256SUMS first (install.sh's
-#       TELFLO_VERSION <v>). With --draft (the release
+#       telflo-compose-<v>.tar.gz, create-secrets.sh, install.sh, the npm
+#       tarballs telflo-cli-<v>.tgz and telflo-mcp-<v>.tgz, SHA256SUMS
+#       (exactly those five) and npm.txt, each checked against SHA256SUMS
+#       first (install.sh's TELFLO_VERSION <v>), npm.txt exactly the
+#       tarballs' record (npm.sh record's: what npm.sh publish wrote and
+#       the finalize moves latest to). With --draft (the release
 #       workflow's: a stage, which the finalize workflow publishes) it is a
 #       draft, and holds <release>/digests.txt too, which must be a stage's
 #       record whose lines are <oci>'s digest files and the chart package's
@@ -128,9 +137,10 @@
 #       (refs/remotes/origin/main) with charts/telflo/Chart.yaml's version and
 #       appVersion <v>; GitHub's API answers it as the annotated tag of that
 #       commit (github-tag.sh); the GitHub Release v<v> is a draft holding
-#       digests.txt, which is downloaded into <dir>/digests.txt (never
-#       overwritten) and must be a stage's record. Prints its path. gh reads
-#       GH_TOKEN
+#       digests.txt and npm.txt, downloaded into <dir>/digests.txt and
+#       <dir>/npm.txt (never overwritten), each a stage's record (npm.txt
+#       the CLI's line, then the MCP server's). Prints their paths. gh
+#       reads GH_TOKEN
 #   steps.sh finalize-publish --version <v> --digests <file>
 #       a GitHub Actions runner only, after the promote: the tag checked as
 #       finalize-check checks it; the GitHub Release v<v> still a draft whose
@@ -139,7 +149,7 @@
 #       unless the Release marked latest names a higher version (a patch of
 #       an older line keeps the newest line latest); then it must answer as
 #       published. gh reads GH_TOKEN
-#   steps.sh abandon-stage --version <v> [--dry-run]
+#   steps.sh abandon-stage --version <v> [--dry-run] [--npm-registry <url>]
 #       the owner's, on their own machine with their gh login (never in a
 #       GitHub Actions job): a stage that won't be finalized, removed so the
 #       version can be tagged again. Refused (exit 1), nothing deleted, when
@@ -151,7 +161,13 @@
 #       tagged sha256-<its digest's hex> (crane's referrers fallback beside
 #       it), and the draft Release v<v> (never its tag: deleting the tag is
 #       the owner's next step, docs/releasing.md). --dry-run lists them and
-#       deletes nothing. gh's token needs read:packages and delete:packages
+#       deletes nothing. gh's token needs read:packages and delete:packages.
+#       npm is never written: when the checkout holds the tag v<v>, the
+#       CLI's and the MCP server's versions there are asked of the registry
+#       (scripts/release/npm.sh spent): one the stage published is spent (npm
+#       never takes a version twice), and the `npm deprecate` command a
+#       maintainer runs with their own npm login is printed (--npm-registry:
+#       npm.sh's --registry, a loopback one for the self-test)
 #
 # Exit 0 done; 1 failed; 2 usage or refused. Registries: ghcr.io (the
 # default) or a loopback 127.0.0.1:<port> or localhost:<port>. crane is
@@ -309,12 +325,19 @@ release_files() {
     esac
   done
   [ -n "$out" ] || refuse "release-files needs --out <dir>"
-  local archives archive name
+  local archives archive name prefix packages="" found
   archives="$(cd "$out" && ls telflo-compose-*.tar.gz 2>/dev/null || true)"
   [ "$(printf '%s' "$archives" | grep -c '')" -eq 1 ] || fail "$out must hold exactly one telflo-compose-<version>.tar.gz (build-compose-archive.sh's)"
   name="$archives"
   [[ "$name" =~ ^telflo-compose-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.tar\.gz$ ]] || fail "$name isn't telflo-compose-<x.y.z>.tar.gz"
   archive="$out/$name"
+  # The CLI's and the MCP server's npm tarballs (scripts/release/npm.sh pack's), one each.
+  for prefix in telflo-cli telflo-mcp; do
+    found="$(cd "$out" && ls "$prefix"-*.tgz 2>/dev/null || true)"
+    [ "$(printf '%s' "$found" | grep -c '')" -eq 1 ] || fail "$out must hold exactly one $prefix-<version>.tgz (scripts/release/npm.sh pack's)"
+    [[ "$found" =~ ^$prefix-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.tgz$ ]] || fail "$found isn't $prefix-<x.y.z>.tgz"
+    packages="$packages $found"
+  done
   [ ! -e "$out/create-secrets.sh" ] && [ ! -e "$out/install.sh" ] && [ ! -e "$out/SHA256SUMS" ] \
     || fail "$out holds create-secrets.sh, install.sh or SHA256SUMS already: never overwritten"
   local version="${name#telflo-compose-}"
@@ -334,6 +357,7 @@ release_files() {
     printf '%s  %s\n' "$(sha256_of "$out/create-secrets.sh")" create-secrets.sh
     printf '%s  %s\n' "$(sha256_of "$out/install.sh")" install.sh
     printf '%s  %s\n' "$(sha256_of "$archive")" "$name"
+    for found in $packages; do printf '%s  %s\n' "$(sha256_of "$out/$found")" "$found"; done
   } | LC_ALL=C sort -k 2 >"$tmp/SHA256SUMS"
   chmod 0644 "$tmp/SHA256SUMS"
   mv "$tmp/SHA256SUMS" "$out/SHA256SUMS"
@@ -531,23 +555,39 @@ logged() { # <log> <command...>: its output through redact.sh into <log> and std
   [ "${codes[1]}" -eq 0 ] && [ "${codes[2]}" -eq 0 ] || { note "redact.sh or tee failed: the log $log may be incomplete"; return 1; }
 }
 stack_smoke() {
-  local version="" work="" project=telflo-release-smoke port_base=""
+  local version="" release="" work="" project=telflo-release-smoke port_base=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) [ $# -ge 2 ] || refuse "--version needs a value"; version="$2"; shift 2 ;;
       --work) [ $# -ge 2 ] || refuse "--work needs a folder"; work="$2"; shift 2 ;;
       --project) [ $# -ge 2 ] || refuse "--project needs a name"; project="$2"; shift 2 ;;
       --port-base) [ $# -ge 2 ] || refuse "--port-base needs a number"; port_base="$2"; shift 2 ;;
-      *) refuse "stack-smoke takes --version <v> --work <dir> [--project <name>] [--port-base <n>]" ;;
+      --release) [ $# -ge 2 ] || refuse "--release needs a folder"; release="$2"; shift 2 ;;
+      *) refuse "stack-smoke takes --version <v> --release <dir> --work <dir> [--project <name>] [--port-base <n>]" ;;
     esac
   done
   telflo_version_ok "$version" || refuse "stack-smoke needs --version <x.y.z>"
+  smoke_folder_ok "$release" || refuse "--release must be an absolute path of letters, digits, '.', '_', '-' and '/' (no ..)"
+  [ -d "$release" ] && [ ! -L "$release" ] || refuse "--release must be an existing folder (the package job's files)"
   case "$work" in /*) ;; *) refuse "--work must be an absolute path" ;; esac
   [ ! -e "$work" ] || [ -z "$(ls -A "$work" 2>/dev/null)" ] || refuse "--work $work isn't empty: use a new folder"
   case "$project" in telflo | telflo-dev | telflo-platform) refuse "the project $project is never a smoke's" ;; esac
   [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || refuse "--project must be a plain Compose project name"
   [ -z "$port_base" ] || [[ "$port_base" =~ ^[1-9][0-9]{3,4}$ ]] || refuse "--port-base must be a port number"
+  local prefix found tarball_cli="" tarball_mcp=""
+  for prefix in telflo-cli telflo-mcp; do
+    found="$(cd "$release" && ls "$prefix"-*.tgz 2>/dev/null || true)"
+    [ "$(printf '%s' "$found" | grep -c '')" -eq 1 ] || fail "$release must hold exactly one $prefix-<version>.tgz (scripts/release/npm.sh pack's)"
+    if [ "$prefix" = telflo-cli ]; then tarball_cli="$release/$found"; else tarball_mcp="$release/$found"; fi
+  done
   mkdir -p "$work"
+  # The CLI the smoke runs is the release's own tarball, installed alone (what npm will serve);
+  # the MCP server's tarball passes the same package check.
+  logged "$work/stack-package-cli.log" "${BASH:-bash}" "$ROOT/scripts/check-cli-package.sh" --workspace cli --tarball "$tarball_cli" --keep "$work/cli" \
+    || fail "the CLI's tarball $tarball_cli failed its package check: the smoke didn't run"
+  logged "$work/stack-package-mcp.log" "${BASH:-bash}" "$ROOT/scripts/check-cli-package.sh" --workspace mcp --tarball "$tarball_mcp" \
+    || fail "the MCP server's tarball $tarball_mcp failed its package check: the smoke didn't run"
+  export TELFLO_SMOKE_CLI="$work/cli/lib/node_modules/@telflo/cli/dist/index.js"
   local stack=(--project "$project" --work "$work/stack")
   local up_args=("${stack[@]}" --images "release:$version" --site oss)
   [ -z "$port_base" ] || up_args+=(--port-base "$port_base")
@@ -567,7 +607,7 @@ stack_smoke() {
   [ "$redacted" -eq 0 ] || fail "secret-shaped text reached the smoke's output ($redacted lines): look at what printed it"
   [ "$down" -eq 0 ] || fail "stack.sh down failed: something of $project may be left"
   [ "$status" -eq 0 ] || fail "the stack smoke (oss) failed"
-  note "the stack smoke (oss) passed on the release's images $version"
+  note "the stack smoke (oss) passed on the release's images $version and its CLI tarball $(basename "$tarball_cli")"
 }
 
 # ---- archive-smoke, kind-smoke -------------------------------------------------------------
@@ -693,16 +733,28 @@ github_release() {
   [ -d "$oci" ] && [ -d "$release" ] || refuse "--oci and --release must be existing folders"
   [ -n "${GH_TOKEN:-}" ] || refuse "GH_TOKEN must be set (the job's GITHUB_TOKEN)"
   command -v gh >/dev/null 2>&1 || fail "gh is not on PATH"
-  local chart="$release/telflo-$version.tgz" archive="telflo-compose-$version.tar.gz" name want
+  local chart="$release/telflo-$version.tgz" archive="telflo-compose-$version.tar.gz" name want prefix found packages=()
   [ -f "$chart" ] || fail "$chart is missing"
-  for name in "$archive" create-secrets.sh install.sh SHA256SUMS; do [ -f "$release/$name" ] || fail "$release/$name is missing"; done
-  [ "$(grep -c '' "$release/SHA256SUMS")" -eq 3 ] || fail "SHA256SUMS must list exactly the archive, create-secrets.sh and install.sh"
+  for name in "$archive" create-secrets.sh install.sh SHA256SUMS npm.txt; do [ -f "$release/$name" ] || fail "$release/$name is missing"; done
+  for prefix in telflo-cli telflo-mcp; do
+    found="$(cd "$release" && ls "$prefix"-*.tgz 2>/dev/null || true)"
+    [ "$(printf '%s' "$found" | grep -c '')" -eq 1 ] || fail "$release must hold exactly one $prefix-<version>.tgz"
+    packages+=("$found")
+  done
+  [ "$(grep -c '' "$release/SHA256SUMS")" -eq 5 ] \
+    || fail "SHA256SUMS must list exactly the archive, create-secrets.sh, install.sh and the two npm tarballs"
   grep -qx "TELFLO_VERSION=\"$version\"" "$release/install.sh" || fail "install.sh doesn't name the version $version (steps.sh release-files stamps it)"
-  for name in "$archive" create-secrets.sh install.sh; do
+  for name in "$archive" create-secrets.sh install.sh "${packages[@]}"; do
     want="$(awk -v n="$name" '$2 == n { print $1 }' "$release/SHA256SUMS")"
     [ -n "$want" ] && [ "$want" = "$(sha256_of "$release/$name")" ] || fail "$name doesn't match SHA256SUMS"
   done
-  local flags=() files=("$release/$archive" "$release/create-secrets.sh" "$release/install.sh" "$release/SHA256SUMS") image
+  # The npm record (npm.sh publish's): exactly the two tarballs' names, versions and integrity.
+  "${BASH:-bash}" "$ROOT/scripts/release/npm.sh" record --release "$release" --out "$tmp/npm.txt" >/dev/null \
+    || fail "the npm tarballs in $release don't make an npm record"
+  cmp -s "$tmp/npm.txt" "$release/npm.txt" || fail "$release/npm.txt isn't the record of $release's npm tarballs: it isn't this run's"
+  local flags=() files=("$release/$archive" "$release/create-secrets.sh" "$release/install.sh" "$release/SHA256SUMS")
+  local image
+  files+=("$release/${packages[0]}" "$release/${packages[1]}" "$release/npm.txt")
   if $draft; then
     # The stage's record: the digests the finalize workflow promotes, the ones this run tested.
     telflo_digests_ok "$release/digests.txt" || fail "$release/digests.txt is missing or isn't a stage's record (steps.sh digests writes it)"
@@ -715,7 +767,7 @@ github_release() {
     flags=(--draft)
     files+=("$release/digests.txt")
   fi
-  "${BASH:-bash}" "$ROOT/scripts/release/release-notes.sh" --oci "$oci" --chart "$chart" --version "$version" >"$tmp/notes.md" \
+  "${BASH:-bash}" "$ROOT/scripts/release/release-notes.sh" --oci "$oci" --chart "$chart" --version "$version" --npm "$release/npm.txt" >"$tmp/notes.md" \
     || fail "release-notes.sh failed"
   # The tag, asked of GitHub again: still the annotated tag of the commit the run checked and built.
   telflo_github_tag_object "$GITHUB_REPOSITORY" "$tag" "$commit" "the version job's" "$tmp" \
@@ -728,9 +780,9 @@ github_release() {
     "${files[@]}" >/dev/null \
     || fail "gh release create $tag failed"
   if $draft; then
-    note "the draft GitHub Release $tag: $archive, create-secrets.sh, install.sh, SHA256SUMS, digests.txt (the finalize workflow publishes it)"
+    note "the draft GitHub Release $tag: $archive, create-secrets.sh, install.sh, ${packages[*]}, SHA256SUMS, npm.txt, digests.txt (the finalize workflow publishes it)"
   else
-    note "the GitHub Release $tag: $archive, create-secrets.sh, install.sh, SHA256SUMS"
+    note "the GitHub Release $tag: $archive, create-secrets.sh, install.sh, ${packages[*]}, SHA256SUMS, npm.txt"
   fi
 }
 
@@ -864,6 +916,8 @@ finalize_check() {
   finalize_env finalize-check
   local tag="v$version" commit state
   [ ! -e "$out/digests.txt" ] || fail "$out/digests.txt exists already: never overwritten"
+  [ ! -e "$out/npm.txt" ] || fail "$out/npm.txt exists already: never overwritten"
+  local version_part='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
   finalize_tag "$tag" "$version"
   state="$(release_state "$GITHUB_REPOSITORY" "$tag")"
   case "$state" in
@@ -874,10 +928,18 @@ finalize_check() {
     *) fail "GitHub didn't answer for the Release $tag ($state): nothing finalized" ;;
   esac
   draft_digests "$tag" "$tmp/download"
+  # The stage's npm record (npm.sh publish's): what npm.sh latest moves latest to.
+  env -u GH_HOST -u GH_REPO gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern npm.txt --dir "$tmp/download" >/dev/null 2>"$tmp/download.err" </dev/null \
+    || fail "the draft Release $tag's npm.txt couldn't be downloaded: it isn't a stage of this pipeline (abandon it, then tag again)"
+  [ -f "$tmp/download/npm.txt" ] && [ ! -L "$tmp/download/npm.txt" ] && [ "$(grep -c '' "$tmp/download/npm.txt")" -eq 2 ] \
+    && sed -n 1p "$tmp/download/npm.txt" | grep -Eq "^@telflo/cli $version_part sha512-[A-Za-z0-9+/]{86}==$" \
+    && sed -n 2p "$tmp/download/npm.txt" | grep -Eq "^@telflo/mcp $version_part sha512-[A-Za-z0-9+/]{86}==$" \
+    || fail "the draft Release $tag's npm.txt isn't a stage's npm record: nothing finalized"
   cp "$tmp/download/digests.txt" "$out/digests.txt.partial" && mv "$out/digests.txt.partial" "$out/digests.txt" \
     || fail "can't write $out/digests.txt"
-  note "the draft Release $tag and its stage's record: $out/digests.txt"
-  printf '%s\n' "$out/digests.txt"
+  cp "$tmp/download/npm.txt" "$out/npm.txt.partial" && mv "$out/npm.txt.partial" "$out/npm.txt" || fail "can't write $out/npm.txt"
+  note "the draft Release $tag and its stage's records: $out/digests.txt, $out/npm.txt"
+  printf '%s\n' "$out/digests.txt" "$out/npm.txt"
 }
 # version_newer <a> <b>: exit 0 when <a> is a higher x.y.z version than <b>.
 version_newer() {
@@ -980,12 +1042,13 @@ for vid, digest, tags in rows:
 PY
 }
 abandon_stage() {
-  local version="" dry_run=false
+  local version="" dry_run=false npm_registry=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) [ $# -ge 2 ] || refuse "--version needs a value"; version="$2"; shift 2 ;;
       --dry-run) dry_run=true; shift ;;
-      *) refuse "abandon-stage takes --version <x.y.z> [--dry-run]" ;;
+      --npm-registry) [ $# -ge 2 ] || refuse "--npm-registry needs a value"; npm_registry=(--registry "$2"); shift 2 ;;
+      *) refuse "abandon-stage takes --version <x.y.z> [--dry-run] [--npm-registry <url>]" ;;
     esac
   done
   ! on_actions || refuse "abandon-stage is the owner's, run on their own machine with gh: a workflow never abandons a stage"
@@ -1017,6 +1080,16 @@ abandon_stage() {
     *) fail "GitHub didn't answer for the Release $tag ($state): nothing deleted" ;;
   esac
   [ "$problems" -eq 0 ] || fail "$problems public part(s) of $version: nothing deleted"
+  # The npm packages the stage may have published (never written here: a published npm version
+  # can't be taken back, only deprecated by a maintainer). Read only; a registry that doesn't
+  # answer is named, and the abandon goes on.
+  local tag_commit
+  if tag_commit="$(git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null)"; then
+    "${BASH:-bash}" "$ROOT/scripts/release/npm.sh" spent --commit "$tag_commit" ${npm_registry[@]+"${npm_registry[@]}"} >&2 \
+      || note "npm couldn't be checked for every package: look with npm view @telflo/cli dist-tags and npm view @telflo/mcp dist-tags"
+  else
+    note "this checkout has no tag $tag: the npm packages weren't checked (npm view @telflo/cli dist-tags, npm view @telflo/mcp dist-tags)"
+  fi
   # 2. The stage: each staged package's version tagged <v>, and its fallback tags' versions.
   for name in $names; do
     status=0

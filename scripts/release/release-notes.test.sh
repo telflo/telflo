@@ -30,34 +30,49 @@ chart "$tmp/old" telflo 9.9.96 9.9.96
 chart "$tmp/app" telflo "$V" 9.9.96
 package="$tmp/good/telflo-$V.tgz"
 sum="$(shasum -a 256 "$package" | cut -c1-64)"
+I1="sha512-$(printf 'cli' | openssl dgst -sha512 -binary | openssl base64 -A)"
+I2="sha512-$(printf 'mcp' | openssl dgst -sha512 -binary | openssl base64 -A)"
+npm="$tmp/npm.txt"
+printf '@telflo/cli 1.2.3 %s\n@telflo/mcp 0.4.5 %s\n' "$I1" "$I2" >"$npm"
 
 run() { out="$("$shell" "$script" "$@" 2>"$tmp/stderr")"; rc=$?; err="$(cat "$tmp/stderr")"; }
 has() { printf '%s\n' "$out" | grep -qF -- "$1"; }
 err_has() { printf '%s\n' "$err" | grep -qF -- "$1"; }
 
-run --oci "$oci" --chart "$package"
+run --oci "$oci" --chart "$package" --npm "$npm"
 check "no --version refused (exit 2)" "[ $rc -eq 2 ] && err_has '--version must be x.y.z'"
-run --oci "$oci" --chart "$package" --version v$V
+run --oci "$oci" --chart "$package" --version v$V --npm "$npm"
 check "a version that isn't x.y.z refused (exit 2)" "[ $rc -eq 2 ]"
-run --oci "$tmp/none" --chart "$package" --version "$V"
+run --oci "$tmp/none" --chart "$package" --version "$V" --npm "$npm"
 check "a missing --oci folder refused (exit 2)" "[ $rc -eq 2 ]"
-run --oci "$oci" --chart "$tmp/none.tgz" --version "$V"
+run --oci "$oci" --chart "$tmp/none.tgz" --version "$V" --npm "$npm"
 check "a missing chart refused (exit 2)" "[ $rc -eq 2 ]"
-run --oci "$oci" --chart "$tmp/sc/supervisor-collector-$V.tgz" --version "$V"
+run --oci "$oci" --chart "$tmp/sc/supervisor-collector-$V.tgz" --version "$V" --npm "$npm"
 check "a package that isn't the chart telflo refused (exit 1)" "[ $rc -eq 1 ] && err_has \"isn't the chart telflo\" && [ -z \"\$out\" ]"
-run --oci "$oci" --chart "$tmp/old/telflo-9.9.96.tgz" --version "$V"
+run --oci "$oci" --chart "$tmp/old/telflo-9.9.96.tgz" --version "$V" --npm "$npm"
 check "a package of another version refused (exit 1)" "[ $rc -eq 1 ] && err_has \"version is '9.9.96', not $V\""
-run --oci "$oci" --chart "$tmp/app/telflo-$V.tgz" --version "$V"
+run --oci "$oci" --chart "$tmp/app/telflo-$V.tgz" --version "$V" --npm "$npm"
 check "a package whose appVersion isn't the version refused (exit 1)" "[ $rc -eq 1 ] && err_has \"appVersion is '9.9.96'\""
 mv "$oci/web.digest" "$tmp/web.digest"
-run --oci "$oci" --chart "$package" --version "$V"
+run --oci "$oci" --chart "$package" --version "$V" --npm "$npm"
 check "a missing digest file refused (exit 1)" "[ $rc -eq 1 ] && err_has 'web.digest is missing'"
 printf 'sha256:abc\n' >"$oci/web.digest"
-run --oci "$oci" --chart "$package" --version "$V"
+run --oci "$oci" --chart "$package" --version "$V" --npm "$npm"
 check "a malformed digest file refused (exit 1)" "[ $rc -eq 1 ] && err_has \"isn't one line sha256\""
 mv "$tmp/web.digest" "$oci/web.digest"
+out="$("$shell" "$script" --oci "$oci" --chart "$package" --version "$V" 2>"$tmp/stderr")"; rc=$?; err="$(cat "$tmp/stderr")"
+check "no --npm refused (exit 2)" "[ $rc -eq 2 ] && err_has '--npm <npm.txt> must be an existing file'"
+printf '@telflo/mcp 0.4.5 %s\n@telflo/cli 1.2.3 %s\n' "$I2" "$I1" >"$tmp/swapped.txt"
+out="$("$shell" "$script" --oci "$oci" --chart "$package" --version "$V" --npm "$tmp/swapped.txt" 2>"$tmp/stderr")"; rc=$?; err="$(cat "$tmp/stderr")"
+check "an npm record in another order refused (exit 1)" "[ $rc -eq 1 ] && err_has \"line 1 isn't '@telflo/cli\" && [ -z \"\$out\" ]"
+printf '@telflo/cli 1.2.3 %s\n' "$I1" >"$tmp/short.txt"
+out="$("$shell" "$script" --oci "$oci" --chart "$package" --version "$V" --npm "$tmp/short.txt" 2>"$tmp/stderr")"; rc=$?; err="$(cat "$tmp/stderr")"
+check "an npm record of one line refused (exit 1)" "[ $rc -eq 1 ] && err_has \"isn't an npm record\""
+printf '@telflo/cli v1.2.3 %s\n@telflo/mcp 0.4.5 %s\n' "$I1" "$I2" >"$tmp/bad.txt"
+out="$("$shell" "$script" --oci "$oci" --chart "$package" --version "$V" --npm "$tmp/bad.txt" 2>"$tmp/stderr")"; rc=$?; err="$(cat "$tmp/stderr")"
+check "an npm record with a version that isn't x.y.z refused (exit 1)" "[ $rc -eq 1 ]"
 
-run --oci "$oci" --chart "$package" --version "$V"
+run --oci "$oci" --chart "$package" --version "$V" --npm "$npm"
 # shellcheck disable=SC2034 # read by a check (eval)
 first="$out"
 check "the notes are written (exit 0), titled with the tag" "[ $rc -eq 0 ] && [ \"\$(printf '%s\n' \"\$out\" | head -n 1)\" = '# Telflo v$V' ]"
@@ -76,9 +91,15 @@ collector_line="Checked against the collector images \`ghcr.io/telflo/telflo/col
 check "the collector versions and the supervisor-collector chart it was checked against" 'has "$collector_line"'
 check "links to the Quick start, docs/kubernetes.md and docs/compose.md at the tag" \
   "has 'https://github.com/telflo/telflo/blob/v$V/README.md#quick-start' && has 'https://github.com/telflo/telflo/blob/v$V/docs/kubernetes.md' && has 'https://github.com/telflo/telflo/blob/v$V/docs/compose.md' && has 'telflo-compose-$V.tar.gz'"
+# shellcheck disable=SC2034 # read by a check (eval)
+cli_row="| [\`@telflo/cli\`](https://www.npmjs.com/package/@telflo/cli/v/1.2.3) | \`1.2.3\` | \`$I1\` |"
+# shellcheck disable=SC2034 # read by a check (eval)
+mcp_row="| [\`@telflo/mcp\`](https://www.npmjs.com/package/@telflo/mcp/v/0.4.5) | \`0.4.5\` | \`$I2\` |"
+check "the npm packages: each name, version and integrity, from the record" 'has "$cli_row" && has "$mcp_row"'
+check "how to install them from npm" "has 'npm install -g @telflo/cli' && has 'npx -y @telflo/mcp'"
 check "the one-command install, install.sh at the tag" "has '\`curl -fsSL https://github.com/telflo/telflo/releases/download/v$V/install.sh | sh\`'"
 check "no date or time in the notes" "! printf '%s\n' \"\$out\" | grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}|[0-9]{2}:[0-9]{2}:[0-9]{2}'"
-run --oci "$oci" --chart "$package" --version "$V"
+run --oci "$oci" --chart "$package" --version "$V" --npm "$npm"
 check "deterministic: a second run writes the same bytes" "[ \"\$out\" = \"\$first\" ]"
 
 echo
