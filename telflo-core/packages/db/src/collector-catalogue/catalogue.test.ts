@@ -389,28 +389,28 @@ describe("the collector catalog's validator", () => {
       const version = entry({ version: "0.147.0", default: true });
       expectRefused(
         filesOf({ ...distribution([version]), image: "x" }),
-        /otelcol-contrib\.json: Unrecognized key\(s\) in object: 'image'/,
+        /otelcol-contrib\.json: Unrecognized key: "image"/,
       );
       expectRefused(
         filesOf(distribution([{ ...version, imageDigest: "x" } as CatalogueVersion])),
-        "at versions.0: Unrecognized key(s) in object: 'imageDigest'",
+        `at versions.0: Unrecognized key: "imageDigest"`,
       );
       const extraPlatform = entry({ version: "0.147.0", default: true });
       (extraPlatform.otelcolContrib as Record<string, unknown>).linux_s390x = extraPlatform.otelcolContrib!.linux_amd64;
       expectRefused(
         filesOf(distribution([extraPlatform])),
-        "at versions.0.otelcolContrib: Unrecognized key(s) in object: 'linux_s390x'",
+        `at versions.0.otelcolContrib: Unrecognized key: "linux_s390x"`,
       );
       const extraField = entry({ version: "0.147.0", default: true });
       (extraField.otelcolContrib!.linux_amd64 as Record<string, unknown>).md5 = "x";
       expectRefused(
         filesOf(distribution([extraField])),
-        "at versions.0.otelcolContrib.linux_amd64: Unrecognized key(s) in object: 'md5'",
+        `at versions.0.otelcolContrib.linux_amd64: Unrecognized key: "md5"`,
       );
       // And every field's type: a string default is no boolean.
       expectRefused(
         filesOf({ ...distribution([version]), default: "true" }),
-        "at default: Expected boolean, received string",
+        "at default: Invalid input: expected boolean, received string",
       );
     });
 
@@ -419,7 +419,7 @@ describe("the collector catalog's validator", () => {
       const { extensions: _extensions, ...fourSections } = containerOnly("0.147.0").versions[0]!.supportedComponents!;
       expectRefused(
         filesOf(contrib, containerOnly("0.147.0", { supportedComponents: fourSections as never })),
-        "at versions.0.supportedComponents.extensions: Required",
+        "at versions.0.supportedComponents.extensions: Invalid input: expected array, received undefined",
       );
       expectRefused(
         filesOf(
@@ -428,7 +428,7 @@ describe("the collector catalog's validator", () => {
             supportedComponents: { ...fourSections, extensions: [], pipelines: [] } as never,
           }),
         ),
-        "Unrecognized key(s) in object: 'pipelines'",
+        `Unrecognized key: "pipelines"`,
       );
     });
   });
@@ -466,19 +466,19 @@ describe("the collector catalog's validator", () => {
 
     it("refuses a file without renamedTypes, and one that isn't a list", () => {
       const { renamedTypes: _renamedTypes, ...without } = distribution([version]);
-      expectRefused(filesOf(without), "otelcol-contrib.json at renamedTypes: Required");
-      expectRefused(filesOf({ ...distribution([version]), renamedTypes: {} }), "at renamedTypes: Expected array");
+      expectRefused(filesOf(without), "otelcol-contrib.json at renamedTypes: Invalid input: expected array, received undefined");
+      expectRefused(filesOf({ ...distribution([version]), renamedTypes: {} }), "at renamedTypes: Invalid input: expected array, received object");
     });
 
     it("refuses an unknown kind, a plural one, an unknown field and a missing one", () => {
-      expectRefused(withRenames([{ ...FILE_LOG, kind: "pipeline" }]), "at renamedTypes.0.kind: Invalid enum value");
-      expectRefused(withRenames([{ ...FILE_LOG, kind: "receivers" }]), "at renamedTypes.0.kind: Invalid enum value");
+      expectRefused(withRenames([{ ...FILE_LOG, kind: "pipeline" }]), "at renamedTypes.0.kind: Invalid option");
+      expectRefused(withRenames([{ ...FILE_LOG, kind: "receivers" }]), "at renamedTypes.0.kind: Invalid option");
       expectRefused(
         withRenames([{ ...FILE_LOG, note: "x" }]),
-        "at renamedTypes.0: Unrecognized key(s) in object: 'note'",
+        `at renamedTypes.0: Unrecognized key: "note"`,
       );
       const { since: _since, ...withoutSince } = FILE_LOG;
-      expectRefused(withRenames([withoutSince]), "at renamedTypes.0.since: Required");
+      expectRefused(withRenames([withoutSince]), "at renamedTypes.0.since: Invalid input: expected string, received undefined");
     });
 
     it("refuses a malformed name or deprecatedName, and accepts one of 64 characters", () => {
