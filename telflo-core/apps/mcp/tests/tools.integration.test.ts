@@ -5,8 +5,8 @@ import { truncateAll } from "@telflo/db/testing";
 import { UNCALLED_TESTING } from "../../api/src/testing/otelcol-testing.js";
 import { useFakeOtelcolValidator } from "../../api/src/testing/otelcol-validator.js";
 import { useFakeOttlEvaluator } from "../../api/src/testing/ottl-evaluator.js";
-import { serviceAccountWithToken, useApiServer } from "../../cli/tests/api-harness.js";
-import type { Session } from "../src/session.js";
+import { personWithToken, serviceAccountWithToken, useApiServer } from "../../cli/tests/api-harness.js";
+import { sessionOf, type Session } from "../src/session.js";
 import { call, connect } from "./support.js";
 
 /*
@@ -29,7 +29,7 @@ async function session(access: "read" | "write" = "write"): Promise<Session> {
   const account = await serviceAccountWithToken(api.ownerDb, access);
   tokens.push(account.token);
   const real = createTelfloApi({ baseUrl: api.origin, token: account.token });
-  return { kind: "ready", client: { server: api.origin, api: real, workflows: createWorkflows({ api: real }) } };
+  return { kind: "ready", client: { server: api.origin, organizationId: null, api: real, workflows: createWorkflows({ api: real }) } };
 }
 
 beforeEach(async () => {
@@ -53,6 +53,16 @@ describe("the MCP server against the API", () => {
     expect(((await call(client, "list_organizations")).structured?.items as unknown[]).length).toBe(1);
     expect((await call(client, "list_flows")).structured).toEqual({ items: [] });
     expect(await call(client, "get_flow", { slug: "nope" })).toMatchObject({ isError: true, structured: { error: { code: "flow_not_found", status: 404 } } });
+  });
+
+  it("whoami reports the organization the server acts in: TELFLO_ORG for a personal token, a service account's own", async () => {
+    const person = await personWithToken(api.ownerDb);
+    const account = await serviceAccountWithToken(api.ownerDb);
+    tokens.push(person.token, account.token);
+    const personal = await connect(sessionOf({ env: { TELFLO_TOKEN: person.token, TELFLO_SERVER: api.origin, TELFLO_ORG: person.organizationId } }));
+    expect((await call(personal, "whoami")).structured).toMatchObject({ server: api.origin, kind: "person", organizationId: person.organizationId });
+    const service = await connect(sessionOf({ env: { TELFLO_TOKEN: account.token, TELFLO_SERVER: api.origin } }));
+    expect((await call(service, "whoami")).structured).toMatchObject({ kind: "service_account", organizationId: account.organizationId });
   });
 
   it("a configuration's life: create, read, push (invalid, then a new version), publish, its rules, validated and linted", async () => {

@@ -15,10 +15,16 @@ export function registerAccountTools(server: McpServer, session: Session): void 
       title: "Who am I",
       description: "The Telflo server this MCP server reaches, and the token it acts with: its kind (person or service account), name, access (read or write) and organization.",
       input: z.strictObject({}),
-      output: z.looseObject({ server: z.string(), kind: z.string(), tokenName: z.string(), access: z.string() }),
+      output: z.looseObject({ server: z.string(), kind: z.string(), tokenName: z.string(), access: z.string(), organizationId: z.string().nullable() }),
       annotations: READ,
     },
-    async (_args, client) => ({ server: client.server, ...(await client.api.session.whoami()) }),
+    async (_args, client) => {
+      // /whoami names a service account's own organization, and none for a
+      // person's token: that one is the login's (TELFLO_ORG or the stored
+      // login's), as the CLI's whoami reports it.
+      const who = await client.api.session.whoami();
+      return { server: client.server, ...who, organizationId: who.kind === "service_account" ? who.organizationId : client.organizationId };
+    },
   );
 
   defineTool(

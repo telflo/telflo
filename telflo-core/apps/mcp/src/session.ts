@@ -18,6 +18,12 @@ import { VERSION } from "./version.js";
 /** A login the server can use: the server it reaches, its API and the workflows over it. */
 export interface Signedin {
   server: string;
+  /**
+   * The login's organization: TELFLO_ORG, else the stored login's; null
+   * when neither names one. A person's token acts in it; a service
+   * account's acts in its own, which /whoami names.
+   */
+  organizationId: string | null;
   api: TelfloApi;
   workflows: Workflows;
 }
@@ -50,7 +56,7 @@ export function sessionOf(options: SessionOptions = {}): Session {
       organizationId: organizationOf(login, async () => (await api.session.whoami()).kind),
       userAgent: userAgent(),
     });
-    return { kind: "ready", client: { server, api, workflows: createWorkflows({ api }) } };
+    return { kind: "ready", client: { server, organizationId: login.organizationId ?? null, api, workflows: createWorkflows({ api }) } };
   } catch (error) {
     if (error instanceof LoginError) return { kind: "unusable", problem: error };
     throw error;

@@ -11,7 +11,7 @@ and each block is one command.
 ## What it is
 
 - **The package:** `telflo-core/apps/mcp`, published to npm as
-  `@telflo/mcp` (the release's, below), version `0.1.0`, no `"private"`,
+  `@telflo/mcp` (the release's, below), version `0.1.1`, no `"private"`,
   its `repository` this one's (directory `telflo-core/apps/mcp`: npm's
   provenance checks it) and its `publishConfig` `{"access": "public"}`,
   `"license": "Apache-2.0"` (with its

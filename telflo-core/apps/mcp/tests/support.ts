@@ -38,7 +38,7 @@ export function readySession(api: FakeApi): Session {
   const real = api as unknown as TelfloApi;
   let now = 0;
   const sleep = async (milliseconds: number) => void (now += milliseconds);
-  return { kind: "ready", client: { server: SERVER, api: real, workflows: createWorkflows({ api: real, sleep, now: () => now }) } };
+  return { kind: "ready", client: { server: SERVER, organizationId: null, api: real, workflows: createWorkflows({ api: real, sleep, now: () => now }) } };
 }
 
 /** An MCP client talking to the server in memory. */

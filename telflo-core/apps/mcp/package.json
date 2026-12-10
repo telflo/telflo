@@ -1,6 +1,6 @@
 {
   "name": "@telflo/mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The Telflo MCP server: Telflo's configurations, validation, tests and fleets as tools for an AI assistant",
   "license": "Apache-2.0",
   "repository": {

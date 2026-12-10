@@ -92,7 +92,7 @@ async function session(): Promise<Session> {
   tokens.push(account.token);
   const real = createTelfloApi({ baseUrl: api.origin, token: account.token });
   // Each wait between polls carries the waiting runs: the next poll sees them ended.
-  return { kind: "ready", client: { server: api.origin, api: real, workflows: createWorkflows({ api: real, sleep: () => runAll() }) } };
+  return { kind: "ready", client: { server: api.origin, organizationId: null, api: real, workflows: createWorkflows({ api: real, sleep: () => runAll() }) } };
 }
 
 beforeEach(async () => {
