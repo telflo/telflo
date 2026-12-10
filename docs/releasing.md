@@ -42,7 +42,7 @@ The version is written in these places, all equal, and
 
 A release also ships the CLI (`@telflo/cli`, `telflo-core/apps/cli`) and
 the MCP server (`@telflo/mcp`, `telflo-core/apps/mcp`) to npm. Each keeps
-its own version, in its `package.json` (`0.3.1` and `0.1.0` in Telflo
+its own version, in its `package.json` (`0.3.1` and `0.1.1` in Telflo
 0.2.7), not the platform's. npm never takes a version twice, even after an
 unpublish, so a package changed since its last release needs a new version
 in the release's pull request; an unchanged one is packed byte for byte

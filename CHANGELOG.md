@@ -24,7 +24,7 @@ release's images, Helm chart and Compose install are on its
   a stored version (its rules, saved first, or the version's saved ones)
   and wait for the run to end.
 - The Telflo MCP server (`telflo-core/apps/mcp`, published to npm as
-  `@telflo/mcp` 0.1.0, bin `telflo-mcp`): Telflo's configurations, validation, OTTL lint,
+  `@telflo/mcp` 0.1.1, bin `telflo-mcp`): Telflo's configurations, validation, OTTL lint,
   pipeline tests, flows and fleets as 20 tools for an AI assistant such as
   Claude Code or Claude Desktop, over stdio. It acts with the `telflo`
   CLI's login (`telflo login`) or `TELFLO_TOKEN`, `TELFLO_SERVER` and
@@ -153,6 +153,10 @@ release's images, Helm chart and Compose install are on its
     is plain text, not Markdown.
   - OTTL lint's escape example: `"\b"` parses (a backspace) and never
     matches; `"\d"` doesn't parse.
+- The MCP server's `whoami` reports the organization it acts in: for a
+  personal token, `TELFLO_ORG` or the stored login's (it said `null`);
+  a service account's own, as before. `@telflo/mcp` 0.1.0, which had it
+  wrong, was only ever staged, under npm's `next`.
 
 
 ## 0.2.6 - 2026-12-02
