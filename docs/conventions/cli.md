@@ -10,7 +10,7 @@ and each block is one command.
 ## What it is
 
 - **The package:** `telflo-core/apps/cli`, published to npm as
-  `@telflo/cli` (the release's, below), version `0.3.1`, no `"private"`,
+  `@telflo/cli` (the release's, below), version `0.3.2`, no `"private"`,
   its `repository` this one's (`git+https://github.com/telflo/telflo.git`,
   directory `telflo-core/apps/cli`: npm's provenance checks it) and its
   `publishConfig` `{"access": "public"}`, `"license": "Apache-2.0"` (as the repository, with its own
@@ -198,7 +198,7 @@ npm pack -w @telflo/cli --pack-destination /tmp/telflo-cli-pack
 ```
 
 ```bash
-npm install -g --prefix /tmp/telflo-cli-install /tmp/telflo-cli-pack/telflo-cli-0.3.1.tgz
+npm install -g --prefix /tmp/telflo-cli-install /tmp/telflo-cli-pack/telflo-cli-0.3.2.tgz
 ```
 
 ```bash

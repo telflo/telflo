@@ -1,6 +1,6 @@
 {
   "name": "@telflo/cli",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "The Telflo CLI: validate, test, push and deploy OpenTelemetry Collector configurations",
   "license": "Apache-2.0",
   "repository": {
