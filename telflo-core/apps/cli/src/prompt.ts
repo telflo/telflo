@@ -2,10 +2,18 @@
  * Reading from the person at the terminal: the hidden prompt for a token, a
  * visible line for a choice, and one line from a stdin that isn't a terminal.
  *
- * The hidden prompt puts the terminal in raw mode and echoes nothing (not
- * even a star). Enter ends it; Backspace removes a character; Ctrl-C and
- * Ctrl-D stop it. Every way out puts the terminal back as it was. Prompts go
- * to stderr, so stdout stays the command's output.
+ * Both prompts at a terminal read in raw mode: the hidden one echoes nothing
+ * (not even a star), the visible one echoes what is typed. Enter ends them;
+ * Backspace removes a character; Ctrl-C and Ctrl-D stop them. Every way out
+ * puts the terminal back as it was. Prompts go to stderr, so stdout stays the
+ * command's output.
+ *
+ * The visible prompt reads in raw mode, not as a cooked line, because a line
+ * read right after a raw one loses its first line on Windows: the console
+ * read libuv left waiting in raw mode takes the next keys and drops them, so
+ * `telflo login`'s organization number, asked right after the browser flow's
+ * hidden prompt, came back as "Nothing was entered." Reading both the same
+ * way keeps the console in one mode between them.
  */
 
 import { EXIT, ExitError, getIo, writeErr } from "./output.js";
@@ -39,12 +47,24 @@ export function stdinIsTerminal(): boolean {
  * Ctrl-D and a closed stdin still end it.
  */
 export function readHidden(question: string, options: { signal?: AbortSignal; ignoreEmpty?: boolean } = {}): Promise<string> {
+  getIo().stderr(question);
+  return readRaw({ ...options, echo: false });
+}
+
+/**
+ * The terminal's raw read behind both prompts. `echo` writes each character
+ * typed to stderr (and takes it back for Backspace); a stream with no raw mode
+ * echoes for itself, so it is never echoed twice.
+ */
+function readRaw(options: { signal?: AbortSignal; ignoreEmpty?: boolean; echo: boolean }): Promise<string> {
   const stdin = getIo().stdin;
   const { signal, ignoreEmpty = false } = options;
-  getIo().stderr(question);
   return new Promise<string>((resolve, reject) => {
     let typed = "";
     const raw = typeof stdin.setRawMode === "function";
+    const echo = options.echo && raw;
+    // A visible answer of only spaces is nothing, as a line read says; a hidden one is the token as typed.
+    const nothing = (): boolean => (options.echo ? typed.trim() === "" : typed === "");
     const finish = (outcome: () => void): void => {
       signal?.removeEventListener("abort", onAbort);
       stdin.removeListener("data", onData);
@@ -54,17 +74,24 @@ export function readHidden(question: string, options: { signal?: AbortSignal; ig
       getIo().stderr("\n");
       outcome();
     };
-    const onEnd = (): void => finish(() => (typed === "" ? reject(new ExitError(NOTHING_ENTERED_MESSAGE, EXIT.USAGE)) : resolve(typed)));
+    const onEnd = (): void => finish(() => (nothing() ? reject(new ExitError(NOTHING_ENTERED_MESSAGE, EXIT.USAGE)) : resolve(typed)));
     const onData = (chunk: Buffer | string): void => {
       for (const character of chunk.toString()) {
         if (character === CTRL_C) return finish(() => reject(new ExitError(CANCELLED_MESSAGE, EXIT.AUTH)));
         if ((character === "\r" || character === "\n") && ignoreEmpty && typed.trim() === "") {
+          if (echo && typed !== "") getIo().stderr("\b \b".repeat([...typed].length));
           typed = "";
           continue;
         }
         if (character === "\r" || character === "\n" || character === CTRL_D) return onEnd();
-        if (BACKSPACES.has(character)) typed = typed.slice(0, -1);
-        else if (Buffer.byteLength(typed) < MAXIMUM_LINE_BYTES) typed += character;
+        if (BACKSPACES.has(character)) {
+          if (echo && typed !== "") getIo().stderr("\b \b");
+          typed = [...typed].slice(0, -1).join("");
+        } else if (Buffer.byteLength(typed) < MAXIMUM_LINE_BYTES && !(options.echo && character < " ")) {
+          // A visible answer keeps no control character, so none is echoed to the terminal.
+          typed += character;
+          if (echo) getIo().stderr(character);
+        }
       }
     };
     const onAbort = (): void => finish(() => reject(new ExitError(CANCELLED_MESSAGE, EXIT.AUTH)));
@@ -108,8 +135,12 @@ export function readLine(stdin: Input = getIo().stdin): Promise<string> {
   });
 }
 
-/** A visible answer at the terminal (a number from a list): `question` on stderr. */
+/**
+ * A visible answer (a number from a list, a server's URL): `question` on
+ * stderr. At a terminal it is read raw and echoed, as the hidden prompt reads
+ * (the file's comment says why); from a pipe or a file, one line.
+ */
 export async function ask(question: string): Promise<string> {
   writeErr(question);
-  return readLine();
+  return stdinIsTerminal() ? readRaw({ echo: true }) : readLine();
 }

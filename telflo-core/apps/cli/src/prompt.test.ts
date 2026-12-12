@@ -198,4 +198,50 @@ describe("ask", () => {
     expect(await answer).toBe("2");
     expect(stderr).toBe("Organization number:\n");
   });
+
+  it("at a terminal, reads raw and echoes what is typed, Backspace taken back", async () => {
+    use(fakeStdin({ tty: true }));
+    const answer = ask("Organization number:");
+    stdin.write("3\u007f2\r");
+    expect(await answer).toBe("2");
+    expect(stderr).toBe("Organization number:\n3\b \b2\n");
+    expect(stdin.rawModes).toEqual([true, false]);
+    expect(stdin.listenerCount("data")).toBe(0);
+  });
+
+  it("at a terminal, refuses nothing typed (exit 2) and stops at Ctrl-C (exit 3)", async () => {
+    use(fakeStdin({ tty: true }));
+    const empty = ask("? ");
+    stdin.write("  \r");
+    const refused = await refusalOf(empty);
+    expect([refused.message, refused.exitCode]).toEqual([NOTHING_ENTERED_MESSAGE, 2]);
+
+    use(fakeStdin({ tty: true }));
+    const cancelled = ask("? ");
+    stdin.write("1\u0003");
+    const stopped = await refusalOf(cancelled);
+    expect([stopped.message, stopped.exitCode]).toEqual([CANCELLED_MESSAGE, 3]);
+    expect(stdin.rawModes).toEqual([true, false]);
+  });
+
+  it("at a terminal, echoes no control character", async () => {
+    use(fakeStdin({ tty: true }));
+    const answer = ask("? ");
+    stdin.write("1\u001b\t2\r");
+    expect(await answer).toBe("12");
+    expect(stderr).toBe("? \n12\n");
+  });
+
+  it("right after the hidden prompt closes (telflo login's organization number), the first line typed is the answer", async () => {
+    use(fakeStdin({ tty: true }));
+    const closing = new AbortController();
+    const pasted = readHidden("Or paste a token here: ", { signal: closing.signal, ignoreEmpty: true });
+    closing.abort();
+    await refusalOf(pasted);
+    const answer = ask("Organization number:");
+    stdin.write("2\r");
+    expect(await answer).toBe("2");
+    // Both read in raw mode: the console never reads a cooked line between them.
+    expect(stdin.rawModes).toEqual([true, false, true, false]);
+  });
 });
