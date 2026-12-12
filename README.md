@@ -133,6 +133,36 @@ the install. Each release's notes say what changed and what to do.
 
 Telflo also runs hosted. [Start free on telflo.com](https://telflo.com/register).
 
+## CLI
+
+The `telflo` CLI validates, tests, pushes and deploys collector
+configurations from a terminal, a CI job or an AI coding agent. It needs
+Node.js 22 or newer.
+
+```sh
+npm install -g @telflo/cli
+telflo login --server https://telflo.example.com
+```
+
+`telflo --help` lists the commands, and `telflo <command> --help` lists a
+command's options. The [CLI's README](telflo-core/apps/cli/README.md)
+covers each one.
+
+## MCP server
+
+The Telflo MCP server gives an AI assistant, such as Claude Code or Claude
+Desktop, tools to work with configurations, validation, pipeline tests and
+fleets. It needs Node.js 22 or newer, and signs in with the CLI's login or
+a token in the environment.
+
+```sh
+claude mcp add --scope user telflo -- npx -y @telflo/mcp
+```
+
+In Claude Code, `/mcp` shows the server and its tools. The
+[MCP server's README](telflo-core/apps/mcp/README.md) lists each tool and
+how to add the server to other assistants.
+
 ## About this project
 
 Telflo was written by hand and with Claude. This repository is a
