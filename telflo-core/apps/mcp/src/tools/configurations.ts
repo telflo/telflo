@@ -12,15 +12,21 @@ import { defineTool, READ, WRITE, WRITE_IDEMPOTENT } from "../tool.js";
 import { apiObject, choice, configurationId, listOf, versionNumber, yamlText } from "./shapes.js";
 
 export const PUSH_CHANGED_MESSAGE = "The configuration's latest version changed while it was being pushed: nothing was saved. Push it again.";
+export const PUSH_PUBLISHED_MESSAGE = (versionNumber: number): string =>
+  `Version ${versionNumber} is published and can't change: nothing was saved. Push it with target "new" to save it as the next version.`;
 export const PUSH_UNAVAILABLE_MESSAGE = (message: string): string => `Couldn't validate the configuration, so nothing was saved: ${message}`;
 
-/** The 409s a push answers when another save got there first. */
-const PUSH_RACE_CODES: ReadonlySet<string> = new Set(["configuration_version_changed", "configuration_version_published"]);
-
-/** A push's refusal in the server's words (another save first, or nothing checked), its code and status kept. */
-function pushRefusalOf(error: unknown): unknown {
+/**
+ * A push's refusal in the tool's words, its code and status kept: a
+ * published version (which a retry can't change), another save first, or
+ * nothing checked.
+ */
+function pushRefusalOf(error: unknown, target: number | "new"): unknown {
   if (!(error instanceof TelfloApiError)) return error;
-  if (error.status === 409 && PUSH_RACE_CODES.has(error.code ?? "")) return new TelfloApiError(409, error.code, PUSH_CHANGED_MESSAGE);
+  if (error.status === 409 && error.code === "configuration_version_published" && target !== "new") {
+    return new TelfloApiError(409, error.code, PUSH_PUBLISHED_MESSAGE(target));
+  }
+  if (error.status === 409 && error.code === "configuration_version_changed") return new TelfloApiError(409, error.code, PUSH_CHANGED_MESSAGE);
   if (error.status === 503) return new TelfloApiError(503, error.code, PUSH_UNAVAILABLE_MESSAGE(error.message));
   return error;
 }
@@ -135,7 +141,7 @@ export function registerConfigurationTools(server: McpServer, session: Session):
           publish: publish === true,
         });
       } catch (error) {
-        throw pushRefusalOf(error);
+        throw pushRefusalOf(error, target);
       }
     },
   );

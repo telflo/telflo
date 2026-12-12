@@ -6,7 +6,7 @@ import { TelfloTransportError } from "@telflo/client";
 import { refusal, useFakeApi } from "../../tests/fake-api.js";
 import { runCli, type CliRun } from "../../tests/run-cli.js";
 import { deleteCredentials, saveCredentials, type TokenKind } from "@telflo/login";
-import { PUSH_CHANGED_MESSAGE } from "../ops/configurations.js";
+import { PUSH_CHANGED_MESSAGE, PUSH_PUBLISHED_MESSAGE } from "../ops/configurations.js";
 import { READ_ONLY_TOKEN_MESSAGE, SAVED_NOT_PUBLISHED_MESSAGE } from "../output.js";
 import {
   CANNOT_WRITE_MESSAGE,
@@ -425,12 +425,19 @@ describe("telflo config push", () => {
   });
 
   it("says to run it again after a 409 (another save first), exit 1", async () => {
-    for (const code of ["configuration_version_changed", "configuration_version_published"]) {
-      fake.api.configurations.updateVersion.mockRejectedValue(refusal(409, code, "Changed."));
-      const result = await cli(["--json", "config", "push", ID, "-f", file, "--version", "4"]);
-      expect(result.code).toBe(1);
-      expect(JSON.parse(result.stderr)).toEqual({ error: { code, message: PUSH_CHANGED_MESSAGE, status: 409 } });
-    }
+    fake.api.configurations.updateVersion.mockRejectedValue(refusal(409, "configuration_version_changed", "Changed."));
+    const result = await cli(["--json", "config", "push", ID, "-f", file, "--version", "4"]);
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stderr)).toEqual({ error: { code: "configuration_version_changed", message: PUSH_CHANGED_MESSAGE, status: 409 } });
+  });
+
+  it("says to push --new, not again, when the version named is published (409), exit 1", async () => {
+    fake.api.configurations.updateVersion.mockRejectedValue(refusal(409, "configuration_version_published", "This version is published and can't be changed."));
+    const json = await cli(["--json", "config", "push", ID, "-f", file, "--version", "4"]);
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.stderr)).toEqual({ error: { code: "configuration_version_published", message: PUSH_PUBLISHED_MESSAGE(4), status: 409 } });
+    const text = await cli(["config", "push", ID, "-f", file, "--version", "4"]);
+    expect(text.stderr).toBe("error: Version 4 is published and can't change: nothing was saved. Push it with --new to save it as the next version.\n");
   });
 
   it("says nothing was saved when the validator couldn't check the text (503, exit 1); other refusals keep their words", async () => {

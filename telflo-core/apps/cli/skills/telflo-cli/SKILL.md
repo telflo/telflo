@@ -150,9 +150,10 @@ change**:
   `patched` or `appended`); never assume it. An invalid text exits 4 with
   the collector's errors; nothing is saved. A published version can't be
   patched: push it `--new`.
-- A 409 (`configuration_version_changed` or
-  `configuration_version_published`) means someone changed it meanwhile:
-  run the push again.
+- A 409 `configuration_version_changed` means someone changed it
+  meanwhile: run the push again. A 409 `configuration_version_published`
+  means the version you named is published: push it `--new`; running it
+  again fails the same way.
 - `group assign` needs `--group` and `--version`, and `group create`
   needs `--version`: they change what collectors run, so nothing is picked.
   Use the version you tested and published (the push's `versionNumber`),

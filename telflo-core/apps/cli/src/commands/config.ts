@@ -171,7 +171,7 @@ export async function configPush(id: string, options: PushOptions): Promise<void
   const result = await requireClient()
     .workflows.pushVersion({ configurationId, yaml, target, label, publish: options.publish === true })
     .catch((error: unknown) => {
-      throw pushRefusalOf(error);
+      throw pushRefusalOf(error, target);
     });
   if (result.status === "invalid") {
     emit({ status: result.status, errors: result.errors }, () => ["Invalid:", ...renderValidationErrors(result.errors)].join("\n"));
