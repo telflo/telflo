@@ -14,6 +14,7 @@ import {
   SavedNotPublished,
   TelfloApiError,
   TelfloArgumentError,
+  TelfloServerVersionError,
   TelfloTransportError,
   TestSpecError,
 } from "@telflo/client";
@@ -242,6 +243,8 @@ const TRANSPORT_CODES: ReadonlySet<string> = new Set(["timeout", "unreachable", 
  *   every other refusal 1.
  * - No usable reply (TelfloTransportError): exit 1; a timeout, an
  *   unreachable server and a reply over its cap keep their kind as the code.
+ * - A change refused because the server is too old for the client
+ *   (TelfloServerVersionError): exit 1, `server_too_old`.
  * - An argument the client refused before sending, or a test spec it can't
  *   read (a rule the API refused included): exit 2.
  * - The workflows' errors: the CLI's words for each, with the exit code the
@@ -268,6 +271,7 @@ export function endingOf(error: unknown): Ending {
     if (TRANSPORT_CODES.has(error.kind)) return { message: error.message, exitCode: EXIT.API, code: error.kind, status: null };
     return { message: error.message, exitCode: EXIT.API, code: EXIT_NAMES[EXIT.API], status: error.status ?? null };
   }
+  if (error instanceof TelfloServerVersionError) return { message: error.message, exitCode: EXIT.API, code: "server_too_old", status: null };
   if (error instanceof LoginError) {
     const exitCode = LOGIN_EXIT_CODES[error.kind];
     return { message: error.message, exitCode, code: EXIT_NAMES[exitCode], status: null };

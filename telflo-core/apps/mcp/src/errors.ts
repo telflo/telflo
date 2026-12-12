@@ -1,6 +1,7 @@
 /*
  * A tool's failure as a tool error (`isError: true`), in fixed words: the
- * API's refusal (its message, code and status), no usable reply, an
+ * API's refusal (its message, code and status), no usable reply, a server
+ * too old for a change (`server_too_old`), an
  * argument or a test spec refused, a login refused, and the workflows'
  * errors in the server's own words, each naming the tool or the argument
  * that is the way on. Never a reply's body; a `tf_` token anywhere in the
@@ -14,6 +15,7 @@ import {
   SavedNotPublished,
   TelfloApiError,
   TelfloArgumentError,
+  TelfloServerVersionError,
   TelfloTransportError,
   TestSpecError,
 } from "@telflo/client";
@@ -49,6 +51,7 @@ export function failureOf(error: unknown): Failure {
   }
   if (error instanceof TelfloTransportError) return { message: error.message, code: error.kind, status: null };
   if (error instanceof TelfloArgumentError) return { message: error.message, code: "invalid_argument", status: null };
+  if (error instanceof TelfloServerVersionError) return { message: error.message, code: "server_too_old", status: null };
   if (error instanceof TestSpecError) {
     const refusal = error.cause instanceof TelfloApiError ? error.cause : undefined;
     return { message: error.message, code: refusal?.code ?? "invalid_test_spec", status: refusal?.status ?? null };

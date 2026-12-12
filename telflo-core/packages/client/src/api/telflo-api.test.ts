@@ -4,7 +4,8 @@ import { parse } from "yaml";
 import { TelfloApiError, TelfloArgumentError, TelfloTransportError, UNEXPECTED_REPLY_MESSAGE } from "./errors.js";
 import { envelope, fakeFetch, json } from "./fake-fetch.test-helper.js";
 import { MAXIMUM_PAGES, REPEATED_CURSOR_MESSAGE, TOO_MANY_PAGES_MESSAGE } from "./paging.js";
-import { createTelfloApi, TELFLO_API_OPERATIONS, type TelfloApi } from "./telflo-api.js";
+import { MINIMUM_SERVER_VERSION, SERVER_TOO_OLD_MESSAGE, TelfloServerVersionError } from "./server-version.js";
+import { createTelfloApi, TELFLO_API_CHANGES, TELFLO_API_OPERATIONS, type TelfloApi } from "./telflo-api.js";
 
 /*
  * TelfloApi against a fake fetch: every operation of the OpenAPI document
@@ -28,6 +29,8 @@ function apiWith(...answers: Parameters<typeof fakeFetch>) {
     organizationId: ORGANIZATION,
     userAgent: "telflo-test/1",
     fetch: fake.fetch,
+    // These test the requests themselves; "the server's release" tests the check.
+    checkServerVersion: false,
   });
   return { api, calls: fake.calls };
 }
@@ -319,5 +322,141 @@ describe("TelfloApi's replies, as the CLI's client has them", () => {
     const { api } = apiWith(new Response(null, { status: 200 }));
 
     expect(await api.testRuns.output("run-1")).toEqual(new Uint8Array(0));
+  });
+});
+
+describe("the server's release", () => {
+  const WHOAMI = { kind: "service_account" };
+  const versioned = (status: number, body: unknown, version: string) => json(status, body, { "telflo-version": version });
+
+  function checkedApi(...answers: Parameters<typeof fakeFetch>) {
+    const fake = fakeFetch(...answers);
+    return { api: createTelfloApi({ baseUrl: SERVER, token: TOKEN, organizationId: ORGANIZATION, fetch: fake.fetch }), calls: fake.calls };
+  }
+
+  it("asks /whoami before a first change, then sends it; a later change asks nothing", async () => {
+    const { api, calls } = checkedApi(versioned(200, WHOAMI, "0.2.8"), json(201, { id: CONFIGURATION }), json(201, { id: CONFIGURATION }));
+
+    await api.configurations.create({ name: "a", collectorDistribution: "otelcol-contrib" } as never);
+    await api.configurations.create({ name: "b", collectorDistribution: "otelcol-contrib" } as never);
+
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      `GET ${PREFIX}/whoami`,
+      `POST ${PREFIX}/configurations`,
+      `POST ${PREFIX}/configurations`,
+    ]);
+    expect(calls[0]?.headers["x-telflo-org"]).toBeUndefined();
+  });
+
+  it("asks nothing more when a read already named the release, and never asks before a read or a check that changes nothing", async () => {
+    const { api, calls } = checkedApi(
+      json(200, { valid: true }),
+      versioned(200, { id: CONFIGURATION }, "1.0.0"),
+      json(201, { versionNumber: 2 }),
+    );
+
+    await api.validation.validate({ yaml: "a: 1\n" } as never);
+    await api.configurations.get(CONFIGURATION);
+    await api.configurations.createVersion(CONFIGURATION, { yaml: "a: 1\n" });
+
+    expect(calls.map((call) => call.method)).toEqual(["POST", "GET", "POST"]);
+  });
+
+  it.each([
+    ["names no release (before 0.2.8)", undefined, null],
+    ["is 0.2.7", "0.2.7", "0.2.7"],
+    ["is 0.1.99", "0.1.99", "0.1.99"],
+    ["names something that isn't a release", "v0.3.0", null],
+  ])("refuses a change, nothing sent, when the server %s", async (_case, header, named) => {
+    const { api, calls } = checkedApi(json(200, WHOAMI, header === undefined ? {} : { "telflo-version": header }));
+
+    const error = await refusal(api.configurations.publishVersion(CONFIGURATION, 2));
+
+    expect(error).toBeInstanceOf(TelfloServerVersionError);
+    expect(error).toMatchObject({ serverVersion: named, message: SERVER_TOO_OLD_MESSAGE(SERVER, named) });
+    expect(calls.map((call) => call.url)).toEqual([`${PREFIX}/whoami`]);
+  });
+
+  it.each([MINIMUM_SERVER_VERSION, "0.2.10", "0.3.0", "1.0.0", "dev"])("sends a change to a server of %s", async (version) => {
+    const { api, calls } = checkedApi(versioned(200, WHOAMI, version), json(200, { versionNumber: 2 }));
+
+    await api.configurations.publishVersion(CONFIGURATION, 2);
+
+    expect(calls).toHaveLength(2);
+  });
+
+  it("says which release and what to do", () => {
+    expect(SERVER_TOO_OLD_MESSAGE(SERVER, null)).toBe(
+      "https://telflo.example runs a Telflo release older than 0.2.8, which this client needs to make changes: nothing was changed. " +
+        "Upgrade the server, or use the CLI or MCP server released with it.",
+    );
+    expect(SERVER_TOO_OLD_MESSAGE(SERVER, "0.2.7")).toContain("runs Telflo 0.2.7, older than 0.2.8,");
+  });
+
+  it("answers a refused /whoami as that refusal, nothing sent, and asks again on the next change", async () => {
+    const { api, calls } = checkedApi(
+      envelope(401, "invalid_api_token", "Missing or invalid API token"),
+      versioned(200, WHOAMI, "0.2.8"),
+      json(201, { id: CONFIGURATION }),
+    );
+
+    expect(await refusal(api.fleets.create({ name: "f" } as never))).toMatchObject({ status: 401, code: "invalid_api_token" });
+    await api.fleets.create({ name: "f" } as never);
+
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([`GET ${PREFIX}/whoami`, `GET ${PREFIX}/whoami`, `POST ${PREFIX}/fleets`]);
+  });
+
+  it("keeps the release a 2xx named: a refusal, or a 2xx without the header (an open route's), doesn't unsettle it", async () => {
+    const { api, calls } = checkedApi(
+      versioned(200, { id: CONFIGURATION }, "0.2.8"),
+      versioned(404, { error: { code: "configuration_not_found", message: "Not found." } }, "0.2.7"),
+      json(200, { valid: true }),
+      json(200, {}),
+    );
+
+    await api.configurations.get(CONFIGURATION);
+    await refusal(api.configurations.get(CONFIGURATION));
+    await api.validation.validateAnonymous({ yaml: "a: 1\n" });
+    await api.configurations.publishVersion(CONFIGURATION, 2);
+
+    expect(calls.map((call) => call.method)).toEqual(["GET", "GET", "POST", "POST"]);
+  });
+
+  it("asks again before each change while the server names no release, refusing each", async () => {
+    const { api, calls } = checkedApi(json(200, WHOAMI), json(200, WHOAMI));
+
+    expect(await refusal(api.configurations.publishVersion(CONFIGURATION, 2))).toBeInstanceOf(TelfloServerVersionError);
+    expect(await refusal(api.configurations.publishVersion(CONFIGURATION, 2))).toBeInstanceOf(TelfloServerVersionError);
+
+    expect(calls.map((call) => call.url)).toEqual([`${PREFIX}/whoami`, `${PREFIX}/whoami`]);
+  });
+
+  it("shares one /whoami between changes sent at once", async () => {
+    const { api, calls } = checkedApi(versioned(200, WHOAMI, "0.2.8"), json(200, {}), json(200, {}));
+
+    await Promise.all([api.configurations.publishVersion(CONFIGURATION, 2), api.configurations.publishVersion(CONFIGURATION, 3)]);
+
+    expect(calls.filter((call) => call.url.endsWith("/whoami"))).toHaveLength(1);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("sorts every write route as a change, and only the checks that change nothing among the POSTs as reads", () => {
+    const changes = Object.entries(TELFLO_API_CHANGES)
+      .filter(([, change]) => change)
+      .map(([operation]) => operation)
+      .sort();
+    expect(changes).toEqual([
+      "createCollectorGroup",
+      "createConfiguration",
+      "createConfigurationVersion",
+      "createFleet",
+      "createInstallCommand",
+      "publishConfigurationVersion",
+      "queueTestRun",
+      "replaceValidationPipelineRules",
+      "updateCollectorGroup",
+      "updateConfiguration",
+      "updateConfigurationVersion",
+    ]);
   });
 });

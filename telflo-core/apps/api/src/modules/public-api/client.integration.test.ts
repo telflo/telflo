@@ -5,7 +5,16 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
-import { createTelfloApi, createWorkflows, parseTestSpec, specRuleRefusal, TelfloApiError, TestSpecError, type TelfloApi } from "@telflo/client";
+import {
+  createTelfloApi,
+  createWorkflows,
+  parseTestSpec,
+  specRuleRefusal,
+  TelfloApiError,
+  TelfloServerVersionError,
+  TestSpecError,
+  type TelfloApi,
+} from "@telflo/client";
 import { createDb, createPool, type Database } from "@telflo/db";
 import { addApiToken, addMembership, addServiceAccount, createUserWithOrganization, truncateAll } from "@telflo/db/testing";
 import { createFileStore } from "../../file-store/create-file-store.js";
@@ -144,15 +153,34 @@ describe("@telflo/client against the real server", () => {
     expect(validator.fake.takeViolations()).toEqual([]);
   });
 
-  /** A group organization's service account, and the client over its write token. */
-  const clientOfNewOrganization = async (): Promise<TelfloApi> => {
+  /** A group organization's service account, and the client over its write token (each reply through `reply`, when given). */
+  const clientOfNewOrganization = async (reply: (response: Response) => Response = (response) => response): Promise<TelfloApi> => {
     const at = new Date(Date.now() - 60_000);
     const admin = await createUserWithOrganization(ownerDb, { user: { email: `person-${randomUUID()}@example.com` } });
     const { organization } = await addMembership(ownerDb, { userId: admin.user.id, role: "admin" });
     const { user } = await addServiceAccount(ownerDb, { organizationId: organization.id, createdAt: at });
     const { token } = await addApiToken(ownerDb, { organizationId: organization.id, serviceAccountUserId: user.id, created_at: at, access: "write" });
-    return createTelfloApi({ baseUrl: ORIGIN, token, fetch: injectFetch(server), userAgent: "telflo-client-test/1" });
+    const inject = injectFetch(server);
+    const fetch = (async (...args: Parameters<typeof globalThis.fetch>) => reply(await inject(...args))) as typeof globalThis.fetch;
+    return createTelfloApi({ baseUrl: ORIGIN, token, fetch, userAgent: "telflo-client-test/1" });
   };
+
+  it("reads the server's release before its first change: dev from a checkout; a reply without one (before 0.2.8) refuses the change, nothing sent", async () => {
+    const seen: (string | null)[] = [];
+    const api = await clientOfNewOrganization((response) => (seen.push(response.headers.get("telflo-version")), response));
+    await api.configurations.create({ name: `edge-${randomUUID()}`, yaml: YAML("one") });
+    expect(seen).toEqual(["dev", "dev"]);
+
+    const older = await clientOfNewOrganization((response) => {
+      const headers = new Headers(response.headers);
+      headers.delete("telflo-version");
+      return new Response(response.body, { status: response.status, headers });
+    });
+    const refused = await older.configurations.create({ name: `edge-${randomUUID()}`, yaml: YAML("two") }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(TelfloServerVersionError);
+    expect(refused).toMatchObject({ serverVersion: null });
+    expect((await older.configurations.list()).items).toEqual([]);
+  });
 
   /** Claims and carries every waiting run to its end, as the dispatcher's own tests do. */
   const runAll = async () => {

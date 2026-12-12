@@ -134,6 +134,15 @@ The web app's server listens on `PORT` (default 3000, a whole number from
 1 to 65535; anything else stops it) and on `HOST`, or every address when
 `HOST` is unset. The images and the chart keep the defaults.
 
+### `TELFLO_RELEASE_VERSION`
+
+The release the API is. The API's image sets it to the version it was
+built as, and the public API names it to a caller whose token it accepts
+(the `Telflo-Version` reply header), so the CLI and the MCP server can tell
+whether the server is new enough for a change. Neither install sets it,
+and you shouldn't: unset, as in a build from a checkout, it is `dev`.
+Anything but a release version (such as `0.2.8`) or `dev` stops the API.
+
 ## Sessions and accounts
 
 | Setting | Read by | Compose | Helm chart | Default |

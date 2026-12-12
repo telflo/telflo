@@ -8,7 +8,10 @@ or an AI coding agent. It talks to a Telflo server's public API
 ## Requirements
 
 - Node.js 22 or newer.
-- A Telflo server, and an account on it.
+- A Telflo server, and an account on it. To make changes (push, publish,
+  create, assign, run a test), the server must be 0.2.8 or newer; against
+  an older one the CLI reads, validates and lints, and refuses a change
+  with `server_too_old` (exit 1) before sending it.
 
 ## Install
 

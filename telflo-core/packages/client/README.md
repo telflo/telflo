@@ -72,13 +72,26 @@ The others are `pullVersion`, `rulesOf`, `collectorOf`, `createGroup` and
 `assignVersion`. A version left out is the latest (or, for a fleet, the
 highest published), and the result says which was chosen.
 
+## The server's release
+
+A server of 0.2.8 or newer names its release in each reply to an accepted
+token (`Telflo-Version`, `TELFLO_VERSION_HEADER`; `dev` for a development
+build). Before an operation that changes something (`TELFLO_API_CHANGES`),
+the client needs that release: with no reply naming it yet, it asks
+`/whoami` first, and a server older than `MINIMUM_SERVER_VERSION`, or one
+that names none, is `TelfloServerVersionError`, the change never sent.
+Reads, and the checks that change nothing (validate, lint), go to any
+server. `checkServerVersion: false` turns the check off (a test of the
+requests themselves).
+
 ## Errors
 
 | Error | When |
 |---|---|
 | `TelfloApiError` | The API refused: `status`, the error envelope's `code` (null when the reply wasn't one) and `details`, and `retryAfterSeconds` after a `429` the client stopped retrying. |
 | `TelfloTransportError` | No usable reply: `kind` is `timeout`, `unreachable`, `redirect` (never followed), `reply_too_large` or `invalid_reply`. |
-| `TelfloArgumentError` | Refused before any request, such as an id of `.` or `..`. |
+| `TelfloArgumentError` | Refused before its request is sent, such as an id of `.` or `..`. |
+| `TelfloServerVersionError` | A change refused before it was sent: the server is older than `MINIMUM_SERVER_VERSION` (0.2.8). `serverVersion` is the release it named, or null when it named none. |
 | `TestSpecError` | A test spec the client can't read: `field` names where (`rules[1].context`). `specRuleRefusal` turns the API's refusal of a spec's rule into one. |
 | The workflows' own | `SavedNotPublished`, `NoSuchVersion`, `NothingPublished`, `AmbiguousGroup`, `NoGroupServes` and `RunTimedOut`, each naming the step. |
 

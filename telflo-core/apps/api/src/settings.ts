@@ -49,6 +49,13 @@ try {
 
 export interface AppSettings {
   /**
+   * TELFLO_RELEASE_VERSION: the release the API is, as its image was built
+   * (the Dockerfile's `VERSION`), or `dev` (unset: a local build or a
+   * checkout). Not an operator's setting. The public API sends it as
+   * `Telflo-Version` to a caller whose token it accepted.
+   */
+  releaseVersion: string;
+  /**
    * TELFLO_DATABASE_URL: the API's own login role, a member of
    * telflo_platform_runtime, which row-level security constrains.
    * Never the tables' owner: TELFLO_MIGRATION_DATABASE_URL names that, and
@@ -1017,9 +1024,26 @@ function mailTransport(env: NodeJS.ProcessEnv): MailTransportSettings {
  * Fails fast and loudly. A process that boots with a half-configured
  * environment fails later, further from the cause, usually in front of a user.
  */
+/** A release version's form, as scripts/release/version.sh's: MAJOR.MINOR.PATCH, digits only, no leading zero. */
+export const RELEASE_VERSION_PATTERN = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/;
+/** TELFLO_RELEASE_VERSION unset: a local build or a checkout. */
+export const DEVELOPMENT_RELEASE_VERSION = "dev";
+
+/** TELFLO_RELEASE_VERSION: a release version, or `dev` (also when unset or empty, as a local image build's `VERSION=dev` sets it). */
+function releaseVersion(env: NodeJS.ProcessEnv): string {
+  const name = "TELFLO_RELEASE_VERSION";
+  const raw = env[name];
+  if (raw === undefined || raw === "" || raw === DEVELOPMENT_RELEASE_VERSION) return DEVELOPMENT_RELEASE_VERSION;
+  if (!RELEASE_VERSION_PATTERN.test(raw)) {
+    throw new Error(`Environment variable ${name} must be a release version such as 0.2.8 (no v, no leading zero), or dev, received: ${raw}`);
+  }
+  return raw;
+}
+
 export function loadSettings(env: NodeJS.ProcessEnv): AppSettings {
   const publicWebUrl = required(env, "TELFLO_PUBLIC_WEB_URL").replace(/\/+$/, "");
   return {
+    releaseVersion: releaseVersion(env),
     databaseUrl: required(env, "TELFLO_DATABASE_URL"),
     apiPort: requiredPositiveInteger(env, "TELFLO_API_PORT"),
     // Links are built by concatenation, so a trailing slash would produce

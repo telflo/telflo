@@ -21,6 +21,9 @@ and each block is one command.
 - **The protocol:** `@modelcontextprotocol/server` (pinned) over stdio
   (`StdioServerTransport`); its tests use `@modelcontextprotocol/client`
   over `InMemoryTransport`. Both are dev dependencies.
+- **A change needs a server of 0.2.8 or newer,** as the CLI's does (the
+  client's `MINIMUM_SERVER_VERSION`): an older one is the tool error
+  `server_too_old`, nothing sent.
 - **It reaches the API through `@telflo/client`** and finds its login
   through `@telflo/login`, as the CLI does: read from their source through
   the `@telflo/source` condition, bundled into `dist/index.js`.

@@ -3325,6 +3325,10 @@ origin, the one page where a token is typed.
 - **No cache keeps a try-it call:** every reply under the public plugin is
   `no-store` unless its route sets its own (Firefox's disk cache would
   otherwise keep try-it GET URLs), the refusals included.
+- **The release goes to an accepted token only:** `Telflo-Version` (the
+  API's release, or `dev`) is on a reply only once the token check
+  accepted the request, so an anonymous caller, or one with a refused
+  token, learns nothing of which release an install runs.
 - **Its browser test** never holds the token past a bounded phase: every
   step bounded, no trace, the token set without `fill`, so a hang reaches
   about:blank before the test's timeout and no `error-context.md` or report

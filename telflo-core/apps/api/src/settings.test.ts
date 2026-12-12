@@ -110,6 +110,16 @@ describe("loadSettings", () => {
     expect(settings.webOrigin).toBe("https://app.telflo.example");
   });
 
+  it("reads TELFLO_RELEASE_VERSION: a release version, or dev when unset, empty or dev; anything else refused", () => {
+    expect(loadSettings(complete).releaseVersion).toBe("dev");
+    expect(loadSettings({ ...complete, TELFLO_RELEASE_VERSION: "" }).releaseVersion).toBe("dev");
+    expect(loadSettings({ ...complete, TELFLO_RELEASE_VERSION: "dev" }).releaseVersion).toBe("dev");
+    expect(loadSettings({ ...complete, TELFLO_RELEASE_VERSION: "0.2.8" }).releaseVersion).toBe("0.2.8");
+    for (const refused of ["v0.2.8", "0.2", "0.02.8", "0.2.8-rc.1", " 0.2.8", "latest"]) {
+      expect(() => loadSettings({ ...complete, TELFLO_RELEASE_VERSION: refused })).toThrow(/TELFLO_RELEASE_VERSION/);
+    }
+  });
+
   it("rejects a token lifetime of zero, which would expire every link instantly", () => {
     expect(() =>
       loadSettings({ ...complete, TELFLO_VERIFICATION_TOKEN_TTL_HOURS: "0" }),

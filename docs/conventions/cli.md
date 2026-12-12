@@ -31,7 +31,10 @@ and each block is one command.
   `verbatimModuleSyntax`), and the package check searches `dist/`. Body
   and reply types come from the client (`BodyOf`, `ReplyOf`); a flag's
   choices are held to the OpenAPI document at compile time
-  (`src/choices.ts`); the limits are the API's to check.
+  (`src/choices.ts`); the limits are the API's to check. A change goes
+  only to a server of 0.2.8 or newer (the client's
+  `MINIMUM_SERVER_VERSION`, read from `Telflo-Version`): an older one is
+  `server_too_old`, exit 1, nothing sent.
 - **The layout:** `src/index.ts` (the bin, three lines), `src/program.ts`
   (the root command, `--json`, `-V`), `src/client.ts` (the client for a
   login), `src/context.ts` (the client for the login a command runs

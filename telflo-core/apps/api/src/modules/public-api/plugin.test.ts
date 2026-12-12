@@ -87,9 +87,11 @@ interface HarnessOptions {
   extraRoute?: (api: FastifyInstance) => void;
   /** The per-token limit; the production one by default. */
   perToken?: { max: number; windowMs: number };
+  /** The API's release, sent as Telflo-Version; `dev` by default. */
+  releaseVersion?: string;
 }
 
-async function harness({ extraRoute, perToken = RATE_LIMITS.publicApiPerToken }: HarnessOptions = {}): Promise<Harness> {
+async function harness({ extraRoute, perToken = RATE_LIMITS.publicApiPerToken, releaseVersion = "dev" }: HarnessOptions = {}): Promise<Harness> {
   const readToken = newToken();
   const writeToken = newToken();
   const otherReadToken = newToken();
@@ -117,6 +119,7 @@ async function harness({ extraRoute, perToken = RATE_LIMITS.publicApiPerToken }:
   decorateApiTokenAuthentication(server);
   void server.register(
     createPublicApiPlugin({
+      releaseVersion,
       check: createAuthenticateApiToken({
         store,
         failures: createApiTokenFailureLimiter(TEST_RATE_LIMITS.apiTokenFailuresPerIp),
@@ -387,5 +390,37 @@ describe("every reply under the plugin is no-store unless its route says otherwi
       200,
       "private, max-age=60",
     ]);
+  });
+});
+
+describe("Telflo-Version names the API's release to an accepted token only", () => {
+  it("a route's reply, the 403, the 400, the 404 and the 429 after the check carry it; the 401 and an unknown token's reply don't", async () => {
+    const { server, readToken, writeToken } = await harness({ perToken: { max: 3, windowMs: 60_000 }, releaseVersion: "0.2.8" });
+    const json = { "content-type": "application/json" };
+    const anonymous = await server.inject({ method: "GET", url: "/api/public/v1/things" });
+    const unknown = await server.inject({ method: "GET", url: "/api/public/v1/things", headers: bearer(newToken()) });
+    const accepted = [
+      await server.inject({ method: "GET", url: "/api/public/v1/things", headers: bearer(writeToken) }),
+      await server.inject({ method: "POST", url: "/api/public/v1/things", headers: { ...bearer(readToken), ...json }, payload: "{}" }),
+      await server.inject({ method: "POST", url: "/api/public/v1/things", headers: { ...bearer(writeToken), ...json }, payload: "{}" }),
+      await server.inject({ method: "GET", url: "/api/public/v1/nope", headers: bearer(writeToken) }),
+      await server.inject({ method: "GET", url: "/api/public/v1/things", headers: bearer(writeToken) }),
+    ];
+    expect([anonymous, unknown].map((reply) => [reply.statusCode, reply.headers["telflo-version"]])).toEqual([
+      [401, undefined],
+      [401, undefined],
+    ]);
+    expect(accepted.map((reply) => [reply.statusCode, reply.headers["telflo-version"]])).toEqual([
+      [200, "0.2.8"],
+      [403, "0.2.8"],
+      [400, "0.2.8"],
+      [404, "0.2.8"],
+      [429, "0.2.8"],
+    ]);
+  });
+
+  it("a development build says dev", async () => {
+    const { server, readToken } = await harness();
+    expect((await server.inject({ method: "GET", url: "/api/public/v1/things", headers: bearer(readToken) })).headers["telflo-version"]).toBe("dev");
   });
 });

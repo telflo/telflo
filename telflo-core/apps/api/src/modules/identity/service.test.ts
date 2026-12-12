@@ -192,6 +192,7 @@ function buildDependencies() {
     audit,
     mailer,
     settings: {
+      releaseVersion: "dev",
       databaseUrl: "unused",
       apiPort: 8080,
       publicWebUrl: "https://app.telflo.local",

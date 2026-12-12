@@ -87,7 +87,9 @@ export function assemblePublicApiDocument(
       version: "1",
       description:
         "The API for the CLI, CI and servers: configurations, validation, fleets, flows and test runs. " +
-        "Authenticate with a `tf_` token; a personal token also names its organization in X-Telflo-Org.",
+        "Authenticate with a `tf_` token; a personal token also names its organization in X-Telflo-Org. " +
+        "Every reply to an accepted token carries Telflo-Version: the server's release (such as 0.2.8), or dev for a development build. " +
+        "A server older than 0.2.8 sends none.",
     },
     servers: [{ url: "/api/public/v1" }],
     security: [{ bearer: [], organization: [] }, { bearer: [] }],

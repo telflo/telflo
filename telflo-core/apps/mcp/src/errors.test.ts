@@ -5,6 +5,7 @@ import {
   SavedNotPublished,
   TelfloApiError,
   TelfloArgumentError,
+  TelfloServerVersionError,
   TelfloTransportError,
   TestSpecError,
 } from "@telflo/client";
@@ -34,6 +35,7 @@ describe("failureOf", () => {
   it("words no usable reply, a refused argument, a test spec, and a login", () => {
     expect(failureOf(new TelfloTransportError("timeout", "The server didn't answer within 30 s."))).toEqual({ message: "The server didn't answer within 30 s.", code: "timeout", status: null });
     expect(failureOf(new TelfloArgumentError("A name or id can't be . or .."))).toMatchObject({ code: "invalid_argument" });
+    expect(failureOf(new TelfloServerVersionError("0.2.7", "Too old."))).toEqual({ message: "Too old.", code: "server_too_old", status: null });
     expect(failureOf(new TestSpecError("pipeline is needed.", "pipeline"))).toEqual({ message: "test spec: pipeline is needed.", code: "invalid_test_spec", status: null });
     const cause = new TelfloApiError(400, "validation_rule_invalid", "A rule is not valid.");
     expect(failureOf(new TestSpecError("rules[0] isn't a valid rule.", "rules[0]", { cause }))).toMatchObject({ code: "validation_rule_invalid", status: 400 });

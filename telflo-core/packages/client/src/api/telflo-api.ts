@@ -13,6 +13,7 @@ import {
   retryAfterSecondsOf,
   type Sleep,
 } from "./transport.js";
+import { isSupportedServerVersion, SERVER_TOO_OLD_MESSAGE, serverVersionOf, TELFLO_VERSION_HEADER, TelfloServerVersionError } from "./server-version.js";
 
 /*
  * TelfloApi: one method per operation of the public API (`/api/public/v1`),
@@ -26,6 +27,13 @@ import {
  * `X-Telflo-Org` with a personal token's organization on every operation but
  * the ones that act in none (`/health`, `/whoami`, `/orgs`, the anonymous
  * validate); `Accept`; `User-Agent` when one is given.
+ *
+ * The server's release: a 2xx reply's `Telflo-Version` is kept. Before an
+ * operation that changes something (TELFLO_API_CHANGES), the client needs
+ * one: with none yet it asks `/whoami` first (one ask for the changes sent
+ * at once; a refusal there is that call's error), and a server older than
+ * MINIMUM_SERVER_VERSION, or one whose `/whoami` names no release (before
+ * 0.2.8), is TelfloServerVersionError, nothing sent.
  */
 
 /** The public API's prefix below the server's origin. */
@@ -180,6 +188,45 @@ export const TELFLO_API_OPERATIONS = {
   getTestRunOutput: ["testRuns", "output"],
 } as const satisfies { [Op in keyof operations]: readonly [keyof TelfloApi, string] };
 
+/**
+ * Whether each operation changes something on the server, and so needs a
+ * server of MINIMUM_SERVER_VERSION or newer. The compiler holds it to the
+ * generated operations, so a new one is sorted here. A check that changes
+ * nothing (validate, lint) is a read, though it is a POST.
+ */
+export const TELFLO_API_CHANGES = {
+  getHealth: false,
+  getWhoAmI: false,
+  listOrganizations: false,
+  listConfigurations: false,
+  createConfiguration: true,
+  getConfiguration: false,
+  updateConfiguration: true,
+  listConfigurationVersions: false,
+  createConfigurationVersion: true,
+  getConfigurationVersion: false,
+  updateConfigurationVersion: true,
+  publishConfigurationVersion: true,
+  listValidationPipelines: false,
+  replaceValidationPipelineRules: true,
+  validate: false,
+  validateAnonymous: false,
+  lintOttl: false,
+  listFleets: false,
+  getFleet: false,
+  createFleet: true,
+  createInstallCommand: true,
+  listCollectorGroups: false,
+  createCollectorGroup: true,
+  getCollectorGroup: false,
+  updateCollectorGroup: true,
+  listFlows: false,
+  getFlow: false,
+  queueTestRun: true,
+  getTestRun: false,
+  getTestRunOutput: false,
+} as const satisfies { [Op in keyof operations]: boolean };
+
 export interface TelfloApiOptions {
   /** The server's origin, such as `https://telflo.example.com`. */
   baseUrl: string;
@@ -196,6 +243,11 @@ export interface TelfloApiOptions {
   onRateLimitWait?: ((seconds: number) => void) | undefined;
   /** Cancels every request and wait. */
   signal?: AbortSignal | undefined;
+  /**
+   * False: send a change without checking the server's release (a test of
+   * the requests themselves). True by default.
+   */
+  checkServerVersion?: boolean | undefined;
 }
 
 export const INVALID_BASE_URL_MESSAGE = "The server must be an http or https origin, such as https://telflo.example.com.";
@@ -244,11 +296,18 @@ function originOf(baseUrl: string): string {
 
 export function createTelfloApi(options: TelfloApiOptions): TelfloApi {
   const origin = originOf(options.baseUrl);
+  // The release the last 2xx reply with the header named (null: one this client can't read); undefined before one.
+  let serverVersion: string | null | undefined;
   const transportOptions = {
     origin,
     fetch: options.fetch ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args)),
     sleep: options.sleep ?? defaultSleep,
     onRateLimitWait: options.onRateLimitWait,
+    onReply: (response: Response) => {
+      // Only a reply that has the header: an open route's (no token) has none, even from a current server.
+      const header = response.headers.get(TELFLO_VERSION_HEADER);
+      if (response.ok && header !== null) serverVersion = serverVersionOf(header);
+    },
     signal: options.signal,
   };
   const standard = createTransport(transportOptions, { timeoutMs: DEFAULT_TIMEOUT_MS, maximumBytes: MAXIMUM_REPLY_BYTES });
@@ -259,8 +318,27 @@ export function createTelfloApi(options: TelfloApiOptions): TelfloApi {
   const organizationOf = async (): Promise<string | undefined> =>
     typeof options.organizationId === "function" ? await options.organizationId() : options.organizationId;
 
-  /** The headers of one operation. */
+  // The one /whoami asked for the server's release while none is known; forgotten when it fails.
+  let asking: Promise<unknown> | undefined;
+
+  /** A change's check: the server's release, asked of /whoami when no reply named one yet; too old (or none) refused. */
+  async function requireSupportedServer(): Promise<void> {
+    if (serverVersion === undefined) {
+      // Assigned before its first await, so requests at once share the one ask.
+      const ask = (asking ??= (async () => json(client.GET("/whoami", { headers: await headersFor("getWhoAmI") })))());
+      try {
+        await ask;
+      } finally {
+        if (asking === ask) asking = undefined;
+      }
+    }
+    const version = serverVersion ?? null;
+    if (!isSupportedServerVersion(version)) throw new TelfloServerVersionError(version, SERVER_TOO_OLD_MESSAGE(origin, version));
+  }
+
+  /** The headers of one operation; a change's after its server check. */
   async function headersFor(operation: keyof operations, accept = "application/json"): Promise<Record<string, string>> {
+    if (TELFLO_API_CHANGES[operation] && options.checkServerVersion !== false) await requireSupportedServer();
     const headers: Record<string, string> = { accept };
     if (options.userAgent !== undefined) headers["user-agent"] = options.userAgent;
     if (options.token !== undefined) headers.authorization = `Bearer ${options.token}`;

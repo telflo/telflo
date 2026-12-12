@@ -26,7 +26,10 @@ import { claimPublicSurface, methodsOf, publicNotFoundOptions } from "./route-gu
  *       4. the route's access: a read token on a `write` route answers
  *          403 `insufficient_access`;
  *   - an `onSend` hook giving every reply without its own Cache-Control
- *     `no-store`;
+ *     `no-store`, and every reply to a request whose token the check
+ *     accepted `Telflo-Version` (the API's release, or `dev`), which a
+ *     client reads before it changes anything; an anonymous caller learns
+ *     nothing of the install;
  *   - its own not-found handler, which the `onRequest` hook runs before: an
  *     unknown public path answers the 401 to an unauthenticated caller and
  *     `404 not_found` (the root's words) only after the check, and a 404
@@ -50,7 +53,12 @@ export interface RecordedPublicRoute {
   access: PublicRouteAccess | "none";
 }
 
+/** The reply header naming the API's release (`TELFLO_RELEASE_VERSION`, or `dev`). */
+export const TELFLO_VERSION_HEADER = "telflo-version";
+
 export interface PublicApiPluginOptions {
+  /** The API's release, sent as `Telflo-Version` (AppSettings' `releaseVersion`). */
+  releaseVersion: string;
   /** The token check (createAuthenticateApiToken). */
   check: ApiTokenCheck;
   /** A personal token's organization check (createApiTokenOrganizationCheck), after the count. */
@@ -63,7 +71,7 @@ export interface PublicApiPluginOptions {
   routes: (api: FastifyInstance) => void;
 }
 
-export function createPublicApiPlugin({ check, organization, perToken, record, routes }: PublicApiPluginOptions): FastifyPluginAsync {
+export function createPublicApiPlugin({ releaseVersion, check, organization, perToken, record, routes }: PublicApiPluginOptions): FastifyPluginAsync {
   return async (api) => {
     // First: this plugin's routes (and its children's) are the public plugin's, verified for the root's guards (route-guard.ts).
     claimPublicSurface(api, "plugin");
@@ -85,8 +93,9 @@ export function createPublicApiPlugin({ check, organization, perToken, record, r
     // Every reply here is kept by no cache unless its route set its own Cache-Control: the refusals (401,
     // 403, 404, 429, a 400) and the routes' replies alike, so no browser's disk cache keeps a try-it call's
     // URL and answer (the reference page's) and no proxy a token's reply.
-    api.addHook("onSend", async (_request, reply, payload) => {
+    api.addHook("onSend", async (request, reply, payload) => {
       if (!reply.hasHeader("cache-control")) void reply.header("cache-control", "no-store");
+      if (request.apiToken) void reply.header(TELFLO_VERSION_HEADER, releaseVersion);
       return payload;
     });
 
