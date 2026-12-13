@@ -27,10 +27,10 @@ export const E2E_API_URL = `http://localhost:${E2E_API_PORT}`;
 
 /**
  * The second pair, the SaaS's: an API and a web dev server with the SaaS's
- * site values (open registration and the anonymous reads on, the Terms
+ * site values (open registration and anonymous validate on, the Terms
  * asked), beside the default pair (E2E_WEB_URL, E2E_API_URL), which runs the
  * open source's defaults. The specs of open registration, the Terms and the
- * anonymous reads run on it (support/saas.ts's `test`);
+ * anonymous validate run on it (support/saas.ts's `test`);
  * both pairs share the database, Mailpit, the fakes and the file store.
  */
 export const E2E_SAAS_WEB_PORT = 23102;
@@ -356,7 +356,6 @@ export function e2eApiEnv(): Record<string, string> {
 const E2E_OPEN_SOURCE_SITE_ENV: Record<string, string> = {
   TELFLO_REGISTRATION: "",
   TELFLO_ANONYMOUS_VALIDATE: "",
-  TELFLO_PUBLIC_FLOWS: "",
   TELFLO_EMAIL_NOTIFICATIONS: "",
   TELFLO_USER_FEEDBACK: "",
   TELFLO_LEARNING: "",
@@ -369,9 +368,8 @@ const E2E_OPEN_SOURCE_SITE_ENV: Record<string, string> = {
 };
 
 /**
- * The SaaS pair's site values: registration open; anonymous validate and
- * public flows on; Settings › Notifications,
- * Contact us and User Feedback, Learning and the library, and Product admin
+ * The SaaS pair's site values: registration open; anonymous validate on;
+ * Settings › Notifications, Contact us and User Feedback, Learning and the library, and Product admin
  * › Users shown; the Terms asked, at E2E_SAAS_TERMS_VERSION, with three legal-page URLs
  * (nothing serves them in the browser tests).
  */
@@ -379,7 +377,6 @@ const E2E_SAAS_SITE_ENV: Record<string, string> = {
   ...E2E_OPEN_SOURCE_SITE_ENV,
   TELFLO_REGISTRATION: "open",
   TELFLO_ANONYMOUS_VALIDATE: "true",
-  TELFLO_PUBLIC_FLOWS: "true",
   TELFLO_EMAIL_NOTIFICATIONS: "true",
   TELFLO_USER_FEEDBACK: "true",
   TELFLO_LEARNING: "true",

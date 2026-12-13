@@ -53,7 +53,6 @@ describe("RATE_LIMITS", () => {
       productAdminWritesPerUser: { max: 30, windowMs: MINUTE_MS },
       productAdminDeletesPerUser: { max: 10, windowMs: MINUTE_MS },
       feedbackPerUser: { max: 10, windowMs: 60 * MINUTE_MS },
-      publishedFlowReadsPerIp: { max: 60, windowMs: MINUTE_MS },
     });
     // One at a time per address, four across every anonymous caller.
     expect(ANONYMOUS_VALIDATIONS_IN_FLIGHT_PER_IP).toBe(1);
@@ -74,8 +73,6 @@ describe("RATE_LIMITS", () => {
     for (const key of ["libraryFileDownloadsPerUser", "libraryFileLinksPerUser", "libraryLinksPerIp", "libraryLinkDownloadsPerLink"] as const) {
       expect(TEST_RATE_LIMITS[key]).toEqual({ max: 1_000_000, windowMs: MINUTE_MS });
     }
-    // The browser tests read the open flow list and slugs from one address.
-    expect(TEST_RATE_LIMITS.publishedFlowReadsPerIp).toEqual({ max: 1_000_000, windowMs: MINUTE_MS });
   });
 });
 

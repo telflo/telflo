@@ -511,14 +511,12 @@ error log. The container's include of `/etc/nginx/telflo/extra-routes.conf`
 reads the compose stack's comments-only `docker/gateway/extra-routes.conf`
 in sections 1–10. Its sections 9 and 10, upstreams up and down, send a
 marker in the query of an organization's fleets paths and the configurations
-list (a trailing slash or not), and in the slug or query of the published
-flows' paths, in every spelling nginx routes there (runs of slashes, dot
-segments, encoded letters, an encoded or doubly encoded slash, a `;`, `?` or
-`#` decoded from the path), and check every line exactly: the fleets' and
-the list's `"GET <path as nginx routes it> HTTP/1.1"`, the flows'
-`/api/v1/published-flows` or `/api/v1/published-flows/:slug`, no access or
-error log line holding a marker; another case logged the same; the
-lookalikes (`…/published-flowsx/…`, `…/fleetsx`) and a configuration's own
+list (a trailing slash or not), in every spelling nginx routes there (runs
+of slashes, dot segments, encoded letters, an encoded or doubly encoded
+slash), and check every line exactly: the fleets' and the list's
+`"GET <path as nginx routes it> HTTP/1.1"`, no access or error log line
+holding a marker; another case logged the same; the lookalike
+(`…/fleetsx`) and a configuration's own
 paths logged as sent (the "query kept" canary is now
 `…/configurations/c1/versions?limit=5`). Its section 11 starts a fresh
 container whose include reads the chart's rendered snippet
@@ -767,14 +765,13 @@ The browser tests run two pairs of an API and a web dev server side by side
   defaults**: every site variable is set to `""` (the API's settings and
   the dev server would otherwise fill an absent one from `.env`) but the
   docs link, which `""` would hide and which is given its default, so
-  registration is `invite-only`, the reads without signing in are off,
+  registration is `invite-only`, anonymous validate is off,
   Settings › Notifications is hidden, and no Terms are asked. Most specs
   run here.
 - **The SaaS's pair**, API 28081 and web 23102 (Vite's cache in
   `node_modules/.vite-e2e-saas`), runs **the SaaS's values**
   (`e2eSaasApiEnv`, `e2eSaasWebEnv`): registration `open`; anonymous
-  validate and public flows on; Settings › Notifications on; the
-  Terms at
+  validate on; Settings › Notifications on; the Terms at
   `E2E_SAAS_TERMS_VERSION` (`2026-01-01`) with `/home/terms-of-service`,
   `/home/privacy-policy` and `/home/cookie-policy` (nothing serves them in
   the tests). A whole spec runs here by importing
@@ -791,7 +788,7 @@ The browser tests run two pairs of an API and a web dev server side by side
 Both pairs share `telflo_platform_e2e_test`, Mailpit, the fakes and the file store.
 Playwright starts its web servers one after another, and global setup's
 teardown waits for both APIs' after-response jobs. A new spec that needs
-open registration, the Terms or a read without signing in runs on the
+open registration, the Terms or anonymous validate runs on the
 SaaS's pair; one that checks the open-source behavior, on the default
 pair.
 
@@ -1232,7 +1229,7 @@ above from "The gateway's logs" on, and `docs/development.md`, "The whole
 stack in containers"). It takes `TELFLO_SMOKE_SITE=oss|saas`, required,
 with no default; unset or anything else exits 2 before anything runs:
 - **`saas`**, the SaaS's site values: registration open with the Terms,
-  anonymous validate, the published flows and email notifications on;
+  anonymous validate and email notifications on;
 - **`oss`**, the open-source defaults, on a throwaway stack only
   (`COMPOSE_PROJECT_NAME` set and none of the three names): registration
   answers 403 `registration_not_open`; the first account comes from
@@ -1241,8 +1238,8 @@ with no default; unset or anything else exits 2 before anything runs:
   printed) and lands in its group organization as admin and product
   admin, the flag cleared by SQL afterwards (the EXIT trap too); the
   others join by invitations read from Mailpit, with no Terms; a plain
-  account's organization create answers 403; the published flows and
-  anonymous validate answer 404.
+  account's organization create answers 403; anonymous validate answers
+  404.
 
 Its throwaway stack is `scripts/gates/stack.sh`'s: a `git archive` copy of
 HEAD in the work folder, its compose file's host ports remapped from

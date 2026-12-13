@@ -137,15 +137,14 @@ for (const devOnly of [
 
 // The site's switches: the tests run the SaaS's values, whatever a
 // developer's .env says, so the API and CLI tests that call the switched
-// routes (registration, Terms, the anonymous reads, the published flows,
-// the feedback, the library, Product admin › Users) keep
+// routes (registration, Terms, anonymous validate, the feedback, the
+// library, Product admin › Users) keep
 // their behavior; a test of the open source's defaults passes its own
 // settings. The docs link is the default. Mail goes to the test's own
 // Mailpit in plain SMTP (development and test environments set none).
 Object.assign(process.env, {
   TELFLO_REGISTRATION: "open",
   TELFLO_ANONYMOUS_VALIDATE: "true",
-  TELFLO_PUBLIC_FLOWS: "true",
   TELFLO_EMAIL_NOTIFICATIONS: "true",
   TELFLO_USER_FEEDBACK: "true",
   TELFLO_LEARNING: "true",

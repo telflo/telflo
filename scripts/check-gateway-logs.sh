@@ -79,30 +79,23 @@
 #   8. the same, upstreams down: 502, no access or error log line holding
 #      the term (the product-admin location logs crit and worse only), an
 #      ordinary API path's failure still in the error log.
-#   9. an organization's fleets, its configurations list and the open flow
-#      read, upstreams up, on a fresh container: a request under
-#      /api/v1/organizations/<id>/fleets or for the configurations list (a
-#      trailing slash or not), in any spelling nginx routes there (runs of
-#      slashes, dot segments, an encoded letter), its query holding a
-#      marker, is logged "GET <its path as nginx routes it> HTTP/1.1"; one
-#      under /api/v1/published-flows, the slug or the query holding a marker
-#      (slashes, dot segments, encoded letters, an encoded or doubly encoded
-#      slash, a ";", a "?" or a "#" decoded from the path), "GET
-#      /api/v1/published-flows HTTP/1.1" (the list) or "GET
-#      /api/v1/published-flows/:slug HTTP/1.1": every request's line
-#      exactly, no access or error log line holding a marker, each reaching
-#      its upstream; another case is logged so too (to the web app, as the
-#      API's locations match case); the lookalikes
-#      (/api/v1/published-flowsx/..., .../fleetsx) and a configuration's own
-#      paths (.../configurations/c1/versions?limit=5: the "query kept"
-#      canary) logged as sent; a tf_ or a quick-deploy secret in such a path
-#      their own lines; the configurations list's 5 MiB, a trailing slash or
-#      not.
+#   9. an organization's fleets and its configurations list, upstreams up,
+#      on a fresh container: a request under /api/v1/organizations/<id>/fleets
+#      or for the configurations list (a trailing slash or not), in any
+#      spelling nginx routes there (runs of slashes, dot segments, an encoded
+#      letter), its query holding a marker, is logged "GET <its path as nginx
+#      routes it> HTTP/1.1": every request's line exactly, no access or error
+#      log line holding a marker, each reaching its upstream; another case is
+#      logged so too (to the web app, as the API's locations match case); the
+#      lookalike (.../fleetsx) and a configuration's own paths
+#      (.../configurations/c1/versions?limit=5: the "query kept" canary)
+#      logged as sent; a tf_ or a quick-deploy secret in such a path their own
+#      lines; the configurations list's 5 MiB, a trailing slash or not.
 #  10. the same, upstreams down: 502, no access or error log line holding a
-#      marker (the fleets, published-flows and configurations list
-#      locations log crit and worse only; the list's create over 5 MiB,
-#      413, too), every line exactly; the lookalike's and an ordinary API
-#      path's failures still in the error log.
+#      marker (the fleets and configurations list locations log crit and
+#      worse only; the list's create over 5 MiB, 413, too), every line
+#      exactly; the lookalike's and an ordinary API path's failures still in
+#      the error log.
 #  11. gateway.extraRoutes, on a fresh container whose include reads the
 #      chart's rendered snippet
 #      (charts/telflo/tests/expected/extra-routes.conf, an exact / and a ^~
@@ -128,14 +121,13 @@
 # /api/, and the web paths holding tqd_ or tll_), the public surface's (any
 # spelling of /api/public/v1 above; sections 5 and 6, whose down run sends
 # the public spellings with tf_ canaries) and product administration's
-# (sections 7 and 8), the fleets', the published flows' and the
-# configurations list's (sections 9 and 10) and each extra route's (section
-# 11). A product-admin, fleets, configurations-list or published-flows path
-# in another case (/API/V1/PRODUCT-ADMIN/...) matches no API location
-# (case-sensitive, as the API's router): it goes to the web app as any
-# other such path, its access log line without its query (or its slug), but
-# its error log at the image's level with the web app down, so sections 8
-# and 10 don't send one. An extra route's prefix wins over the quick-deploy
+# (sections 7 and 8), the fleets' and the configurations list's (sections 9
+# and 10) and each extra route's (section 11). A product-admin, fleets or
+# configurations-list path in another case (/API/V1/PRODUCT-ADMIN/...)
+# matches no API location (case-sensitive, as the API's router): it goes to
+# the web app as any other such path, its access log line without its query,
+# but its error log at the image's level with the web app down, so sections
+# 8 and 10 don't send one. An extra route's prefix wins over the quick-deploy
 # and library-link locations for a path under it
 # (/home/quick-deploy/tqd_...: proxied to the site, not nginx's 404; its
 # access log line still redacted), and website's own logs are its own.
@@ -1368,14 +1360,12 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 9. An organization's fleets, its configurations list and the open flow
-# read, the upstreams up, on a fresh container.
+# 9. An organization's fleets and its configurations list, the upstreams
+# up, on a fresh container.
 FLEET_MARKER="fleet-query-marker-$$"
 CONF_MARKER="configurations-query-marker-$$"
-FLOW_MARKER="flow-slug-marker-$$"
 ORG=/api/v1/organizations/o1
-PF=/api/v1/published-flows
-# [the upstream's reply|the path as sent|its line's path]: no query, no slug.
+# [the upstream's reply|the path as sent|its line's path]: no query.
 DROPPED_REQUESTS=(
   "api|$ORG/fleets?q=$FLEET_MARKER|$ORG/fleets"
   "api|$ORG/fleets/?cursor=$FLEET_MARKER|$ORG/fleets/"
@@ -1393,36 +1383,15 @@ DROPPED_REQUESTS=(
   "api|$ORG/x/../configurations?q=$CONF_MARKER|$ORG/configurations"
   "api|$ORG/%63onfigurations?q=$CONF_MARKER|$ORG/configurations"
   "web|/API/V1/ORGANIZATIONS/o1/CONFIGURATIONS?q=$CONF_MARKER|/API/V1/ORGANIZATIONS/o1/CONFIGURATIONS"
-  "api|$PF?q=$FLOW_MARKER|$PF"
-  "api|$PF/|$PF"
-  "api|$PF//?x=$FLOW_MARKER|$PF"
-  "api|$PF/$FLOW_MARKER|$PF/:slug"
-  "api|$PF/$FLOW_MARKER?x=$FLOW_MARKER|$PF/:slug"
-  "api|//api/v1/published-flows/$FLOW_MARKER|$PF/:slug"
-  "api|/api/v1//published-flows//$FLOW_MARKER|$PF/:slug"
-  "api|/api/v1/x/../published-flows/$FLOW_MARKER|$PF/:slug"
-  "api|/api/v1/./published-flows/$FLOW_MARKER|$PF/:slug"
-  "api|/api/v1/%70ublished-flows/$FLOW_MARKER|$PF/:slug"
-  "api|$PF/$FLOW_MARKER/../x|$PF/:slug"
-  "api|$PF%2F$FLOW_MARKER|$PF/:slug"
-  "api|$PF%252F$FLOW_MARKER|$PF/:slug"
-  "api|$PF;$FLOW_MARKER|$PF/:slug"
-  "api|$PF%3B$FLOW_MARKER|$PF/:slug"
-  "api|$PF%3F$FLOW_MARKER|$PF/:slug"
-  "api|$PF%23$FLOW_MARKER|$PF/:slug"
-  "api|$PF%253f$FLOW_MARKER|$PF/:slug"
-  "web|/API/V1/PUBLISHED-FLOWS/$FLOW_MARKER|$PF/:slug"
 )
 # A secret's line wins: [upstream|path as sent|its line's path].
 WINNING_REQUESTS=(
-  "api|$PF/$TF?x=$FLOW_MARKER|/[redacted]"
   "api|$ORG/fleets?q=$TF|/[redacted]"
   "api|$ORG/fleets/f1/quick-deploy/$SECRET?q=$FLEET_MARKER|/api/v1/quick-deploy/[redacted]"
 )
-# Logged as sent: the lookalikes, a configuration's own paths (the "query
+# Logged as sent: the lookalike, a configuration's own paths (the "query
 # kept" canary) and an ordinary path.
 KEPT_PATHS=(
-  "/api/v1/published-flowsx/keep2?y=keep3"
   "$ORG/fleetsx?q=keep4"
   "$ORG/configurations/c1/versions?limit=5"
   "$ORG/configurations/c1?x=keep5"
@@ -1464,21 +1433,20 @@ for entry in "${LIST_BODIES[@]}"; do
   printf 'POST %s HTTP/1.1 %s\n' "${path%%\?*}" "$expected" >>"$work/expected-9"
 done
 read_logs $(($(grep -c . "$work/expected-9") + 1))
-check_lines "fleets, configurations list, published flows, upstreams up" "$work/expected-9"
+check_lines "fleets, configurations list, upstreams up" "$work/expected-9"
 check_no_marker "fleets, upstreams up" "$FLEET_MARKER"
 check_no_marker "configurations list, upstreams up" "$CONF_MARKER"
-check_no_marker "published flows, upstreams up" "$FLOW_MARKER"
-check_no_canary "fleets, published flows, upstreams up"
+check_no_canary "fleets, configurations list, upstreams up"
 if printf '%s\n%s\n' "$access" "$errors" | grep -qF "$TF_CANARY"; then
-  fail "fleets, published flows, upstreams up: a log line holds an API token (not printed)"
+  fail "fleets, configurations list, upstreams up: a log line holds an API token (not printed)"
 else
-  echo "ok: fleets, published flows, upstreams up: no access or error log line holds an API token"
+  echo "ok: fleets, configurations list, upstreams up: no access or error log line holds an API token"
 fi
 
 # ---------------------------------------------------------------------------
 # 10. The same, the upstreams down: nginx's error log would quote the
-# request line, query and all, so the fleets, published-flows and
-# configurations list locations log crit only (another case isn't sent: the
+# request line, query and all, so the fleets and configurations list
+# locations log crit only (another case isn't sent: the
 # web app's location logs at the image's level, the residue above).
 start_gateway down
 : >"$work/expected-10"
@@ -1493,23 +1461,22 @@ too_large=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: app
   "http://127.0.0.1:$PORT$ORG/configurations/?q=$CONF_MARKER")
 [ "$too_large" = 413 ] || fail "the configurations list's create over 5 MiB answered $too_large with the upstreams down, not 413"
 printf 'POST %s HTTP/1.1 413\n' "$ORG/configurations/" >>"$work/expected-10"
-for path in "/api/v1/published-flowsx/keep2?y=keep3" "/api/v1/auth/me?x=1"; do
+for path in "$ORG/fleetsx?q=keep4" "/api/v1/auth/me?x=1"; do
   send "$path"
   [ "$status" = 502 ] || fail "$path answered $status with the API down, not 502"
   printf 'GET %s HTTP/1.1 502\n' "$path" >>"$work/expected-10"
 done
 read_logs $(($(grep -c . "$work/expected-10") + 1))
-check_lines "fleets, configurations list, published flows, upstreams down" "$work/expected-10"
+check_lines "fleets, configurations list, upstreams down" "$work/expected-10"
 check_no_marker "fleets, upstreams down" "$FLEET_MARKER"
 check_no_marker "configurations list, upstreams down" "$CONF_MARKER"
-check_no_marker "published flows, upstreams down" "$FLOW_MARKER"
-check_no_canary "fleets, published flows, upstreams down"
+check_no_canary "fleets, configurations list, upstreams down"
 if printf '%s\n%s\n' "$access" "$errors" | grep -qF "$TF_CANARY"; then
-  fail "fleets, published flows, upstreams down: a log line holds an API token (not printed)"
+  fail "fleets, configurations list, upstreams down: a log line holds an API token (not printed)"
 else
-  echo "ok: fleets, published flows, upstreams down: no access or error log line holds an API token"
+  echo "ok: fleets, configurations list, upstreams down: no access or error log line holds an API token"
 fi
-check_failure_logged "the published-flowsx lookalike" "GET /api/v1/published-flowsx/keep2?y=keep3 HTTP/1.1"
+check_failure_logged "the fleetsx lookalike" "GET $ORG/fleetsx?q=keep4 HTTP/1.1"
 check_failure_logged "an ordinary request" "GET /api/v1/auth/me?x=1 HTTP/1.1"
 
 # ---------------------------------------------------------------------------

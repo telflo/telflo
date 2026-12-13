@@ -529,7 +529,6 @@ describe("loadSettings", () => {
     const SAAS = {
       TELFLO_REGISTRATION: "open",
       TELFLO_ANONYMOUS_VALIDATE: "true",
-      TELFLO_PUBLIC_FLOWS: "true",
       TELFLO_EMAIL_NOTIFICATIONS: "true",
       TELFLO_USER_FEEDBACK: "true",
       TELFLO_LEARNING: "true",
@@ -543,7 +542,6 @@ describe("loadSettings", () => {
       expect(loadSettings(complete).site).toEqual({
         registration: "invite-only",
         anonymousValidate: false,
-        publicFlows: false,
         emailNotifications: false,
         userFeedback: false,
         learning: false,
@@ -557,7 +555,6 @@ describe("loadSettings", () => {
       expect(loadSettings({ ...complete, ...SAAS }).site).toMatchObject({
         registration: "open",
         anonymousValidate: true,
-        publicFlows: true,
         emailNotifications: true,
         userFeedback: true,
         learning: true,
@@ -568,7 +565,7 @@ describe("loadSettings", () => {
 
     it.each([
       ["an unknown registration mode", { TELFLO_REGISTRATION: "public" }, "Environment variable TELFLO_REGISTRATION must be one of open, invite-only, closed"],
-      ["a switch that isn't true or false", { TELFLO_PUBLIC_FLOWS: "yes" }, 'Environment variable TELFLO_PUBLIC_FLOWS must be "true" or "false"'],
+      ["a switch that isn't true or false", { TELFLO_ANONYMOUS_VALIDATE: "yes" }, 'Environment variable TELFLO_ANONYMOUS_VALIDATE must be "true" or "false"'],
       [
         "Settings › Notifications' switch that isn't true or false",
         { TELFLO_EMAIL_NOTIFICATIONS: "on" },
@@ -607,7 +604,6 @@ describe("loadSettings", () => {
       const expected: Record<string, string> = {
         TELFLO_REGISTRATION: "${TELFLO_REGISTRATION:-invite-only}",
         TELFLO_ANONYMOUS_VALIDATE: "${TELFLO_ANONYMOUS_VALIDATE:-false}",
-        TELFLO_PUBLIC_FLOWS: "${TELFLO_PUBLIC_FLOWS:-false}",
         TELFLO_EMAIL_NOTIFICATIONS: "${TELFLO_EMAIL_NOTIFICATIONS:-false}",
         TELFLO_USER_FEEDBACK: "${TELFLO_USER_FEEDBACK:-false}",
         TELFLO_LEARNING: "${TELFLO_LEARNING:-false}",

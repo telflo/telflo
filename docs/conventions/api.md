@@ -37,18 +37,10 @@ which may hold a secret. A framework error on a path that may hold a
 quick-deploy or a library link answers in plain text too (`errors.ts`,
 `respondToFrameworkError`).
 
-**The open reads**, which answer anyone without a session in the JSON
-envelope, live under `/api/v1/` too: `GET /api/v1/flow-showcase` (the
-published flows' cards, no YAML), `GET /api/v1/auth/oidc-providers`, and
-the open flow read, `GET /api/v1/published-flows` (`{ flows }`) and
-`GET /api/v1/published-flows/{slug}` (`{ flow }`), the published flows in
-full but their id, `published`, `sortOrder` and `createdAt`
-(`PublishedFlowSchema`). A hidden or unknown slug is
-404 `flow_not_found`; every reply is `Cache-Control: no-store`; 60 requests
-a minute per address over both (429 `rate_limited` with `Retry-After`); the
-request line logs the route's pattern only. There is no list of open
-`/api/v1/` routes in code (the public OpenAPI document covers
-`/api/public/v1/` only): each is a route with no `preHandler`, named here
+**The open read**, which answers anyone without a session in the JSON
+envelope, lives under `/api/v1/` too: `GET /api/v1/auth/oidc-providers`.
+There is no list of open `/api/v1/` routes in code (the public OpenAPI
+document covers `/api/public/v1/` only): each is a route with no `preHandler`, named here
 and in `docs/conventions/security.md`, and
 `route-verification.integration.test.ts` reaches them outside the public
 surface's check.

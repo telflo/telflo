@@ -64,8 +64,8 @@ networkPolicy:
 
 # The site: what this install offers beyond the signed-in product, read by
 # the API and the web app alike (the same variables, the same rules). These
-# defaults are the open source's: invitation-only registration, the
-# anonymous reads off, no Terms, the public docs.
+# defaults are the open source's: invitation-only registration, anonymous
+# validate off, no Terms, the public docs.
 site:
   # TELFLO_REGISTRATION: open (anyone signs up), invite-only (an invitation
   # creates an account; the first admin by `telflo-admin bootstrap`) or
@@ -73,9 +73,6 @@ site:
   registration: invite-only
   # TELFLO_ANONYMOUS_VALIDATE: validating a configuration without signing in.
   anonymousValidate: false
-  # TELFLO_PUBLIC_FLOWS: the flow showcase and the published flows, read
-  # without signing in.
-  publicFlows: false
   # TELFLO_EMAIL_NOTIFICATIONS: Settings › Notifications (its nav item and
   # page; off, the page is a 404).
   emailNotifications: false

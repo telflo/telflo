@@ -8,13 +8,11 @@ import {
   addConfiguration,
   addMembership,
   createUserWithOrganization,
-  insertSeededFlows,
-  loadSeededFlows,
   openTestDatabases,
   truncateAll,
   type TestDatabases,
 } from "@telflo/db/testing";
-import { RATE_LIMITS, TEST_RATE_LIMITS } from "../../http/rate-limits.js";
+import { TEST_RATE_LIMITS } from "../../http/rate-limits.js";
 import { createInMemoryMailer } from "../../mail/in-memory-mailer.js";
 import { buildServer } from "../../server.js";
 import { loadSettings } from "../../settings.js";
@@ -53,30 +51,6 @@ const YAML =
   "exporters:\n  debug: {}\nservice:\n  pipelines:\n    traces:\n      receivers: [otlp]\n      exporters: [debug]\n";
 const DESCRIPTION = `The ${DESCRIPTION_MARKER} flow.\n\nA second paragraph.`;
 
-/** The card's fields, exactly: the showcase's answer has these and nothing else. */
-const CARD_KEYS = ["authorName", "name", "signals", "slug", "summary", "tags", "updatedAt"];
-
-/** A published flow's fields, exactly: a flow in full but its id, published, sortOrder and createdAt. */
-const PUBLISHED_KEYS = [
-  "authorName",
-  "authorUrl",
-  "collectorDistribution",
-  "collectorVersion",
-  "description",
-  "name",
-  "signals",
-  "slug",
-  "source",
-  "sourceUrl",
-  "summary",
-  "tags",
-  "updatedAt",
-  "yaml",
-];
-
-/** The 429 every limiter answers. */
-const RATE_LIMITED = { error: { code: "rate_limited", message: "Too many attempts. Please wait and try again." } };
-
 function accessCookie(response: LightMyRequestResponse): string {
   const header = response.headers["set-cookie"];
   const lines = header === undefined ? [] : Array.isArray(header) ? header : [header];
@@ -109,30 +83,10 @@ function bodyOf(row: Selectable<FlowsTable>) {
   };
 }
 
-/** A flow row as the open flow read answers it. */
-function publishedOf(row: Selectable<FlowsTable>) {
-  const { id: _id, published: _published, sortOrder: _sortOrder, createdAt: _createdAt, ...published } = bodyOf(row);
-  return published;
-}
-
-/** A flow row as the showcase answers it. */
-function cardOf(row: Selectable<FlowsTable>) {
-  return {
-    slug: row.slug,
-    name: row.name,
-    summary: row.summary,
-    signals: row.signals,
-    tags: row.tags,
-    authorName: row.author_name,
-    updatedAt: row.updated_at.toISOString(),
-  };
-}
-
 /**
  * The flows endpoints against Postgres. Every flow here is the test's own,
  * slugged `test-…`, inserted as the tables' owner or created through the API:
- * truncateAll empties the seeded ones before every test, and the one test that
- * needs them puts them back with insertSeededFlows. The catalog is the
+ * truncateAll empties the seeded ones before every test. The catalog is the
  * committed one: Contrib, offering 0.159.0 to 0.162.0, with 0.147.0
  * deprecated.
  */
@@ -307,303 +261,16 @@ describe("the flows endpoints", () => {
     ]);
   });
 
-  describe("GET /api/v1/flow-showcase", () => {
-    it("answers a signed-out visitor every published flow's card, in the gallery's order, with no YAML, no hidden flow and no cache header", async () => {
-      const later = await addFlow({ sort_order: 20, name: "Alpha" });
-      const hidden = await addFlow({ sort_order: 5, published: false });
-      const first = await addFlow({ sort_order: 10, name: "Zulu", author_name: "ClickStack", tags: ["a", "b"] });
-      const tie = await addFlow({ sort_order: 10, name: "Bravo", signals: ["metrics", "logs"] });
-
-      const response = await call("GET", "/api/v1/flow-showcase");
-
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ flows: [cardOf(tie), cardOf(first), cardOf(later)] });
-      for (const card of response.json().flows) expect(Object.keys(card).sort()).toEqual(CARD_KEYS);
-      expect(response.body).not.toContain("receivers");
-      expect(response.body).not.toContain(hidden.slug);
-      expect(response.headers["cache-control"]).toBeUndefined();
-      expect(response.headers["set-cookie"]).toBeUndefined();
-    });
-
-    it("answers a product admin's request the same: a signed-out read, whatever the cookie", async () => {
-      const shown = await addFlow();
-      await addFlow({ published: false });
-      const { access } = await signedIn("productAdmin");
-      const response = await call("GET", "/api/v1/flow-showcase", access);
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ flows: [cardOf(shown)] });
-    });
-
-    it("lists the seeded flows once insertSeededFlows puts them back, a hidden one left out, and nothing when there are none", async () => {
-      expect((await call("GET", "/api/v1/flow-showcase")).json()).toEqual({ flows: [] });
-      await insertSeededFlows(databases.ownerDb);
-      const seededFlows = await loadSeededFlows();
-      await databases.ownerDb
-        .updateTable("flows")
-        .set({ published: false })
-        .where("slug", "=", "otel-to-clickstack")
-        .execute();
-      const response = await call("GET", "/api/v1/flow-showcase");
-      expect(response.json().flows.map((card: { slug: string }) => card.slug)).toEqual(
-        seededFlows.map((flow) => flow.slug).filter((slug) => slug !== "otel-to-clickstack"),
-      );
-      expect(response.body).not.toContain("${env:");
-    });
-
-    it("is not rate limited under the production limits: more requests from one address than any per-IP limit allows all answer 200", async () => {
-      await addFlow();
-      const limited = buildServer({
-        settings: loadSettings(process.env),
-        db: databases.db,
-        mailer: createInMemoryMailer(),
-        rateLimits: RATE_LIMITS,
-        opampServer: opamp.client,
-        otelcolValidator: UNCALLED_OTELCOL_VALIDATOR,
-        fileStore: UNCALLED_FILE_STORE,
-        testing: UNCALLED_TESTING,
+  it("answers GET /api/v1/published-flows, a slug under it and GET /api/v1/flow-showcase as a path nothing serves", async () => {
+    const flow = await addFlow();
+    for (const url of ["/api/v1/published-flows", `/api/v1/published-flows/${flow.slug}`, "/api/v1/flow-showcase"]) {
+      const response = await call("GET", url);
+      expect({ url, status: response.statusCode, body: response.json() }).toEqual({
+        url,
+        status: 404,
+        body: { error: { code: "not_found", message: `No route for GET ${url}` } },
       });
-      try {
-        await limited.ready();
-        const requests = Math.max(...Object.values(RATE_LIMITS).map((limit) => limit.max)) + 1;
-        const statuses = new Set<number>();
-        for (let index = 0; index < requests; index += 1) {
-          statuses.add((await limited.inject({ method: "GET", url: "/api/v1/flow-showcase" })).statusCode);
-        }
-        expect([...statuses]).toEqual([200]);
-      } finally {
-        await limited.close();
-      }
-    });
-  });
-
-  /*
-   * The open flow read, with no session: the published
-   * flows only, YAML included, never from a cache, 60 a minute per address
-   * over both routes, its request line the route's pattern only.
-   */
-  describe("GET /api/v1/published-flows and /api/v1/published-flows/:slug", () => {
-    /** A server of its own whose open read allows `max` a minute per address, every other limit the production one's. */
-    async function serverWithPublishedReads(max: number): Promise<FastifyInstance> {
-      const limited = buildServer({
-        settings: loadSettings(process.env),
-        db: databases.db,
-        mailer: createInMemoryMailer(),
-        rateLimits: { ...RATE_LIMITS, publishedFlowReadsPerIp: { max, windowMs: 60_000 } },
-        opampServer: opamp.client,
-        otelcolValidator: UNCALLED_OTELCOL_VALIDATOR,
-        fileStore: UNCALLED_FILE_STORE,
-        testing: UNCALLED_TESTING,
-      });
-      await limited.ready();
-      return limited;
     }
-
-    it("lists the published flows only, in full but their id, published, sortOrder and createdAt, YAML included, in the gallery's order, to a signed-out visitor, with no-store", async () => {
-      const later = await addFlow({ sort_order: 20, name: "Alpha", author_name: "ClickStack", source_url: "https://example.com/x" });
-      const hidden = await addFlow({ sort_order: 5, published: false });
-      const first = await addFlow({ sort_order: 10, name: "Zulu", tags: ["a", "b"] });
-      const tie = await addFlow({ sort_order: 10, name: "Bravo", signals: ["metrics", "logs"] });
-
-      const response = await call("GET", "/api/v1/published-flows");
-
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ flows: [publishedOf(tie), publishedOf(first), publishedOf(later)] });
-      for (const flow of response.json().flows) expect(Object.keys(flow).sort()).toEqual(PUBLISHED_KEYS);
-      expect(response.json().flows.every((flow: { yaml: string }) => flow.yaml.includes("receivers"))).toBe(true);
-      expect(response.body.includes(hidden.slug)).toBe(false);
-      expect(response.headers["cache-control"]).toBe("no-store");
-      expect(response.headers["set-cookie"]).toBeUndefined();
-    });
-
-    it("answers a product admin's request the same: the non-admin reader, whatever the cookie, so a hidden flow is never listed nor read", async () => {
-      const shown = await addFlow({ sort_order: 1 });
-      const hidden = await addFlow({ sort_order: 0, published: false });
-      const { access } = await signedIn("productAdmin");
-
-      const list = await call("GET", "/api/v1/published-flows", access);
-      expect(list.statusCode).toBe(200);
-      expect(list.json()).toEqual({ flows: [publishedOf(shown)] });
-
-      const read = await call("GET", `/api/v1/published-flows/${hidden.slug}`, access);
-      expect(read.statusCode).toBe(404);
-      expect(read.json()).toEqual(NOT_FOUND);
-    });
-
-    it("answers a published flow by its slug with its YAML, with no-store and no session", async () => {
-      const flow = await addFlow({ author_name: "ClickStack", source_url: "https://example.com/source" });
-      const response = await call("GET", `/api/v1/published-flows/${flow.slug}`);
-      expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ flow: publishedOf(flow) });
-      expect(Object.keys(response.json().flow).sort()).toEqual(PUBLISHED_KEYS);
-      expect(response.json().flow.yaml).toBe(flow.yaml_content);
-      expect(response.headers["cache-control"]).toBe("no-store");
-      expect(response.headers["set-cookie"]).toBeUndefined();
-    });
-
-    it("answers a hidden flow, an unknown slug and one no flow could have 404 flow_not_found, with no-store", async () => {
-      const hidden = await addFlow({ published: false });
-      const shown = await addFlow();
-      for (const slug of [hidden.slug, "test-unknown", "Not-A-Slug", "a".repeat(81), "%20", shown.id]) {
-        const response = await call("GET", `/api/v1/published-flows/${slug}`);
-        expect({ slug, status: response.statusCode, body: response.json(), cache: response.headers["cache-control"] }).toEqual({
-          slug,
-          status: 404,
-          body: NOT_FOUND,
-          cache: "no-store",
-        });
-      }
-    });
-
-    it("lists the seeded flows once insertSeededFlows puts them back, a hidden one left out, each with its YAML", async () => {
-      await insertSeededFlows(databases.ownerDb);
-      const seededFlows = await loadSeededFlows();
-      await databases.ownerDb.updateTable("flows").set({ published: false }).where("slug", "=", "otel-to-clickstack").execute();
-      const response = await call("GET", "/api/v1/published-flows");
-      const slugs = response.json().flows.map((flow: { slug: string }) => flow.slug);
-      expect(slugs).toEqual(seededFlows.map((flow) => flow.slug).filter((slug) => slug !== "otel-to-clickstack"));
-      expect(response.json().flows.every((flow: { yaml: string }) => flow.yaml.length > 0)).toBe(true);
-      const one = await call("GET", "/api/v1/published-flows/log-volume-cost-control");
-      expect(one.statusCode).toBe(200);
-      expect(one.json().flow.yaml.length).toBeGreaterThan(0);
-      expect((await call("GET", "/api/v1/published-flows/otel-to-clickstack")).statusCode).toBe(404);
-    });
-
-    it("counts every request per address over both routes together, an unknown slug's included: the next is 429 rate_limited with Retry-After and no-store; another address and the showcase are unaffected", async () => {
-      const flow = await addFlow();
-      const limited = await serverWithPublishedReads(3);
-      try {
-        const from = (url: string, remoteAddress = "198.51.100.7") => limited.inject({ method: "GET", url, remoteAddress });
-        expect((await from("/api/v1/published-flows")).statusCode).toBe(200);
-        expect((await from(`/api/v1/published-flows/${flow.slug}`)).statusCode).toBe(200);
-        expect((await from("/api/v1/published-flows/test-unknown")).statusCode).toBe(404);
-        for (const url of ["/api/v1/published-flows", `/api/v1/published-flows/${flow.slug}`, "/api/v1/published-flows/test-unknown"]) {
-          const refused = await from(url);
-          expect({ url, status: refused.statusCode, body: refused.json(), cache: refused.headers["cache-control"] }).toEqual({
-            url,
-            status: 429,
-            body: RATE_LIMITED,
-            cache: "no-store",
-          });
-          const retryAfter = Number(refused.headers["retry-after"]);
-          expect(retryAfter > 0 && retryAfter <= 60).toBe(true);
-        }
-        // Another address has its own count; the showcase isn't counted at all.
-        expect((await from("/api/v1/published-flows", "198.51.100.8")).statusCode).toBe(200);
-        for (let index = 0; index < 5; index += 1) {
-          expect((await from("/api/v1/flow-showcase")).statusCode).toBe(200);
-        }
-      } finally {
-        await limited.close();
-      }
-    });
-
-    it("is limited at 60 a minute per address under the production limits", async () => {
-      await addFlow();
-      const limited = buildServer({
-        settings: loadSettings(process.env),
-        db: databases.db,
-        mailer: createInMemoryMailer(),
-        rateLimits: RATE_LIMITS,
-        opampServer: opamp.client,
-        otelcolValidator: UNCALLED_OTELCOL_VALIDATOR,
-        fileStore: UNCALLED_FILE_STORE,
-        testing: UNCALLED_TESTING,
-      });
-      try {
-        await limited.ready();
-        const statuses: number[] = [];
-        for (let index = 0; index < 61; index += 1) {
-          const url = index % 2 === 0 ? "/api/v1/published-flows" : "/api/v1/published-flows/test-unknown";
-          statuses.push((await limited.inject({ method: "GET", url })).statusCode);
-        }
-        expect(statuses.filter((status) => status === 429)).toHaveLength(1);
-        expect(statuses[60]).toBe(429);
-      } finally {
-        await limited.close();
-      }
-    });
-
-    it("logs the request line with the route's pattern only, never the slug or a query, nor any flow's YAML or description, and audits nothing", async () => {
-      const flow = await addFlow({ yaml_content: YAML, description: DESCRIPTION });
-      const hidden = await addFlow({ published: false });
-      const SLUG_MARKER = "slug-marker-5d1e";
-      await call("GET", `/api/v1/published-flows?q=${SLUG_MARKER}`);
-      await call("GET", `/api/v1/published-flows/${flow.slug}?x=${SLUG_MARKER}`);
-      await call("GET", `/api/v1/published-flows/${hidden.slug}`);
-      await call("GET", `/api/v1/published-flows/${SLUG_MARKER}`);
-      await call("GET", `/api/v1/published-flows/${SLUG_MARKER}/more`);
-
-      const urls = lines.flatMap((line) => {
-        const { req } = JSON.parse(line) as { req?: { url?: string } };
-        return req?.url === undefined ? [] : [req.url];
-      });
-      expect(urls.length).toBeGreaterThan(0);
-      expect(new Set(urls)).toEqual(new Set(["/api/v1/published-flows", "/api/v1/published-flows/:slug"]));
-      const logged = lines.join("\n");
-      expect(logged.includes(SLUG_MARKER)).toBe(false);
-      expect(logged.includes(flow.slug)).toBe(false);
-      expect(logged.includes(hidden.slug)).toBe(false);
-      expect(logged.includes(YAML_MARKER)).toBe(false);
-      expect(logged.includes(DESCRIPTION_MARKER)).toBe(false);
-      expect(await flowAudits()).toEqual([]);
-    });
-  });
-
-  describe("the anonymous reads switched off, TELFLO_PUBLIC_FLOWS' default", () => {
-    /** A server with public flows off, its open read limited to one a minute per address. */
-    async function serverWithPublicFlowsOff(): Promise<FastifyInstance> {
-      const settings = loadSettings(process.env);
-      const off = buildServer({
-        settings: { ...settings, site: { ...settings.site, publicFlows: false } },
-        db: databases.db,
-        mailer: createInMemoryMailer(),
-        rateLimits: { ...RATE_LIMITS, publishedFlowReadsPerIp: { max: 1, windowMs: 60_000 } },
-        opampServer: opamp.client,
-        otelcolValidator: UNCALLED_OTELCOL_VALIDATOR,
-        fileStore: UNCALLED_FILE_STORE,
-        testing: UNCALLED_TESTING,
-      });
-      await off.ready();
-      return off;
-    }
-
-    it("answers the showcase, the published flows and a published flow by its slug exactly as a path nothing serves, before the per-address limit counts them", async () => {
-      const flow = await addFlow();
-      const off = await serverWithPublicFlowsOff();
-      try {
-        const from = (url: string) => off.inject({ method: "GET", url, remoteAddress: "198.51.100.7" });
-        for (let round = 0; round < 2; round += 1) {
-          // sendNotFound's words, the path as the request log spells it: a slug as the route's pattern.
-          for (const [url, spelled] of [
-            ["/api/v1/flow-showcase", "/api/v1/flow-showcase"],
-            ["/api/v1/published-flows", "/api/v1/published-flows"],
-            [`/api/v1/published-flows/${flow.slug}`, "/api/v1/published-flows/:slug"],
-          ] as const) {
-            const response = await from(url);
-            expect({ url, status: response.statusCode, body: response.json() }).toEqual({
-              url,
-              status: 404,
-              body: { error: { code: "not_found", message: `No route for GET ${spelled}` } },
-            });
-            expect(response.body.includes(flow.name) || response.body.includes(flow.slug)).toBe(false);
-          }
-        }
-        const unknown = await from("/api/v1/no-such-route");
-        expect([unknown.statusCode, unknown.json()]).toEqual([404, { error: { code: "not_found", message: "No route for GET /api/v1/no-such-route" } }]);
-      } finally {
-        await off.close();
-      }
-    });
-
-    it("leaves the signed-in reads as they are: GET /api/v1/flows still asks for a session", async () => {
-      const off = await serverWithPublicFlowsOff();
-      try {
-        const response = await off.inject({ method: "GET", url: "/api/v1/flows" });
-        expect(response.statusCode).toBe(401);
-      } finally {
-        await off.close();
-      }
-    });
   });
 
   describe("GET /api/v1/flows", () => {
@@ -744,7 +411,8 @@ describe("the flows endpoints", () => {
         published: true,
         yaml: YAML,
       });
-      expect((await call("GET", "/api/v1/flow-showcase")).json().flows).toHaveLength(1);
+      const member = await signedIn("organizationAdmin");
+      expect((await call("GET", "/api/v1/flows", member.access)).json().flows).toHaveLength(1);
     });
 
     it("audits the create as flow.created, in no organization, naming the slug, never the YAML or the description", async () => {
@@ -974,21 +642,20 @@ describe("the flows endpoints", () => {
       expect(JSON.stringify(audits)).not.toContain(DESCRIPTION_MARKER);
     });
 
-    it("hides and shows a flow by published alone: it leaves the showcase and a non-admin's reads, and comes back", async () => {
+    it("hides and shows a flow by published alone: it leaves a non-admin's reads, and comes back", async () => {
       const flow = await addFlow();
       const admin = await signedIn("productAdmin");
       const member = await signedIn("organizationAdmin");
 
       const hidden = await call("PATCH", `/api/v1/flows/${flow.id}`, admin.access, { published: false });
       expect(hidden.json().flow).toEqual({ ...bodyOf(flow), published: false, updatedAt: now().toISOString() });
-      expect((await call("GET", "/api/v1/flow-showcase")).json()).toEqual({ flows: [] });
       expect((await call("GET", "/api/v1/flows", member.access)).json()).toEqual({ flows: [] });
       expect((await call("GET", `/api/v1/flows/${flow.slug}`, member.access)).statusCode).toBe(404);
 
       tick();
       const shown = await call("PATCH", `/api/v1/flows/${flow.id}`, admin.access, { published: true });
       expect(shown.json().flow.published).toBe(true);
-      expect((await call("GET", "/api/v1/flow-showcase")).json().flows.map((card: { slug: string }) => card.slug)).toEqual([
+      expect((await call("GET", "/api/v1/flows", member.access)).json().flows.map((shownFlow: { slug: string }) => shownFlow.slug)).toEqual([
         flow.slug,
       ]);
       expect((await flowAudits()).map((row) => row.metadata)).toEqual([
@@ -1233,7 +900,6 @@ describe("the flows endpoints", () => {
     await call("PATCH", `/api/v1/flows/${id}`, admin.access, { yaml: `${YAML}# changed\n`, description: `${DESCRIPTION}!` });
     await call("GET", "/api/v1/flows", admin.access);
     await call("GET", "/api/v1/flows/test-created", admin.access);
-    await call("GET", "/api/v1/flow-showcase");
     await call("DELETE", `/api/v1/flows/${id}`, admin.access);
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.join("\n")).not.toContain(YAML_MARKER);

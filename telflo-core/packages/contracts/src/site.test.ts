@@ -5,7 +5,6 @@ import { DEFAULT_DOCS_URL, OPEN_SOURCE_SITE, parseSiteSettings, SITE_URL_PATTERN
 const SAAS = {
   TELFLO_REGISTRATION: "open",
   TELFLO_ANONYMOUS_VALIDATE: "true",
-  TELFLO_PUBLIC_FLOWS: "true",
   TELFLO_EMAIL_NOTIFICATIONS: "true",
   TELFLO_USER_FEEDBACK: "true",
   TELFLO_LEARNING: "true",
@@ -31,7 +30,6 @@ describe("parseSiteSettings", () => {
     expect(parseSiteSettings({})).toEqual({
       registration: "invite-only",
       anonymousValidate: false,
-      publicFlows: false,
       emailNotifications: false,
       userFeedback: false,
       learning: false,
@@ -53,7 +51,6 @@ describe("parseSiteSettings", () => {
     expect(parseSiteSettings(SAAS)).toEqual({
       registration: "open",
       anonymousValidate: true,
-      publicFlows: true,
       emailNotifications: true,
       userFeedback: true,
       learning: true,
@@ -80,15 +77,14 @@ describe("parseSiteSettings", () => {
   });
 
   it("takes only \"true\" and \"false\" for each switch", () => {
-    for (const name of ["TELFLO_ANONYMOUS_VALIDATE", "TELFLO_PUBLIC_FLOWS", "TELFLO_EMAIL_NOTIFICATIONS", "TELFLO_USER_FEEDBACK",
-      "TELFLO_LEARNING", "TELFLO_USER_ADMIN"]) {
+    for (const name of ["TELFLO_ANONYMOUS_VALIDATE", "TELFLO_EMAIL_NOTIFICATIONS", "TELFLO_USER_FEEDBACK", "TELFLO_LEARNING", "TELFLO_USER_ADMIN"]) {
       expect(refusal({ [name]: "true" })).toBeNull();
       expect(refusal({ [name]: "false" })).toBeNull();
       for (const raw of ["yes", "1", "TRUE", "true "]) {
         expect(refusal({ [name]: raw })).toBe(`Environment variable ${name} must be "true" or "false"`);
       }
     }
-    expect(refusal({ TELFLO_PUBLIC_FLOWS: "on" })).toBe('Environment variable TELFLO_PUBLIC_FLOWS must be "true" or "false"');
+    expect(refusal({ TELFLO_ANONYMOUS_VALIDATE: "on" })).toBe('Environment variable TELFLO_ANONYMOUS_VALIDATE must be "true" or "false"');
   });
 
   it("refuses a Terms version without both the Terms and the privacy URL", () => {

@@ -43,17 +43,6 @@ export interface Flow {
   updatedAt: Date;
 }
 
-/** A published flow's card: what a signed-out read may see. Never the YAML. */
-export interface FlowCard {
-  slug: string;
-  name: string;
-  summary: string;
-  signals: FlowSignal[];
-  tags: string[];
-  authorName: string | null;
-  updatedAt: Date;
-}
-
 /** The fields a write sets, by their API names. */
 export interface FlowFields {
   slug: string;
@@ -87,8 +76,6 @@ export interface FlowVisibility {
 }
 
 export interface IFlowRepository {
-  /** Every published flow's card, in the gallery's order. */
-  listPublishedCards(): Promise<FlowCard[]>;
   /** Every flow `visibility` admits, in full, in the gallery's order. */
   list(visibility: FlowVisibility): Promise<Flow[]>;
   /** The flow with this slug, when `visibility` admits it. */
@@ -148,9 +135,6 @@ async function withSlugClashAsError<Result>(write: () => Promise<Result>): Promi
   }
 }
 
-/** The columns a card reads: never `yaml_content`. */
-const CARD_COLUMNS = ["slug", "name", "summary", "signals", "tags", "author_name", "updated_at"] as const;
-
 function toFlow(row: Selectable<FlowsTable>): Flow {
   return {
     id: row.id,
@@ -199,19 +183,6 @@ export function createFlowRepository(db: Kysely<Database> | Transaction<Database
     db.selectFrom("flows").orderBy("sort_order", "asc").orderBy("name", "asc").orderBy("slug", "asc");
 
   return {
-    async listPublishedCards(): Promise<FlowCard[]> {
-      const rows = await ordered().select(CARD_COLUMNS).where("published", "=", true).execute();
-      return rows.map((row) => ({
-        slug: row.slug,
-        name: row.name,
-        summary: row.summary,
-        signals: row.signals as FlowSignal[],
-        tags: row.tags,
-        authorName: row.author_name,
-        updatedAt: row.updated_at,
-      }));
-    },
-
     async list(visibility: FlowVisibility): Promise<Flow[]> {
       let query = ordered().selectAll();
       if (!visibility.includeHidden) query = query.where("published", "=", true);

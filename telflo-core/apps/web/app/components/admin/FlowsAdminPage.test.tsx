@@ -89,7 +89,7 @@ describe("FlowsAdminPage", () => {
     expect(
       screen.getByText(/Prebuilt configurations offered to every user, published as/).textContent,
     ).toBe(
-      "Prebuilt configurations offered to every user, published as Built by Telflo unless a flow names another author. Anything marked visible appears in every user's flow gallery (and, where public flows are on, to visitors who aren't signed in). Switch it off to pull a flow from the gallery without deleting it.",
+      "Prebuilt configurations offered to every user, published as Built by Telflo unless a flow names another author. Anything marked visible appears in every user's flow gallery. Switch it off to pull a flow from the gallery without deleting it.",
     );
     expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
       "Name",

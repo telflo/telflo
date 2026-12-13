@@ -37,7 +37,13 @@ release's images, Helm chart and Compose install are on its
   (Helm: `site.playground`). **Before upgrading with Helm, delete
   `site.playground` from your values:** the chart now refuses it. A
   `TELFLO_PLAYGROUND` line left in Compose's `.env` is ignored.
-  `TELFLO_ANONYMOUS_VALIDATE` and `TELFLO_PUBLIC_FLOWS` stay.
+  `TELFLO_ANONYMOUS_VALIDATE` stays.
+- The flows read without signing in (`GET /api/v1/flow-showcase`,
+  `/api/v1/published-flows` and `/api/v1/published-flows/{slug}`), with
+  their setting, `TELFLO_PUBLIC_FLOWS` (Helm: `site.publicFlows`): only the
+  playground read them. **Before upgrading with Helm, delete
+  `site.publicFlows` from your values** too. The signed-in flows and the
+  public API's `/flows` (the CLI's `telflo flows`) are unchanged.
 
 ### Fixed
 

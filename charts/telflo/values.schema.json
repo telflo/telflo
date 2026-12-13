@@ -222,9 +222,6 @@
         "anonymousValidate": {
           "type": "boolean"
         },
-        "publicFlows": {
-          "type": "boolean"
-        },
         "emailNotifications": {
           "type": "boolean"
         },
