@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { containerCommand, containerPreview, OPAMP_VOLUME, type ContainerCommandParts } from "./install-commands.js";
+import { containerCommand, containerPreview, DOCKER_HOST_MAPPING, OPAMP_VOLUME, type ContainerCommandParts } from "./install-commands.js";
 import { INSTALL_MASKED_TOKEN } from "./install.js";
 
 /*
@@ -43,6 +43,21 @@ describe("containerCommand", () => {
         "  'ghcr.io/telflo/telflo/collector:0.162.0'",
       ].join("\n"),
     );
+  });
+
+  it("maps host.docker.internal to the host when the endpoint names it, as the first flag", () => {
+    const facts = { ...FACTS, endpoint: "http://host.docker.internal:51234/opamp/api/v1" };
+    const command = containerCommand({ facts, bearer: BEARER, displayName: "", env: [] });
+    expect(DOCKER_HOST_MAPPING).toBe("--add-host=host.docker.internal:host-gateway");
+    expect(command).toContain(
+      ["docker run -d --restart unless-stopped --name telflo-collector \\", `  ${DOCKER_HOST_MAPPING} \\`, "  -v telflo-opamp:/app/opamp \\"].join("\n"),
+    );
+  });
+
+  it("leaves the mapping out for any other endpoint", () => {
+    for (const endpoint of [FACTS.endpoint, "http://localhost:51234/opamp/api/v1", "https://host.docker.internal.example.com/v1/opamp", "not a url"]) {
+      expect(containerCommand({ facts: { ...FACTS, endpoint }, bearer: BEARER, displayName: "", env: [] })).not.toContain("--add-host");
+    }
   });
 
   it("leaves the display name's line out when there is none", () => {
