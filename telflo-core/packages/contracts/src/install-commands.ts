@@ -26,6 +26,23 @@ const RESERVED: ReadonlySet<string> = new Set(RESERVED_INSTALL_ENV_NAMES);
 /** The image's own volume: the supervisor's state, its instance uid among it, across restarts. */
 export const OPAMP_VOLUME = "telflo-opamp:/app/opamp";
 
+/**
+ * The flag that maps host.docker.internal to the host in the container's
+ * /etc/hosts. Docker Desktop answers that name through its own DNS, so a
+ * container whose DNS is set elsewhere (8.8.8.8, say) can't resolve it and the
+ * supervisor never reaches the agent endpoint; the mapping works either way.
+ */
+export const DOCKER_HOST_MAPPING = "--add-host=host.docker.internal:host-gateway";
+
+/** Whether the agent endpoint names host.docker.internal; an endpoint that isn't a URL never does. */
+function usesDockerHost(endpoint: string): boolean {
+  try {
+    return new URL(endpoint).hostname === "host.docker.internal";
+  } catch {
+    return false;
+  }
+}
+
 /** An included variable: its name (from the facts' `envVarNames`) and its trimmed value. */
 export interface IncludedEnvVar {
   name: string;
@@ -49,16 +66,19 @@ export interface ContainerCommandParts {
  * command, and `-e NAME` (no value) hands it to the container from there, so
  * no secret is on docker's command line, which every local user can read
  * (`ps`, /proc/<pid>/cmdline) while it pulls and starts; its environment
- * only its owner and root can. Then `docker run`: the image's volume, a `-v`
- * per group mount (`:ro` when read-only), the group's id, the endpoint,
- * whether insecure connections are allowed, the display name when one is
- * given (those four aren't secrets: `-e NAME='value'`), `-e OPAMP_TOKEN`,
- * a `-e NAME` per included variable, and the image last. The assignments
- * and `docker run` start their lines; its flags are indented.
+ * only its owner and root can. Then `docker run`: the host mapping when the
+ * endpoint names host.docker.internal (`DOCKER_HOST_MAPPING`), the image's
+ * volume, a `-v` per group mount (`:ro` when read-only), the group's id, the
+ * endpoint, whether insecure connections are allowed, the display name when
+ * one is given (those four aren't secrets: `-e NAME='value'`),
+ * `-e OPAMP_TOKEN`, a `-e NAME` per included variable, and the image last.
+ * The assignments and `docker run` start their lines; its flags are indented.
  */
 export function containerCommand({ facts, bearer, displayName, env }: ContainerCommandParts): string {
   const assignments = [`OPAMP_TOKEN=${shellQuote(bearer)}`];
-  const flags = [`-v ${OPAMP_VOLUME}`];
+  const flags: string[] = [];
+  if (usesDockerHost(facts.endpoint)) flags.push(DOCKER_HOST_MAPPING);
+  flags.push(`-v ${OPAMP_VOLUME}`);
   for (const mount of facts.mounts) {
     flags.push(`-v ${shellQuote(`${mount.hostPath}:${mount.containerPath}${mount.readOnly ? ":ro" : ""}`)}`);
   }
