@@ -110,12 +110,21 @@ export type AskTokenKind = () => Promise<TokenKind>;
  * asks it before each request that sends one: a person's token's (the
  * file's, or `TELFLO_ORG`), none for a service account's. For
  * `TELFLO_TOKEN`, whose kind isn't known, `askKind` (the token's /whoami)
- * is asked once, the first time.
+ * is asked the first time, and its answer kept. A failed ask isn't kept:
+ * the next request asks again, so a long-running caller (the MCP server)
+ * isn't stuck on one network error.
  */
 export function organizationOf(login: Login, askKind: AskTokenKind): () => Promise<string | undefined> {
   let kind: Promise<TokenKind> | undefined = login.kind === undefined ? undefined : Promise.resolve(login.kind);
   return async () => {
-    kind ??= askKind();
+    if (kind === undefined) {
+      const asking = askKind();
+      kind = asking;
+      // Only this ask is forgotten: a later one that took its place stays.
+      asking.catch(() => {
+        if (kind === asking) kind = undefined;
+      });
+    }
     const known = await kind;
     if (known === "service_account") {
       if (login.source === "environment" && login.organizationId !== undefined) throw new LoginError(SERVICE_ACCOUNT_ORGANIZATION_MESSAGE, "usage");

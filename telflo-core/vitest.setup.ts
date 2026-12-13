@@ -123,6 +123,8 @@ for (const devOnly of [
   // The Helm install's chart at its defaults too.
   "TELFLO_HELM_CHART_REFERENCE",
   "TELFLO_HELM_CHART_VERSION",
+  // The API's release: `dev`, as a checkout is, unless a test passes one.
+  "TELFLO_RELEASE_VERSION",
   // The relay's login and CA: never a developer's own.
   "TELFLO_SMTP_USERNAME",
   "TELFLO_SMTP_PASSWORD",

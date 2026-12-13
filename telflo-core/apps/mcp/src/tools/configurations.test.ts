@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { call, connect, fakeApi, readySession, refusal } from "../../tests/support.js";
-import { PUSH_CHANGED_MESSAGE } from "./configurations.js";
+import { PUSH_CHANGED_MESSAGE, PUSH_PUBLISHED_MESSAGE } from "./configurations.js";
 
 /* The configuration tools against a fake TelfloApi, the client's workflows over it. */
 
@@ -94,6 +94,11 @@ describe("writing configurations", () => {
     expect(await call(client, "push_configuration_version", { configuration_id: ID, yaml: YAML, target: 4 })).toMatchObject({
       isError: true,
       structured: { error: { message: PUSH_CHANGED_MESSAGE, code: "configuration_version_changed", status: 409 } },
+    });
+    api.configurations.updateVersion.mockRejectedValue(refusal(409, "configuration_version_published", "This version is published and can't be changed."));
+    expect(await call(client, "push_configuration_version", { configuration_id: ID, yaml: YAML, target: 4 })).toMatchObject({
+      isError: true,
+      structured: { error: { message: PUSH_PUBLISHED_MESSAGE(4), code: "configuration_version_published", status: 409 } },
     });
   });
 

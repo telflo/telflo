@@ -85,7 +85,7 @@ cleanly.
 
 ```sh
 # Download the release and unpack it.
-curl -fsSL https://github.com/telflo/telflo/releases/download/v0.2.7/telflo-compose-0.2.7.tar.gz | tar -xzf - && cd telflo-compose-0.2.7
+curl -fsSL https://github.com/telflo/telflo/releases/download/v0.2.8/telflo-compose-0.2.8.tar.gz | tar -xzf - && cd telflo-compose-0.2.8
 
 # Write the settings and new secrets for this machine, with email kept in Mailpit.
 ./setup.sh --public-url http://localhost:8080 --agent-url http://localhost:51234 --mailpit
@@ -111,7 +111,7 @@ When done, stop Telflo and delete everything it made.
 docker compose down -v
 
 # Delete the folder, with its settings and secrets.
-cd .. && rm -rf telflo-compose-0.2.7
+cd .. && rm -rf telflo-compose-0.2.8
 ```
 
 <!-- quick-start:end -->
@@ -132,6 +132,36 @@ the install. Each release's notes say what changed and what to do.
 ### Hosted
 
 Telflo also runs hosted. [Start free on telflo.com](https://telflo.com/register).
+
+## CLI
+
+The `telflo` CLI validates, tests, pushes and deploys collector
+configurations from a terminal, a CI job or an AI coding agent. It needs
+Node.js 22 or newer.
+
+```sh
+npm install -g @telflo/cli
+telflo login --server https://telflo.example.com
+```
+
+`telflo --help` lists the commands, and `telflo <command> --help` lists a
+command's options. The [CLI's README](telflo-core/apps/cli/README.md)
+covers each one.
+
+## MCP server
+
+The Telflo MCP server gives an AI assistant, such as Claude Code or Claude
+Desktop, tools to work with configurations, validation, pipeline tests and
+fleets. It needs Node.js 22 or newer, and signs in with the CLI's login or
+a token in the environment.
+
+```sh
+claude mcp add --scope user telflo -- npx -y @telflo/mcp
+```
+
+In Claude Code, `/mcp` shows the server and its tools. The
+[MCP server's README](telflo-core/apps/mcp/README.md) lists each tool and
+how to add the server to other assistants.
 
 ## About this project
 

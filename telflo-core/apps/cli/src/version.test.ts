@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 import { PACKAGE_ROOT, VERSION } from "./version.js";
 
 describe("VERSION", () => {
-  it("is the package's own version (0.3.1)", () => {
+  it("is the package's own version (0.3.2)", () => {
     const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
     expect(VERSION).toBe(manifest.version);
-    expect(VERSION).toBe("0.3.1");
+    expect(VERSION).toBe("0.3.2");
   });
 
   it("PACKAGE_ROOT is the folder holding the package's manifest", () => {

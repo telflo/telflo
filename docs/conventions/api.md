@@ -137,7 +137,12 @@ small and answer every item with `nextCursor: null`). Bodies are strict: an
 unknown field is `400`. Every reply under the public plugin is `no-store`
 unless its route sets its own, refusals included (the root verification's
 401 and the router's 400 and 414 for a public path too); the open routes
-keep theirs (`/openapi.json` is `public, max-age=300`). Install's reply
+keep theirs (`/openapi.json` is `public, max-age=300`). Every reply to a
+request whose token the check accepted, refusals included, carries
+`Telflo-Version`: the API's release (`TELFLO_RELEASE_VERSION`, which the
+image sets) or `dev`; an anonymous caller and a refused token get none.
+`@telflo/client` reads it before a change and refuses one to a server that
+sends none (before 0.2.8). Install's reply
 holds a fleet's bearer (or a link's secret whose download answers it) and
 is a secret (`docs/conventions/security.md`).
 

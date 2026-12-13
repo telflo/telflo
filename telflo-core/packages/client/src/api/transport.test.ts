@@ -29,7 +29,8 @@ const SERVER = "https://telflo.example";
 function apiWith(answers: Parameters<typeof fakeFetch>, extra: { onRateLimitWait?: (seconds: number) => void } = {}) {
   const fake = fakeFetch(...answers);
   const sleep = vi.fn(async () => {});
-  const api = createTelfloApi({ baseUrl: SERVER, token: "tf_x", fetch: fake.fetch, sleep, ...extra });
+  // The server's release is telflo-api.test.ts' to check: these requests are the transport's.
+  const api = createTelfloApi({ baseUrl: SERVER, token: "tf_x", fetch: fake.fetch, sleep, checkServerVersion: false, ...extra });
   return { api, calls: fake.calls, sleep };
 }
 

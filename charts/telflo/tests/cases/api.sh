@@ -206,9 +206,9 @@ api_env_s3_no_optional() { # an empty prefix and endpoint set nothing
     eq "$f" "$API_C.env[TELFLO_FILE_STORE_S3_FORCE_PATH_STYLE].value" '"true"'
 }
 run_case "API env: an empty api.fileStore.prefix or endpoint sets no variable" api_env_s3_no_optional
-API_UNSET="TELFLO_ACCESS_TOKEN_TTL_MINUTES TELFLO_REFRESH_TOKEN_TTL_DAYS TELFLO_WEB_ORIGIN TELFLO_OIDC_GOOGLE_ISSUER TELFLO_TEST_RUNS_PER_TESTER TELFLO_TESTING_DOWN_FAIL_AFTER_SECONDS TELFLO_COLLECTOR_IMAGE_REPOSITORY TELFLO_HELM_CHART_REFERENCE TELFLO_HELM_CHART_VERSION TELFLO_INSTALL_TEMPLATES_DIR LOG_LEVEL TSX_DISABLE_CACHE TELFLO_MIGRATION_DATABASE_URL TELFLO_OWNER_PASSWORD"
+API_UNSET="TELFLO_ACCESS_TOKEN_TTL_MINUTES TELFLO_REFRESH_TOKEN_TTL_DAYS TELFLO_WEB_ORIGIN TELFLO_OIDC_GOOGLE_ISSUER TELFLO_TEST_RUNS_PER_TESTER TELFLO_TESTING_DOWN_FAIL_AFTER_SECONDS TELFLO_COLLECTOR_IMAGE_REPOSITORY TELFLO_HELM_CHART_REFERENCE TELFLO_HELM_CHART_VERSION TELFLO_INSTALL_TEMPLATES_DIR LOG_LEVEL TSX_DISABLE_CACHE TELFLO_MIGRATION_DATABASE_URL TELFLO_OWNER_PASSWORD TELFLO_RELEASE_VERSION"
 api_env_unset() { local v; for v in $API_UNSET; do no_path "$1" "$API_C.env[$v]" || return 1; done; }
-each_profile "API env: the variables left unset (token lifetimes, the web origin, the issuer, the tester's limits, the install defaults, LOG_LEVEL), TSX_DISABLE_CACHE and the owner's URL never set on the API's container" api_env_unset
+each_profile "API env: the variables left unset (token lifetimes, the web origin, the issuer, the tester's limits, the install defaults, LOG_LEVEL), TSX_DISABLE_CACHE, the owner's URL and the image's release version never set on the API's container" api_env_unset
 
 api_env_default_values() {
   eq "$L" "$API_C.env[TELFLO_DATABASE_URL].value" '"postgresql://telflo_platform:$(TELFLO_API_PASSWORD)@telflo-postgres:5432/telflo_platform"' &&

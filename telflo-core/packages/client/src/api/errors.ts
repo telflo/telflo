@@ -60,7 +60,7 @@ export class TelfloTransportError extends Error {
   }
 }
 
-/** An argument the client refuses before any request: an id of `.` or `..`, which a URL would resolve away. */
+/** An argument the client refuses before its request is sent: an id of `.` or `..`, which a URL would resolve away. */
 export class TelfloArgumentError extends Error {
   constructor(message: string) {
     super(message);

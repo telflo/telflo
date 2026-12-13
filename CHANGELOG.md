@@ -5,7 +5,41 @@ Every release, newest first, in the
 release's images, Helm chart and Compose install are on its
 [GitHub release](https://github.com/telflo/telflo/releases).
 
-## Unreleased
+## 0.2.8 - 2026-12-12
+
+### Added
+
+- The README's CLI and MCP server sections: what each does, how to install
+  it and where its help is.
+- The public API names the server's release in every reply to a token it
+  accepted: `Telflo-Version`, such as `0.2.8`, or `dev` for a development
+  build (the API image sets `TELFLO_RELEASE_VERSION` from the version it
+  is built as). An anonymous caller gets none.
+
+### Changed
+
+- The `telflo` CLI is `@telflo/cli` 0.3.2 and the MCP server
+  `@telflo/mcp` 0.1.2, with the changes and fixes below. Against a 0.2.7
+  server, keep CLI 0.3.1 and MCP 0.1.1 to make changes.
+- The `telflo` CLI, the MCP server and `@telflo/client` send a change
+  (push, publish, create, assign, install, a test run) only to a server of
+  0.2.8 or newer, which they learn from `Telflo-Version` (asking `/whoami`
+  first when nothing has named it yet). Against an older server a change
+  is refused before it is sent, `server_too_old` (the CLI's exit 1):
+  before 0.2.8, adding a version saved its YAML without validating it, so
+  `telflo config push --new --publish` could publish YAML nobody checked.
+  Reads, `validate` and `ottl lint` work with any server.
+
+### Fixed
+
+- `telflo config push --version N` and the MCP server's
+  `push_configuration_version` to a published version said the version
+  "changed while it was being pushed" and to push again, which failed the
+  same way every time. They now say the version is published and to push
+  it as a new version (`--new`, or `target: "new"`).
+- With `TELFLO_TOKEN`, one failed lookup of the token's kind (a network
+  error, a 503) no longer fails every organization-scoped MCP tool until
+  the server restarts: the next call asks again.
 
 ## 0.2.7 - 2026-12-09
 

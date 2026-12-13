@@ -121,6 +121,8 @@ LABEL org.opencontainers.image.source="https://github.com/telflo/telflo" \
       org.opencontainers.image.revision="$REVISION" \
       org.opencontainers.image.title="Telflo platform API" \
       org.opencontainers.image.description="The Telflo platform's API (Fastify); also runs the database migrations"
+# The API names its release to the public API's callers (Telflo-Version).
+ENV TELFLO_RELEASE_VERSION=$VERSION
 USER 1000:1000
 EXPOSE 8080
 # The migrations: `node dist/migrate.js` in /app/packages/db.

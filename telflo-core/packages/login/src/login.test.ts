@@ -169,4 +169,33 @@ describe("organizationOf: the organization a login's requests name", () => {
     const failing = organizationOf(requireLogin({ ...env, TELFLO_SERVER: "https://env.example", TELFLO_TOKEN: environmentToken }), () => Promise.reject(refused));
     await expect(failing()).rejects.toBe(refused);
   });
+
+  it("asks again after a failed ask, then keeps the answer", async () => {
+    const refused = new Error("refused");
+    let asks = 0;
+    const ask = async () => {
+      asks += 1;
+      if (asks === 1) throw refused;
+      return "person" as const;
+    };
+    const named = organizationOf(requireLogin({ ...env, TELFLO_SERVER: "https://env.example", TELFLO_TOKEN: environmentToken, TELFLO_ORG: ORGANIZATION }), ask);
+    await expect(named()).rejects.toBe(refused);
+    expect([await named(), await named()]).toEqual([ORGANIZATION, ORGANIZATION]);
+    expect(asks).toBe(2);
+  });
+
+  it("shares one ask between concurrent requests, failed or not", async () => {
+    const refused = new Error("refused");
+    let asks = 0;
+    const ask = async () => {
+      asks += 1;
+      if (asks === 1) throw refused;
+      return "person" as const;
+    };
+    const named = organizationOf(requireLogin({ ...env, TELFLO_SERVER: "https://env.example", TELFLO_TOKEN: environmentToken, TELFLO_ORG: ORGANIZATION }), ask);
+    const first = await Promise.allSettled([named(), named()]);
+    expect(first.map((settled) => settled.status)).toEqual(["rejected", "rejected"]);
+    expect(await Promise.all([named(), named()])).toEqual([ORGANIZATION, ORGANIZATION]);
+    expect(asks).toBe(2);
+  });
 });

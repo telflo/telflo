@@ -10,7 +10,7 @@ and each block is one command.
 ## What it is
 
 - **The package:** `telflo-core/apps/cli`, published to npm as
-  `@telflo/cli` (the release's, below), version `0.3.1`, no `"private"`,
+  `@telflo/cli` (the release's, below), version `0.3.2`, no `"private"`,
   its `repository` this one's (`git+https://github.com/telflo/telflo.git`,
   directory `telflo-core/apps/cli`: npm's provenance checks it) and its
   `publishConfig` `{"access": "public"}`, `"license": "Apache-2.0"` (as the repository, with its own
@@ -31,7 +31,10 @@ and each block is one command.
   `verbatimModuleSyntax`), and the package check searches `dist/`. Body
   and reply types come from the client (`BodyOf`, `ReplyOf`); a flag's
   choices are held to the OpenAPI document at compile time
-  (`src/choices.ts`); the limits are the API's to check.
+  (`src/choices.ts`); the limits are the API's to check. A change goes
+  only to a server of 0.2.8 or newer (the client's
+  `MINIMUM_SERVER_VERSION`, read from `Telflo-Version`): an older one is
+  `server_too_old`, exit 1, nothing sent.
 - **The layout:** `src/index.ts` (the bin, three lines), `src/program.ts`
   (the root command, `--json`, `-V`), `src/client.ts` (the client for a
   login), `src/context.ts` (the client for the login a command runs
@@ -195,7 +198,7 @@ npm pack -w @telflo/cli --pack-destination /tmp/telflo-cli-pack
 ```
 
 ```bash
-npm install -g --prefix /tmp/telflo-cli-install /tmp/telflo-cli-pack/telflo-cli-0.3.1.tgz
+npm install -g --prefix /tmp/telflo-cli-install /tmp/telflo-cli-pack/telflo-cli-0.3.2.tgz
 ```
 
 ```bash

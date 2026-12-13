@@ -11,7 +11,7 @@ and each block is one command.
 ## What it is
 
 - **The package:** `telflo-core/apps/mcp`, published to npm as
-  `@telflo/mcp` (the release's, below), version `0.1.1`, no `"private"`,
+  `@telflo/mcp` (the release's, below), version `0.1.2`, no `"private"`,
   its `repository` this one's (directory `telflo-core/apps/mcp`: npm's
   provenance checks it) and its `publishConfig` `{"access": "public"}`,
   `"license": "Apache-2.0"` (with its
@@ -21,6 +21,9 @@ and each block is one command.
 - **The protocol:** `@modelcontextprotocol/server` (pinned) over stdio
   (`StdioServerTransport`); its tests use `@modelcontextprotocol/client`
   over `InMemoryTransport`. Both are dev dependencies.
+- **A change needs a server of 0.2.8 or newer,** as the CLI's does (the
+  client's `MINIMUM_SERVER_VERSION`): an older one is the tool error
+  `server_too_old`, nothing sent.
 - **It reaches the API through `@telflo/client`** and finds its login
   through `@telflo/login`, as the CLI does: read from their source through
   the `@telflo/source` condition, bundled into `dist/index.js`.

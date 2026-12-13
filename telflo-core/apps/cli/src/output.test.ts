@@ -12,6 +12,7 @@ import {
   SavedNotPublished,
   TelfloApiError as ApiError,
   TelfloArgumentError,
+  TelfloServerVersionError,
   TelfloTransportError,
   TestSpecError,
 } from "@telflo/client";
@@ -191,6 +192,10 @@ describe("endingOf", () => {
     }
     expect(endingOf(new TelfloTransportError("redirect", "A redirect.", 302))).toEqual({ message: "A redirect.", exitCode: 1, code: "api_error", status: 302 });
     expect(endingOf(new TelfloTransportError("invalid_reply", "Unexpected reply (HTTP 200)."))).toMatchObject({ code: "api_error", status: null });
+  });
+
+  it("ends a change refused for a server too old as exit 1, server_too_old", () => {
+    expect(endingOf(new TelfloServerVersionError(null, "Too old."))).toEqual({ message: "Too old.", exitCode: 1, code: "server_too_old", status: null });
   });
 
   it("ends a refused argument and an unreadable spec as usage errors; a rule the API refused keeps its code and status", () => {

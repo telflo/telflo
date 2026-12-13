@@ -8,7 +8,9 @@ Desktop. It talks to a Telflo server's public API
 ## Requirements
 
 - Node.js 22 or newer.
-- A Telflo server, and an account on it.
+- A Telflo server, and an account on it. Its tools that change something
+  need a server of 0.2.8 or newer, and answer `server_too_old` against an
+  older one, nothing sent.
 - A login: the `telflo` CLI's (`telflo login`), or a token in the
   environment (below).
 

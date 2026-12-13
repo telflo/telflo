@@ -150,9 +150,10 @@ change**:
   `patched` or `appended`); never assume it. An invalid text exits 4 with
   the collector's errors; nothing is saved. A published version can't be
   patched: push it `--new`.
-- A 409 (`configuration_version_changed` or
-  `configuration_version_published`) means someone changed it meanwhile:
-  run the push again.
+- A 409 `configuration_version_changed` means someone changed it
+  meanwhile: run the push again. A 409 `configuration_version_published`
+  means the version you named is published: push it `--new`; running it
+  again fails the same way.
 - `group assign` needs `--group` and `--version`, and `group create`
   needs `--version`: they change what collectors run, so nothing is picked.
   Use the version you tested and published (the push's `versionNumber`),
@@ -246,5 +247,7 @@ saved.
 | exit 1, "Couldn't validate (not a verdict…)" | the validator is unavailable: nothing was checked | try again later |
 | exit 4 on test | a rule failed, or the run failed | read `results` and `errorMessage` in `--json` |
 | exit 1, "Rate limited: try again in N s." | the server's limit, after three retries | wait, then run it again |
+| exit 1, "Version N is published and can't change" (`configuration_version_published`) | `push --version N` named a published version | push it `--new`; running it again fails the same way |
+| exit 1, `server_too_old` | the server is older than 0.2.8, so the CLI sends it no change | tell the user; reads, validate and lint still work |
 | exit 1 on `fleet install`, "Assign a published version to this group first" | the group serves no version yet (a new fleet) | `telflo group assign --fleet <fleet-id> --group <group-id> --config <id> --version <n>` first |
 | exit 1 on `fleet install`, "several groups" | a Kubernetes fleet with more than one group | pass `--group <id>` (`telflo group list --fleet <fleet-id>`) |

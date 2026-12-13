@@ -57,6 +57,8 @@ export interface TransportOptions {
   sleep: Sleep;
   /** Hears each wait after a 429, in whole seconds, before it begins (the CLI prints a note). */
   onRateLimitWait?: ((seconds: number) => void) | undefined;
+  /** Hears each reply the request ends with (not a 429 it retried), before it is answered. */
+  onReply?: ((response: Response) => void) | undefined;
   /** Cancels every request and wait. */
   signal?: AbortSignal | undefined;
 }
@@ -106,6 +108,7 @@ export function createTransport(options: TransportOptions, attempt: AttemptOptio
           continue;
         }
       }
+      options.onReply?.(response);
       return response;
     }
   };

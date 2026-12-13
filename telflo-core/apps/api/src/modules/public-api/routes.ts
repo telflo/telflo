@@ -84,6 +84,7 @@ export function registerPublicApiRoutes(
   const store = createApiTokenStore(db);
   void server.register(
     createPublicApiPlugin({
+      releaseVersion: deps.settings.releaseVersion,
       check: createAuthenticateApiToken({ store, failures: rateLimiters.apiTokenFailuresPerIp, now }),
       organization: createApiTokenOrganizationCheck({ store }),
       perToken: rateLimiters.publicApiPerToken,

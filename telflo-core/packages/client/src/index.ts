@@ -18,8 +18,16 @@ export {
 } from "./api/errors.js";
 export { listAll, MAXIMUM_PAGES, PAGE_LIMIT, type Page } from "./api/paging.js";
 export {
+  DEVELOPMENT_SERVER_VERSION,
+  MINIMUM_SERVER_VERSION,
+  SERVER_TOO_OLD_MESSAGE,
+  TELFLO_VERSION_HEADER,
+  TelfloServerVersionError,
+} from "./api/server-version.js";
+export {
   createTelfloApi,
   PUBLIC_API_PREFIX,
+  TELFLO_API_CHANGES,
   TELFLO_API_OPERATIONS,
   type BodyOf,
   type ConfigurationsApi,
