@@ -13,6 +13,11 @@ import { create } from "zustand";
 import {
   ApiError,
   deleteTestFile,
+  getTestFileHead,
+  getTestFiles,
+  getTestRun,
+  getTestRuns,
+  getTestTemplates,
   isSessionEnded,
   queueTestRun,
   saveTestSample,
@@ -21,7 +26,6 @@ import {
 import { abortAfter } from "~/lib/abort-after.js";
 import { blobBytes } from "~/lib/blob-bytes.js";
 import { SNIFF_BYTES } from "~/lib/test-runs/fixture-shape.js";
-import { readsFor } from "~/lib/workspace-reads.js";
 
 // The hang guard lives in its own module (`lib/abort-after.ts`); the Testing
 // tab's components and the suites' and pipelines' stores import it from here.
@@ -212,10 +216,9 @@ export interface TestingState {
   setSelectedTemplate: (template: SelectedTestTemplate | null) => void;
   /**
    * Reads the live templates afresh (each time the Templates step shows), aborted after RUNS_REQUEST_TIMEOUT_MS;
-   * rejects as the API did. The templates are the product's, read for no organization; `organizationId` (the
-   * editor's) only says whose reads answer: the sample workspace's answer from the sample.
+   * rejects as the API did. The templates are the product's, read for no organization.
    */
-  loadTemplates: (organizationId?: string | null) => Promise<TestTemplate[]>;
+  loadTemplates: () => Promise<TestTemplate[]>;
   setSelectedPipelineName: (name: string | null) => void;
   /** Remembers a duration (an integer, 1-60, else ignored), in the browser too when it can. */
   setLastRunDurationSeconds: (seconds: number) => void;
@@ -457,7 +460,7 @@ export const useTestingStore = create<TestingState>()((set, get) => {
       const thisRead = ++filesRead;
       set({ ...forOrganization(organizationId), filesLoading: true });
       try {
-        const { files } = await readsFor(organizationId).getTestFiles(organizationId);
+        const { files } = await getTestFiles(organizationId);
         if (thisRead !== filesRead || get().filesOrganizationId !== organizationId) return files;
         const listed = new Set(files.map((file) => file.id));
         set((state) => ({
@@ -506,13 +509,13 @@ export const useTestingStore = create<TestingState>()((set, get) => {
 
     setSelectedTemplate: (template) => set({ selectedTemplate: template }),
 
-    loadTemplates: async (organizationId = null) => {
+    loadTemplates: async () => {
       const thisRead = ++templatesRead;
       set({ templatesLoading: true });
       // A read that never answers ends after the hang guard, as a failure.
       const timeout = abortAfter(RUNS_REQUEST_TIMEOUT_MS);
       try {
-        const { templates } = await readsFor(organizationId).getTestTemplates({ signal: timeout.signal });
+        const { templates } = await getTestTemplates({ signal: timeout.signal });
         if (thisRead !== templatesRead) return templates;
         const listed = new Set(templates.map((template) => template.id));
         set((state) => ({
@@ -546,10 +549,7 @@ export const useTestingStore = create<TestingState>()((set, get) => {
       const at = session;
       const timeout = abortAfter(RUNS_REQUEST_TIMEOUT_MS);
       try {
-        const head = (await readsFor(organizationId).getTestFileHead(organizationId, fileId, { signal: timeout.signal })).slice(
-          0,
-          SNIFF_BYTES,
-        );
+        const head = (await getTestFileHead(organizationId, fileId, { signal: timeout.signal })).slice(0, SNIFF_BYTES);
         const now = get();
         if (session === at && now.filesOrganizationId === organizationId && now.files.some((file) => file.id === fileId)) {
           set((latest) => ({ heads: { ...latest.heads, [fileId]: head } }));
@@ -697,7 +697,7 @@ export const useTestingStore = create<TestingState>()((set, get) => {
     const timeout = abortAfter(RUNS_REQUEST_TIMEOUT_MS);
     watching.request = timeout;
     const { organizationId, configurationId, versionId } = watching.target;
-    readsFor(organizationId).getTestRuns(organizationId, configurationId, versionId, { signal: timeout.signal }).then(
+    getTestRuns(organizationId, configurationId, versionId, { signal: timeout.signal }).then(
       ({ runs }) => {
         timeout.clear();
         if (watch !== watching) return;
@@ -787,7 +787,7 @@ export const useTestingStore = create<TestingState>()((set, get) => {
     watching.detailsReading.add(id);
     const timeout = abortAfter(RUNS_REQUEST_TIMEOUT_MS);
     const { organizationId, configurationId, versionId } = watching.target;
-    readsFor(organizationId).getTestRun(organizationId, configurationId, versionId, id, { signal: timeout.signal }).then(
+    getTestRun(organizationId, configurationId, versionId, id, { signal: timeout.signal }).then(
       ({ run }) => {
         timeout.clear();
         watching.detailsReading.delete(id);

@@ -4053,90 +4053,57 @@ account data is.
     in a failed run's messages, `error-context.md` and traces (fixtures,
     no real person).
 
-## The playground's open reads
+## The open flow read
 
 Paths below are under `telflo-core/`, but for `docker/`, at the
 repository's root.
 
-The playground (`/playground…`) and the blank `/public-editor` serve
-anonymous visitors: no account, no organization. They call the platform
-for two things only, so their exposure is two open routes. *(All of it is
-off by default: the pages with `TELFLO_PLAYGROUND`, the anonymous validate
-with `TELFLO_ANONYMOUS_VALIDATE`, the open flow reads and the showcase
-with `TELFLO_PUBLIC_FLOWS`, each answering 404 while off; "The open-source
-product" below.)*
+`GET /api/v1/published-flows` (`{ flows }`) and `GET
+/api/v1/published-flows/:slug` (`{ flow }`)
+(`apps/api/src/modules/flows/routes.ts`) answer anyone, with no account
+and no organization. *(Off by default: the open flow read and the
+showcase answer only with `TELFLO_PUBLIC_FLOWS` on, 404 while off; "The
+open-source product" below. The other open route that does work, the
+anonymous validate, is above.)*
 
-- **The request allowlist**: on every playground page and the blank public
-  editor, the only `/api/` requests are `POST
-  /api/public/v1/validate/anonymous` (above), `GET
-  /api/v1/published-flows` and `GET /api/v1/published-flows/:slug`, each
-  with no query. Everything else the page loads is the web's own (GET or
-  HEAD of a web-origin path outside `/api/`, judged after decoding; a page
-  document or `.data` read only of `/playground…` or `/public-editor`,
-  since a signed-in page's loaders read the session; any other web-origin
-  fetch only of a playground page; and a web-origin HTML answer or
-  redirect outside the playground's pages is outside whatever its path or
-  type), and analytics go to PostHog's origin only, per consent. No `/me`,
-  no refresh, no configuration, fleet, testing, rules, regex, catalog or
-  organization read, no write: the sample workspace answers every reused
-  reader in the browser (`apps/web/app/lib/workspace-reads.ts`). The
-  browser specs record every request against this exact list
-  (`e2e/support/playground.ts`'s `PLAYGROUND_API_ALLOWLIST`, a list of
-  method and path pattern, never a deny-list), and a missed seam can't
-  send the browser to `/login`: the playground suspends the session-ended
-  handler while mounted. A route added to the playground's calls is added
-  to that list and to this section together.
-- **The open flow read** (`apps/api/src/modules/flows/routes.ts`): `GET
-  /api/v1/published-flows` (`{ flows }`) and `GET
-  /api/v1/published-flows/:slug` (`{ flow }`), for the playground's
-  gallery and a flow's page.
-  - **No session**: no preHandler; a cookie sent is never read. The flow
-    service reads with `publicFlowReader` (never a product admin), so a
-    hidden flow is never listed and its slug is 404 `flow_not_found`,
-    exactly as an unknown one (no existence leak), whoever asks.
-  - **What it answers** (`PublishedFlowSchema`, strict): a published flow
-    in full, YAML included, but its id, `published`, `sortOrder` and
-    `createdAt`. Flows are Telflo's catalog content, public once
-    published; nothing of an organization's is there.
-  - **Never from a cache**: every reply, the 200s, the 404 and the 429,
-    carries `Cache-Control: no-store` (a route `onSend`), so a flow hidden
-    since is never served from a copy.
-  - **Its limit** (`apps/api/src/http/rate-limits.ts`,
-    `publishedFlowReadsPerIp`): 60 requests a minute per address
-    (`request.ip`) over both routes together, one bucket, counted in an
-    `onRequest` hook before anything is read (an unknown slug's request
-    counts); past it, 429 `rate_limited` with `Retry-After`. The
-    playground reads it from the visitor's browser only, never in a server
-    loader, so the count is the visitor's, never the web server's own
-    address. As every limit, it is each API process's own and needs
-    `TELFLO_TRUST_PROXY_HOPS` to match the proxies. The showcase (`GET
-    /api/v1/flow-showcase`, cards with no YAML) keeps no limit: the web
-    server calls it for every landing view. *(The platform answers it only
-    with `TELFLO_PUBLIC_FLOWS` on.)*
-  - **Its record** is the request log's line only: the method, the route's
-    pattern (`/api/v1/published-flows` or `/api/v1/published-flows/:slug`)
-    and the status; never the slug as sent nor a query, matched or not (a
-    spelling under the prefix that matches no route logs the pattern it
-    falls under: the list's when it normalizes to the list's path, else
-    the slug's, in any decoding (as sent or after each of up to three
-    rounds), a `..` resolving outside the prefix, or a `;`, `?` or `#`
-    after the prefix once decoded, included;
-    `apps/api/src/http/request-log.ts`). No audit row; the YAML never
-    reaches a log line.
-  - **The gateway's access log** writes the list and
-    `/api/v1/published-flows/:slug` by pattern, as the request log does,
-    never a slug as sent nor a query, and its location logs `crit` and
-    worse only ("The gateway's maps and `extraRoutes`" below). The body
-    limit is the server's 1 MiB.
-- **A visitor's text**: the YAML typed in the playground's editor and a
-  name typed for Save are configuration text, under every rule for it;
-  neither open read carries it (the slug, taken from the page's own
-  address, is all the open read's path holds, and the API's log never
-  keeps it).
-- **The staged edit**: the visitor's text kept in this browser's
-  localStorage under one key, at most 7 days, sent only by the dialog's
-  Save, and removed by Save, Discard and every client-side sign-out
-  (`lib/signed-out.ts`). A browser whose cookies have lapsed keeps it.
+- **No session**: no preHandler; a cookie sent is never read. The flow
+  service reads with `publicFlowReader` (never a product admin), so a
+  hidden flow is never listed and its slug is 404 `flow_not_found`,
+  exactly as an unknown one (no existence leak), whoever asks.
+- **What it answers** (`PublishedFlowSchema`, strict): a published flow
+  in full, YAML included, but its id, `published`, `sortOrder` and
+  `createdAt`. Flows are Telflo's catalog content, public once
+  published; nothing of an organization's is there.
+- **Never from a cache**: every reply, the 200s, the 404 and the 429,
+  carries `Cache-Control: no-store` (a route `onSend`), so a flow hidden
+  since is never served from a copy.
+- **Its limit** (`apps/api/src/http/rate-limits.ts`,
+  `publishedFlowReadsPerIp`): 60 requests a minute per address
+  (`request.ip`) over both routes together, one bucket, counted in an
+  `onRequest` hook before anything is read (an unknown slug's request
+  counts); past it, 429 `rate_limited` with `Retry-After`. It is meant
+  to be read from a visitor's browser, never in a server loader, so the
+  count is the visitor's, never the web server's own address. As every
+  limit, it is each API process's own and needs
+  `TELFLO_TRUST_PROXY_HOPS` to match the proxies. The showcase (`GET
+  /api/v1/flow-showcase`, cards with no YAML) keeps no limit: the web
+  server calls it for every landing view. *(The platform answers it only
+  with `TELFLO_PUBLIC_FLOWS` on.)*
+- **Its record** is the request log's line only: the method, the route's
+  pattern (`/api/v1/published-flows` or `/api/v1/published-flows/:slug`)
+  and the status; never the slug as sent nor a query, matched or not (a
+  spelling under the prefix that matches no route logs the pattern it
+  falls under: the list's when it normalizes to the list's path, else
+  the slug's, in any decoding (as sent or after each of up to three
+  rounds), a `..` resolving outside the prefix, or a `;`, `?` or `#`
+  after the prefix once decoded, included;
+  `apps/api/src/http/request-log.ts`). No audit row; the YAML never
+  reaches a log line.
+- **The gateway's access log** writes the list and
+  `/api/v1/published-flows/:slug` by pattern, as the request log does,
+  never a slug as sent nor a query, and its location logs `crit` and
+  worse only ("The gateway's maps and `extraRoutes`" below). The body
+  limit is the server's 1 MiB.
 
 ## The open-source product
 

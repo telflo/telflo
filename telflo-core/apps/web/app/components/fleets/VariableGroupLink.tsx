@@ -7,7 +7,6 @@ import { getOrganizationVariables, getVariableGroup } from "~/lib/api-client.js"
 import { FLEET_READ_TIMEOUT_MS } from "~/lib/fleets.js";
 import { useOpeningKey } from "~/lib/hooks/use-opening-key.js";
 import { useOpeningReads } from "~/lib/hooks/use-opening-reads.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import {
   effectiveVariableGroupId,
   NO_VARIABLE_GROUP_WORDS,
@@ -77,18 +76,9 @@ export interface VariableGroupLinkProps {
   pinnedVariableGroupId?: string | null;
 }
 
-/**
- * The sign-up prompt's words for the values in the playground: the dialog
- * reads the organization's variables, which the sample workspace doesn't
- * have (its Variables are locked too), so it opens the prompt instead and
- * makes no request.
- */
-export const VARIABLE_VALUES_LOCKED_WORDS = "see your organization's variable values";
-
 /** The cell: the variable group's name, or "Organization values", opening the values; a dash while it can't be known. */
 export function VariableGroupLink({ groupVariableGroupId, pinnedVariableGroupId }: VariableGroupLinkProps) {
   const [open, setOpen] = useState(false);
-  const locked = useLockedAction();
   const forCollector = pinnedVariableGroupId !== undefined;
   const effective = forCollector
     ? effectiveVariableGroupId({ pinnedVariableGroupId }, groupVariableGroupId === undefined ? undefined : { variableGroupId: groupVariableGroupId })
@@ -101,7 +91,7 @@ export function VariableGroupLink({ groupVariableGroupId, pinnedVariableGroupId 
     <>
       <button
         type="button"
-        onClick={(event) => (locked !== null ? locked(VARIABLE_VALUES_LOCKED_WORDS, event.currentTarget) : setOpen(true))}
+        onClick={() => setOpen(true)}
         className={`text-left text-[13px] hover:underline focus:underline focus:outline-none ${named ? "font-medium text-brand" : "text-muted-foreground"}`}
       >
         <span className="ph-no-capture">{name}</span>
@@ -141,8 +131,7 @@ export function VariableValuesDialog(props: VariableValuesDialogProps) {
 }
 
 function VariableValuesSession({ open, onOpenChange, pinnedVariableGroupId, groupVariableGroupId }: VariableValuesDialogProps) {
-  // The shared names' organization (`useNamesOrganization`: none inside the playground, whose sample has no
-  // variables to read; the trigger is locked there, and this session reads nothing).
+  // The shared names' organization (`useNamesOrganization`).
   const organizationId = useNamesOrganization();
   const read = useOpeningReads(open, FLEET_READ_TIMEOUT_MS);
   const [values, setValues] = useState<ValuesState>({ state: "loading" });

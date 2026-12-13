@@ -491,13 +491,11 @@ function routeFiles(entries: ReadonlyArray<{ file: string; children?: ReadonlyAr
 
 describe("the auth screens' theme", () => {
   it(
-    "each of the seven auth routes and the playground's pages are marked remembered, and no other route is",
+    "each of the seven auth routes is marked remembered, and no other route is",
     async () => {
       // root's Layout renders these routes in the theme this browser was last
       // told (the remembered value, else the telflo_theme cookie); every
       // other page renders the stored theme or dark, never the cookie's.
-      // The playground's pages and the public editor are marked too
-      // (its two redirects render nothing).
       const marked: string[] = [];
       for (const file of ["root.tsx", ...routeFiles(routes)]) {
         // The path is only known here; vitest resolves it from this file.
@@ -512,14 +510,6 @@ describe("the auth screens' theme", () => {
           "routes/check-your-email.tsx",
           "routes/forgot-password.tsx",
           "routes/login.tsx",
-          "routes/playground.tsx",
-          "routes/playground._index.tsx",
-          "routes/playground.editor.tsx",
-          "routes/playground.fleet-management.tsx",
-          "routes/playground.fleet-management.$fleetId.tsx",
-          "routes/playground.flows.tsx",
-          "routes/playground.flows.$slug.tsx",
-          "routes/public-editor.tsx",
           "routes/register.tsx",
           "routes/reset-password.tsx",
           "routes/verify-email.tsx",

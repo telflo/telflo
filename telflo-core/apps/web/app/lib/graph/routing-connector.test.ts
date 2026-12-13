@@ -241,7 +241,7 @@ describe("Routing connector — round-trip", () => {
   });
 
   it("keeps a target pipeline's processors across parse → generate", () => {
-    // Mirrors the playground LLM-routing flow: the target pipelines contain
+    // Mirrors the LLM-routing sample: the target pipelines contain
     // processors that nothing but the routing connector (via config) feeds.
     const model = deriveModel(parsed(corpusText("routing-llm.yaml")));
     expect(model.pipelines.get("traces/llm")?.receivers).toContain("routing");

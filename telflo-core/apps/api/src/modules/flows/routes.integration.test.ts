@@ -377,7 +377,7 @@ describe("the flows endpoints", () => {
   });
 
   /*
-   * The open flow read, for the playground, with no session: the published
+   * The open flow read, with no session: the published
    * flows only, YAML included, never from a cache, 60 a minute per address
    * over both routes, its request line the route's pattern only.
    */
@@ -550,11 +550,11 @@ describe("the flows endpoints", () => {
   });
 
   describe("the anonymous reads switched off, TELFLO_PUBLIC_FLOWS' default", () => {
-    /** A server with public flows off (and the playground, which needs them), its open read limited to one a minute per address. */
+    /** A server with public flows off, its open read limited to one a minute per address. */
     async function serverWithPublicFlowsOff(): Promise<FastifyInstance> {
       const settings = loadSettings(process.env);
       const off = buildServer({
-        settings: { ...settings, site: { ...settings.site, publicFlows: false, playground: false } },
+        settings: { ...settings, site: { ...settings.site, publicFlows: false } },
         db: databases.db,
         mailer: createInMemoryMailer(),
         rateLimits: { ...RATE_LIMITS, publishedFlowReadsPerIp: { max: 1, windowMs: 60_000 } },

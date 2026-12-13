@@ -91,8 +91,7 @@ describe("ConfigurationCard", () => {
 
     await user.click(screen.getByRole("button", { name: "Delete" }));
 
-    // With the Delete pressed, the opener (the playground's prompt gives the focus back there).
-    expect(onDelete).toHaveBeenCalledWith(THEIRS, screen.getByRole("button", { name: "Delete" }));
+    expect(onDelete).toHaveBeenCalledWith(THEIRS);
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -102,7 +101,7 @@ describe("ConfigurationCard", () => {
     screen.getByRole("button", { name: "Delete" }).focus();
     await user.keyboard("{Enter}");
 
-    expect(onDelete).toHaveBeenCalledWith(THEIRS, screen.getByRole("button", { name: "Delete" }));
+    expect(onDelete).toHaveBeenCalledWith(THEIRS);
     expect(onOpen).not.toHaveBeenCalled();
   });
 

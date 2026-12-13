@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import type { CollectorDistribution, CollectorSupportedComponents } from "@telflo/contracts";
 import { create } from "zustand";
 import { getCollectorDistributions } from "~/lib/api-client.js";
-import { usePlayground } from "~/lib/playground/context.js";
 
 /** Where the catalog's one request stands: not asked yet, under way, answered, or failed (asked again next time). */
 export type CollectorCatalogueStatus = "idle" | "loading" | "loaded" | "failed";
@@ -68,20 +67,13 @@ export interface CollectorCatalogue {
  * The collector catalog, read when the component mounts, or when `active`
  * becomes true (the create dialog's opening, which asks again after a
  * failure). Every caller shares the one read.
- *
- * Inside the playground it is the catalog the web was built with
- * (`PLAYGROUND_CATALOGUE`, from the context), and nothing is read: the
- * playground makes no catalog request.
  */
 export function useCollectorDistributions(active = true): CollectorCatalogue {
-  const playground = usePlayground();
   const distributions = useCollectorCatalogueStore((state) => state.distributions);
   const failed = useCollectorCatalogueStore((state) => state.status === "failed");
-  const inPlayground = playground !== null;
   useEffect(() => {
-    if (active && !inPlayground) void useCollectorCatalogueStore.getState().load();
-  }, [active, inPlayground]);
-  if (playground !== null) return { distributions: playground.catalogue, failed: false };
+    if (active) void useCollectorCatalogueStore.getState().load();
+  }, [active]);
   return { distributions, failed };
 }
 

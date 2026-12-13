@@ -83,7 +83,7 @@ export interface AppSettings {
   /**
    * The site's switches and links (the contracts' parseSiteSettings, which the
    * web's root loader reads the same variables with): registration, the
-   * playground, the anonymous reads, the docs link and the Terms.
+   * anonymous reads, the docs link and the Terms.
    */
   site: SiteSettings;
   /**

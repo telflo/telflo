@@ -232,24 +232,3 @@ export async function recordToasts(page: Page): Promise<string[]> {
 export function toastsHolding(toasts: readonly string[], texts: readonly string[]): string[] {
   return toasts.filter((toast) => texts.some((text) => toast.includes(text)));
 }
-
-/**
- * The fields holding a value outside `ph-no-capture`: every text input,
- * textarea, native select and contenteditable (`true`, `""` or
- * `plaintext-only`) whose value is not empty and that has no `ph-no-capture`
- * element at or above it. Checkboxes, radios, buttons and the like hold no
- * typed text and are left out. Each is named by its tag, type and id (fixed
- * words), never its value. Shadow roots aren't searched: the playground's
- * surfaces have none (a component that adds one needs this widened).
- */
-export async function unmaskedFieldsOf(page: Page): Promise<string[]> {
-  return page.evaluate<string[]>(`(() => {
-    const skipped = new Set(["checkbox", "radio", "button", "submit", "reset", "hidden", "file", "image", "range", "color"]);
-    const fields = [...document.querySelectorAll("input, textarea, select, [contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']")];
-    return fields
-      .filter((field) => !(field.tagName === "INPUT" && skipped.has((field.type || "").toLowerCase())))
-      .filter((field) => (field.isContentEditable ? field.textContent : field.value) !== "")
-      .filter((field) => field.closest(".ph-no-capture") === null)
-      .map((field) => field.tagName.toLowerCase() + "[type=" + (field.type || "") + "]#" + (field.id || "") );
-  })()`);
-}

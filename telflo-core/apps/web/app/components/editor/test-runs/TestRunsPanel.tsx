@@ -1,7 +1,6 @@
 import type { TestRunSummary } from "@telflo/contracts";
 import { FlaskConical, Loader2, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useEditorStore } from "~/lib/stores/editor-store.js";
 import { useTestingStore } from "~/lib/stores/testing-store.js";
 import { formatDateTime } from "~/lib/format.js";
@@ -52,12 +51,9 @@ function Placeholder({ children }: { children: ReactNode }) {
  *   selected row as it closes when the run's Compare link isn't there
  *   (`focusFallback`, as ValidationPipelineCard's); while it shows, a
  *   request to focus the selected row (a Play all's first run) is dropped,
- *   the focus left in the editor;
- * - in the playground, ↺ opens the sign-up prompt at its button
- *   (`useLockedAction`); the runs are the sample's.
+ *   the focus left in the editor.
  */
 export function TestRunsPanel({ onRerun, disableRerun, focusRequest = 0, takeFocus }: TestRunsPanelProps) {
-  const locked = useLockedAction();
   const versionId = useEditorStore((state) => state.version?.id ?? null);
   const runsForVersion = useTestingStore((state) => state.runsVersionId === versionId);
   const runs = useTestingStore((state) => state.runs);
@@ -164,7 +160,7 @@ export function TestRunsPanel({ onRerun, disableRerun, focusRequest = 0, takeFoc
                 </button>
                 <button
                   type="button"
-                  onClick={(event) => (locked ? locked("run a test against your config", event.currentTarget) : onRerun(run, event.currentTarget))}
+                  onClick={(event) => onRerun(run, event.currentTarget)}
                   disabled={disableRerun}
                   title={disableRerun ? HELD_TITLE : "Re-run this test against the current YAML"}
                   aria-label="Re-run test"

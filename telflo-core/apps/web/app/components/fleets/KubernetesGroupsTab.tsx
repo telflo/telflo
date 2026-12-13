@@ -4,7 +4,6 @@ import type { FleetDetail } from "@telflo/contracts";
 import { Button } from "~/components/ui/button.js";
 import { GROUPS_LOAD_FAILED_MESSAGE, useGroupsTab } from "~/lib/groups.js";
 import { useReturnFocus } from "~/lib/hooks/use-return-focus.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { kubernetesGroupRows, type KubernetesGroupRow } from "~/lib/kubernetes-groups.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
 import { DeleteGroupDialog } from "./DeleteGroupDialog.js";
@@ -66,13 +65,6 @@ interface RowAction {
   organizationId: string;
 }
 
-/** The sign-up prompt's words for each Kubernetes group action in the playground. */
-export const KUBERNETES_GROUP_LOCKED_WORDS: Record<Exclude<RowAction["kind"], "more">, string> = {
-  add: "add a gateway to your own cluster",
-  edit: "edit a collector group",
-  delete: "delete a collector group",
-};
-
 export function KubernetesGroupsTab({ fleet, onFleetGone, onFleetChanged, onInstall, groupsChanged = 0 }: KubernetesGroupsTabProps) {
   const tab = useGroupsTab(fleet.id, { onFleetGone });
   const { groups, rowsRead } = tab;
@@ -96,14 +88,8 @@ export function KubernetesGroupsTab({ fleet, onFleetGone, onFleetChanged, onInst
   const [action, setAction] = useState<RowAction | null>(null);
   const [actionOpen, setActionOpen] = useState(false);
   if (actionOpen && action !== null && action.organizationId !== organizationId) setActionOpen(false);
-  const locked = useLockedAction();
   const openAction = (kind: RowAction["kind"], row: KubernetesGroupRow | null, from: HTMLElement) => {
     if (organizationId === null) return;
-    // In the playground a group's details open (a read); adding, editing and deleting are locked.
-    if (locked !== null && kind !== "more") {
-      locked(KUBERNETES_GROUP_LOCKED_WORDS[kind], from);
-      return;
-    }
     focus.opened(from, fallback);
     setAction({ kind, row, organizationId });
     setActionOpen(true);

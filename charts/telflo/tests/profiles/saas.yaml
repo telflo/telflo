@@ -1,12 +1,11 @@
-# A hosted install's site values: open registration, the playground and the
-# anonymous reads on, the Terms asked with their URLs, Settings ›
-# Notifications, the user feedback, Learning and Product admin › Users on;
+# A hosted install's site values: open registration, the anonymous reads
+# on, the Terms asked with their URLs, Settings › Notifications, the user
+# feedback, Learning and Product admin › Users on;
 # mail over implicit TLS with a login and a private CA; and the website's /
 # and /home/ through gateway.extraRoutes (tests/expected/extra-routes.conf).
 publicUrl: https://telflo.example.com
 site:
   registration: open
-  playground: true
   anonymousValidate: true
   publicFlows: true
   emailNotifications: true

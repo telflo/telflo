@@ -52,7 +52,7 @@ people use:
 |---|---|---|
 | Who may make an account | invitations only | [`TELFLO_REGISTRATION`](#telflo_registration) (`invite-only`) |
 | Who may create an organization | product admins only | the product admins' switch on their Product admins page |
-| The playground, validating without signing in, the flows without signing in | off | [`TELFLO_PLAYGROUND`, `TELFLO_ANONYMOUS_VALIDATE`, `TELFLO_PUBLIC_FLOWS`](#the-site) |
+| Validating without signing in, the flows without signing in | off | [`TELFLO_ANONYMOUS_VALIDATE`, `TELFLO_PUBLIC_FLOWS`](#the-site) |
 | Terms of Service to accept | none | [`TELFLO_TERMS_VERSION`](#telflo_terms_version) |
 | Settings › Notifications | off | [`TELFLO_EMAIL_NOTIFICATIONS`](#the-site) |
 | Contact us and the user feedback, Learning and the library, Product admin › Users | off | [`TELFLO_USER_FEEDBACK`, `TELFLO_LEARNING`, `TELFLO_USER_ADMIN`](#the-site) |
@@ -200,8 +200,8 @@ connect to the other's database.
 ## The site
 
 What an install offers beyond the signed-in product: who may register,
-the playground, the reads without signing in, Settings › Notifications,
-the Terms and the docs link. The API and the web app read the same
+the reads without signing in, Settings › Notifications, the Terms and the
+docs link. The API and the web app read the same
 variables with the same rules, so the two can't disagree: Compose passes
 `.env`'s values to both, and the chart its `site` values to both pods. A
 value the rules refuse stops the API from starting and fails the web's
@@ -213,7 +213,6 @@ use.
 | Setting | Read by | Compose | Helm chart | Default |
 |---|---|---|---|---|
 | [`TELFLO_REGISTRATION`](#telflo_registration) | API, web | `.env` | `site.registration` | `invite-only` |
-| [`TELFLO_PLAYGROUND`](#telflo_playground) | API, web | `.env` | `site.playground` | `false` |
 | [`TELFLO_ANONYMOUS_VALIDATE`](#telflo_anonymous_validate) | API, web | `.env` | `site.anonymousValidate` | `false` |
 | [`TELFLO_PUBLIC_FLOWS`](#telflo_public_flows) | API, web | `.env` | `site.publicFlows` | `false` |
 | [`TELFLO_EMAIL_NOTIFICATIONS`](#telflo_email_notifications) | API, web | `.env` | `site.emailNotifications` | `false` |
@@ -279,13 +278,6 @@ with an account create an organization and invite people into it. It
 doesn't touch organizations that already exist: their admins keep
 inviting.
 
-### `TELFLO_PLAYGROUND`
-
-`/playground`, `/playground/editor` and `/public-editor`, a sample
-workspace for visitors with no account: `false` by default. `true` only
-with `TELFLO_ANONYMOUS_VALIDATE` and `TELFLO_PUBLIC_FLOWS` `true` too (the
-playground uses both).
-
 ### `TELFLO_ANONYMOUS_VALIDATE`
 
 `POST /api/public/v1/validate/anonymous`, the CLI's `telflo validate`
@@ -334,8 +326,8 @@ Permissions page.
 
 ### `TELFLO_DOCS_URL`
 
-Where the docs links go (the sidebar's Docs, the library page's, the
-playground's) and where `/docs` and every `/docs/*` path redirect (301):
+Where the docs links go (the sidebar's Docs and the library page's) and
+where `/docs` and every `/docs/*` path redirect (301):
 `https://docs.telflo.com/` when the variable is absent. Set to `""`, every
 docs link is hidden and `/docs` is 404.
 

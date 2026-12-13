@@ -6,7 +6,6 @@ import { NewKubernetesFleetDialog } from "~/components/fleets/NewKubernetesFleet
 import { NewServerFleetDialog } from "~/components/fleets/NewServerFleetDialog.js";
 import { Button } from "~/components/ui/button.js";
 import { useReturnFocus } from "~/lib/hooks/use-return-focus.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
 
 /*
@@ -26,13 +25,7 @@ import { useCurrentUser } from "~/lib/use-current-user.js";
  * Closing gives the focus back to the "New Fleet" pressed, the chooser
  * handing it on to the create dialog; when that button is gone (the empty
  * state's, swapped out by a read), to the header's (`headerButton`).
- *
- * In the playground "New Fleet" opens the sign-up prompt instead,
- * locked at this opener.
  */
-
-/** The sign-up prompt's words for "New Fleet" in the playground. */
-export const NEW_FLEET_LOCKED_WORDS = "connect your own collector fleet";
 
 /** Which of the chooser and the create dialogs is open, closed by an organization switch. */
 export function useNewFleetDialogs() {
@@ -47,20 +40,15 @@ export function useNewFleetDialogs() {
     setFleetType(null);
   }
   const focus = useReturnFocus();
-  const locked = useLockedAction();
   // The page's header "New Fleet": the focus goes there when the one pressed is gone.
   const headerButton = useRef<HTMLButtonElement>(null);
   /** Opens the chooser; `from` the "New Fleet" pressed, where the focus goes back as the dialogs close. */
   const openChooser = useCallback(
     (from: HTMLElement | null) => {
-      if (locked !== null) {
-        locked(NEW_FLEET_LOCKED_WORDS, from);
-        return;
-      }
       focus.opened(from, () => headerButton.current);
       setChooserOpen(true);
     },
-    [focus, locked],
+    [focus],
   );
   return { organizationId, chooserOpen, setChooserOpen, fleetType, setFleetType, openChooser, headerButton, focus };
 }

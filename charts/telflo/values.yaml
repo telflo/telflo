@@ -65,15 +65,12 @@ networkPolicy:
 # The site: what this install offers beyond the signed-in product, read by
 # the API and the web app alike (the same variables, the same rules). These
 # defaults are the open source's: invitation-only registration, the
-# playground and the anonymous reads off, no Terms, the public docs.
+# anonymous reads off, no Terms, the public docs.
 site:
   # TELFLO_REGISTRATION: open (anyone signs up), invite-only (an invitation
   # creates an account; the first admin by `telflo-admin bootstrap`) or
   # closed (no new account, an invitation joins an existing one only).
   registration: invite-only
-  # TELFLO_PLAYGROUND: /playground, /playground/editor and /public-editor.
-  # Needs anonymousValidate and publicFlows true.
-  playground: false
   # TELFLO_ANONYMOUS_VALIDATE: validating a configuration without signing in.
   anonymousValidate: false
   # TELFLO_PUBLIC_FLOWS: the flow showcase and the published flows, read

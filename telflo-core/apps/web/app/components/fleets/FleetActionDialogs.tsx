@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { FleetDetail } from "@telflo/contracts";
 import { useReturnFocus, type FocusFallback } from "~/lib/hooks/use-return-focus.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { ArchiveFleetDialog } from "./ArchiveFleetDialog.js";
 import { DeleteFleetDialog } from "./DeleteFleetDialog.js";
 import type { FleetRowAction } from "./FleetRowActions.js";
@@ -14,18 +13,7 @@ import { RenameFleetDialog } from "./RenameFleetDialog.js";
  * configurations page does: they were for the one before, and its fleet. Each
  * close gives the focus back to the button that opened it, else, its row gone,
  * to the page's fallback (the list's New Fleet).
- *
- * In the playground every one of them is locked at this opener: the sign-up
- * prompt opens with the action's words, and no dialog does.
  */
-
-/** The sign-up prompt's words for each fleet action in the playground. */
-export const FLEET_ACTION_LOCKED_WORDS: Record<FleetRowAction, string> = {
-  rename: "rename a fleet",
-  archive: "archive a fleet",
-  unarchive: "unarchive a fleet",
-  delete: "delete a fleet",
-};
 
 /** The dialog asked for, and its fleet. */
 export interface FleetActionTarget {
@@ -41,7 +29,6 @@ const NO_FALLBACK: FocusFallback = () => null;
  */
 export function useFleetActionDialogs(organizationId: string, fallback: FocusFallback = NO_FALLBACK) {
   const focus = useReturnFocus();
-  const locked = useLockedAction();
   const [target, setTarget] = useState<FleetActionTarget | null>(null);
   const [open, setOpen] = useState(false);
   const [dialogsOrganizationId, setDialogsOrganizationId] = useState(organizationId);
@@ -55,15 +42,11 @@ export function useFleetActionDialogs(organizationId: string, fallback: FocusFal
   /** Opens `action`'s dialog for `fleet`; `from` the button pressed, where the focus goes back as it closes. */
   const openFor = useCallback(
     (action: FleetRowAction, fleet: FleetDetail, from?: HTMLElement | null) => {
-      if (locked !== null) {
-        locked(FLEET_ACTION_LOCKED_WORDS[action], from);
-        return;
-      }
       focus.opened(from ?? null, () => latestFallback.current());
       setTarget({ action, fleet });
       setOpen(true);
     },
-    [focus, locked],
+    [focus],
   );
   return { target, open, setOpen, openFor, returnFocus: focus.returnFocus, wrote: focus.wrote, rowsChanged: focus.rowsChanged };
 }

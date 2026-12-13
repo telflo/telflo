@@ -1,6 +1,6 @@
 import type { ConfigurationValidationError, ConfigurationValidationRequirement } from "@telflo/contracts";
 import { ChevronDown, ChevronRight, Info, Loader2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { componentPositions, type EditorPosition } from "~/lib/editor/component-position.js";
 import { selectCollectorValidation, useEditorStore } from "~/lib/stores/editor-store.js";
@@ -21,27 +21,6 @@ export function retiredText(collectorVersion: string): string {
   return `not checked · v${collectorVersion} is retired — pick an offered version to check this config`;
 }
 
-/** The playground's 429: the seconds left until it checks again, counting down. */
-export function checkingPausedText(seconds: number): string {
-  return `Checking paused — try again in ${seconds} s`;
-}
-
-/**
- * The whole seconds from now until `retryAt` (epoch ms), at least 1, read
- * again every second while it is set; null when it isn't.
- */
-function useSecondsUntil(retryAt: number | undefined): number | null {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (retryAt === undefined) return;
-    setNow(Date.now());
-    const interval = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(interval);
-  }, [retryAt]);
-  if (retryAt === undefined) return null;
-  return Math.max(1, Math.ceil((retryAt - now) / 1000));
-}
-
 export function requirementsText(count: number): string {
   return `${count} deployment ${count === 1 ? "requirement" : "requirements"}`;
 }
@@ -55,8 +34,7 @@ const TOGGLE_CLASS = `${ROW_CLASS} text-left transition-colors hover:bg-accent/6
  * `validating config…` with a spinner, `config valid · v0.162.0`,
  * `{n} error(s) · v0.162.0` with a chevron and its list collapsed until
  * clicked, amber `validation unavailable · config not checked` with the
- * reason beneath (the playground's 429: "Checking paused — try again in N
- * s", counting down), or amber `not checked · v… is retired — …`. The
+ * reason beneath, or amber `not checked · v… is retired — …`. The
  * requirements row, collapsible, shows with a valid answer and an invalid
  * one alike; requirements are never errors.
  *
@@ -75,7 +53,6 @@ export function ValidationStatus({ onJump }: { onJump: (position: EditorPosition
   const text = useEditorStore((state) => state.text);
   const [errorsExpanded, setErrorsExpanded] = useState(false);
   const [requirementsExpanded, setRequirementsExpanded] = useState(false);
-  const pausedFor = useSecondsUntil(validation.status === "unavailable" ? validation.retryAt : undefined);
 
   if (validation.status === "idle") return null;
 
@@ -107,7 +84,7 @@ export function ValidationStatus({ onJump }: { onJump: (position: EditorPosition
           {/* Why: always shown, it's what to do ("retry shortly"). */}
           <div className="px-3 pb-2">
             <div className="rounded-[4px] border border-warn/25 bg-warn-soft px-2 py-1.5 text-xs text-warn">
-              {pausedFor === null ? validation.message : checkingPausedText(pausedFor)}
+              {validation.message}
             </div>
           </div>
         </>

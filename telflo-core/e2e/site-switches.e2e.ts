@@ -1,16 +1,15 @@
 import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE, DEFAULT_DOCS_URL } from "@telflo/contracts";
-import { expect, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { grantProductAdmin, revokeProductAdmin, seedUser } from "./support/database.js";
 import { E2E_ANALYTICS_WEB_URL, E2E_SAAS_WEB_URL, E2E_WEB_URL } from "./support/environment.js";
 import { signInThroughApi, waitForHydration } from "./support/session.js";
 
 // The site's switches in the browser: on the default pair, the open
 // source's defaults (no marketing site, `/` to sign-in or the app, robots
-// disallowing everything, the playground and the anonymous reads off, no
-// Contact us, Learning or Product admin's User Feedback, Library and Users,
-// no Sign up, no request leaving the site); the "on" cases on the SaaS pair.
-// The switched pages answer 404 on a full load and on a client-side
-// navigation alike (server loaders, never client ones).
+// disallowing everything, the anonymous reads off, no Contact us, Learning or
+// Product admin's User Feedback, Library and Users, no Sign up, no request
+// leaving the site); the "on" cases on the SaaS pair. The switched pages
+// answer 404 from their server loaders.
 
 const PASSWORD = "correct horse battery staple";
 
@@ -45,9 +44,6 @@ function switchedCalls(request: APIRequestContext) {
   };
 }
 
-/** The playground's pages, behind TELFLO_PLAYGROUND. */
-const PLAYGROUND_PAGES = ["/playground", "/playground/flows", "/playground/fleet-management", "/playground/editor", "/public-editor"];
-
 const ROBOTS = "User-agent: *\nDisallow: /\n";
 
 /** Root's 404 page, answered with a 404 to the document request. */
@@ -58,13 +54,6 @@ async function expectNotFoundPage(page: Page, path: string): Promise<void> {
   await expect(page.getByText("The requested page could not be found.", { exact: true })).toBeVisible();
 }
 
-/** A client-side navigation through React Router (its data router), from a hydrated page. */
-async function navigateInApp(page: Page, path: string): Promise<void> {
-  // A string, evaluated in the page: the E2E code is typechecked without DOM types.
-  await page.evaluate(`window.__reactRouterDataRouter.navigate(${JSON.stringify(path)})`);
-  await page.waitForURL((url) => url.pathname === path);
-}
-
 /** The open routes the switches turn off, through the web server's /api proxy, as a visitor's browser calls them. */
 function anonymousCalls(request: APIRequestContext) {
   return {
@@ -72,11 +61,6 @@ function anonymousCalls(request: APIRequestContext) {
     publishedFlows: () => request.get("/api/v1/published-flows"),
     showcase: () => request.get("/api/v1/flow-showcase"),
   };
-}
-
-/** The playground's tour already seen, so its welcome dialog doesn't open. */
-async function asReturningVisitor(context: BrowserContext): Promise<void> {
-  await context.addInitScript(`try { localStorage.setItem("telflo-playground-tour-completed", "true"); } catch {}`);
 }
 
 test.describe("the open source's defaults (the default pair)", () => {
@@ -104,16 +88,6 @@ test.describe("the open source's defaults (the default pair)", () => {
       expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
     }
     await expectNotFoundPage(page, "/pricing");
-  });
-
-  test("the playground's pages are 404s on a full load and on a client-side navigation", async ({ page }) => {
-    for (const path of PLAYGROUND_PAGES) await expectNotFoundPage(page, path);
-
-    await page.goto("/login");
-    await waitForHydration(page);
-    await navigateInApp(page, "/playground");
-    await expect(page.getByRole("heading", { level: 1, name: "404", exact: true })).toBeVisible();
-    await expect(page.getByText("You're in the playground")).toHaveCount(0);
   });
 
   test("the anonymous reads answer as a path nothing serves", async ({ request }) => {
@@ -199,20 +173,6 @@ for (const base of [E2E_WEB_URL, E2E_SAAS_WEB_URL, E2E_ANALYTICS_WEB_URL]) {
 
 test.describe("the SaaS's values (the SaaS pair)", () => {
   test.use({ baseURL: E2E_SAAS_WEB_URL });
-
-  test("the playground's pages render, on a full load and on a client-side navigation", async ({ page, context }) => {
-    await asReturningVisitor(context);
-    const response = await page.goto("/playground");
-    expect(response?.status()).toBe(200);
-    await waitForHydration(page);
-    await expect(page.getByText("You're in the playground")).toBeVisible();
-
-    await page.goto("/login");
-    await waitForHydration(page);
-    await navigateInApp(page, "/playground/flows");
-    await expect(page.getByText("You're in the playground")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1, name: "404", exact: true })).toHaveCount(0);
-  });
 
   test("the anonymous reads answer", async ({ request }) => {
     const calls = anonymousCalls(request);

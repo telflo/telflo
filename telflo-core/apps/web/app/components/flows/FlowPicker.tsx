@@ -10,10 +10,9 @@ import { FlowCard, type FlowCardFlow } from "./FlowCard.js";
  * gallery (`/app/flows`) and the create dialog's "Start from a flow", so the
  * two can't show different flows or filter them differently. It filters what
  * it is given, in the browser. Its callers pass the published flows only, but
- * for a product admin's gallery with "Show hidden flows" switched on, and the
- * playground's gallery the open read's published flows: it reads only the
- * fields it filters and shows, so either fits, and `onSelect` hands back the
- * flow as it was given.
+ * for a product admin's gallery with "Show hidden flows" switched on: it reads
+ * only the fields it filters and shows, and `onSelect` hands back the flow as
+ * it was given.
  */
 
 /** The fields the picker filters and shows: a card's, its slug and its tags. */

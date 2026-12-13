@@ -29,8 +29,7 @@ interface ConfigurationsTableProps {
   /** Whether the signed-in member may delete a configuration: its author, or an admin. */
   canDelete: (configuration: Configuration) => boolean;
   onOpen: (configuration: Configuration) => void;
-  /** `from` the Delete pressed (the playground's prompt gives the focus back there). */
-  onDelete: (configuration: Configuration, from?: HTMLElement) => void;
+  onDelete: (configuration: Configuration) => void;
   /** The collector catalog, for the Distribution column's labels and marks; null while unread or failed. */
   distributions?: readonly CollectorDistribution[] | null;
 }
@@ -130,7 +129,7 @@ export function ConfigurationsTable({
                         size="icon"
                         className="h-7 w-7 text-fail hover:bg-fail-soft hover:text-fail"
                         title="Delete"
-                        onClick={(event) => onDelete(config, event.currentTarget)}
+                        onClick={() => onDelete(config)}
                       >
                         <Trash2 className="!size-3.5" />
                       </Button>

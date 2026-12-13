@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { E2E_SAAS_TERMS_VERSION } from "./support/environment.js";
-// The SaaS pair: open registration, the Terms, the playground and the anonymous reads.
+// The SaaS pair: open registration, the Terms and the anonymous reads.
 import { test } from "./support/saas.js";
 import { findIdentities, findMemberships, findUsersByEmail, seedUser, uniqueEmail } from "./support/database.js";
 import { clickGoogle, denyAtProvider, signInAtProvider } from "./support/oidc.js";

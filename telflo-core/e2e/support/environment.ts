@@ -27,10 +27,10 @@ export const E2E_API_URL = `http://localhost:${E2E_API_PORT}`;
 
 /**
  * The second pair, the SaaS's: an API and a web dev server with the SaaS's
- * site values (open registration, the playground and the anonymous reads on,
- * the Terms asked), beside the default pair (E2E_WEB_URL, E2E_API_URL), which
- * runs the open source's defaults. The specs of open registration, the Terms,
- * the playground and the anonymous reads run on it (support/saas.ts's `test`);
+ * site values (open registration and the anonymous reads on, the Terms
+ * asked), beside the default pair (E2E_WEB_URL, E2E_API_URL), which runs the
+ * open source's defaults. The specs of open registration, the Terms and the
+ * anonymous reads run on it (support/saas.ts's `test`);
  * both pairs share the database, Mailpit, the fakes and the file store.
  */
 export const E2E_SAAS_WEB_PORT = 23102;
@@ -44,8 +44,7 @@ export const E2E_SAAS_TERMS_VERSION = "2026-01-01";
  * The analytics web dev server, the only one with a PostHog key: the analytics
  * tests run against it, every other test against E2E_WEB_URL or
  * E2E_SAAS_WEB_URL, where analytics is off. It runs the SaaS's values, against
- * the SaaS pair's API (the playground's analytics need the playground and
- * PostHog on one server).
+ * the SaaS pair's API.
  */
 export const E2E_ANALYTICS_WEB_PORT = 23101;
 export const E2E_ANALYTICS_WEB_URL = `http://localhost:${E2E_ANALYTICS_WEB_PORT}`;
@@ -356,7 +355,6 @@ export function e2eApiEnv(): Record<string, string> {
  */
 const E2E_OPEN_SOURCE_SITE_ENV: Record<string, string> = {
   TELFLO_REGISTRATION: "",
-  TELFLO_PLAYGROUND: "",
   TELFLO_ANONYMOUS_VALIDATE: "",
   TELFLO_PUBLIC_FLOWS: "",
   TELFLO_EMAIL_NOTIFICATIONS: "",
@@ -371,8 +369,8 @@ const E2E_OPEN_SOURCE_SITE_ENV: Record<string, string> = {
 };
 
 /**
- * The SaaS pair's site values: registration open; the playground,
- * anonymous validate and public flows on; Settings › Notifications,
+ * The SaaS pair's site values: registration open; anonymous validate and
+ * public flows on; Settings › Notifications,
  * Contact us and User Feedback, Learning and the library, and Product admin
  * › Users shown; the Terms asked, at E2E_SAAS_TERMS_VERSION, with three legal-page URLs
  * (nothing serves them in the browser tests).
@@ -380,7 +378,6 @@ const E2E_OPEN_SOURCE_SITE_ENV: Record<string, string> = {
 const E2E_SAAS_SITE_ENV: Record<string, string> = {
   ...E2E_OPEN_SOURCE_SITE_ENV,
   TELFLO_REGISTRATION: "open",
-  TELFLO_PLAYGROUND: "true",
   TELFLO_ANONYMOUS_VALIDATE: "true",
   TELFLO_PUBLIC_FLOWS: "true",
   TELFLO_EMAIL_NOTIFICATIONS: "true",

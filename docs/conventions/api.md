@@ -43,7 +43,7 @@ published flows' cards, no YAML), `GET /api/v1/auth/oidc-providers`, and
 the open flow read, `GET /api/v1/published-flows` (`{ flows }`) and
 `GET /api/v1/published-flows/{slug}` (`{ flow }`), the published flows in
 full but their id, `published`, `sortOrder` and `createdAt`
-(`PublishedFlowSchema`), for the playground. A hidden or unknown slug is
+(`PublishedFlowSchema`). A hidden or unknown slug is
 404 `flow_not_found`; every reply is `Cache-Control: no-store`; 60 requests
 a minute per address over both (429 `rate_limited` with `Retry-After`); the
 request line logs the route's pattern only. There is no list of open
@@ -70,7 +70,7 @@ with its headers.
 
 **The anonymous validate:** `POST /api/public/v1/validate/anonymous`
 validates a text with no token and no organization, for `telflo validate`
-without a login and the playground. It is the one open route that does
+without a login. It is the one open route that does
 work, on `OPEN_PUBLIC_ROUTES` as `POST` only. Its body and answer are
 `/validate`'s (`{ yaml, distribution?, collectorVersion? }`, strict;
 `{ valid, collectorVersion, errors }`), every reply `no-store`, with the

@@ -3,7 +3,6 @@ import { AlertCircle, KeyRound, RefreshCw } from "lucide-react";
 import type { EnrollmentTokenListed, FleetDetail, QuickDeployLink } from "@telflo/contracts";
 import { Button } from "~/components/ui/button.js";
 import { useReturnFocus } from "~/lib/hooks/use-return-focus.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { tokenValidAt, TOKENS_LOAD_FAILED_MESSAGE, useTokensTab } from "~/lib/tokens.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
 import { ExtendInstallLinkDialog } from "./ExtendInstallLinkDialog.js";
@@ -139,16 +138,6 @@ interface FleetWrite {
 
 const NO_FLEET_WRITE: FleetWrite = { writtenAfter: null, closed: false, returnedTo: null };
 
-/** The sign-up prompt's words for each token and install link action in the playground. */
-export const TOKEN_LOCKED_WORDS: Record<Exclude<TokenAction["kind"], "viewLink">, string> = {
-  rotate: "rotate a fleet's token",
-  newDefault: "make a new default token",
-  reveal: "reveal a fleet token",
-  revoke: "revoke a fleet token",
-  extendLink: "extend an install link",
-  revokeLink: "revoke install links",
-};
-
 export function TokensTab({ fleet, fleetRead, latestFleetRead, onFleetGone, onFleetChanged }: TokensTabProps) {
   const tab = useTokensTab(fleet.id, { onFleetGone });
   const { tokens, rowsRead } = tab;
@@ -209,15 +198,8 @@ export function TokensTab({ fleet, fleetRead, latestFleetRead, onFleetGone, onFl
   const [action, setAction] = useState<TokenAction | null>(null);
   const [actionOpen, setActionOpen] = useState(false);
   if (actionOpen && action !== null && action.organizationId !== organizationId) setActionOpen(false);
-  const locked = useLockedAction();
   const openAction = (kind: TokenAction["kind"], token: EnrollmentTokenListed | null, from: HTMLElement, link: QuickDeployLink | null = null) => {
     if (organizationId === null) return;
-    // In the playground an install link's View opens (a read, no request); every token and link write is locked
-    // here, the banner's "Rotate token" with them.
-    if (locked !== null && kind !== "viewLink") {
-      locked(TOKEN_LOCKED_WORDS[kind], from);
-      return;
-    }
     focus.opened(from, link === null ? fallback : linkFallback(link.id));
     fleetWrite.current = NO_FLEET_WRITE;
     setAction({ kind, token, link, organizationId });

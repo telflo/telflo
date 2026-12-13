@@ -199,10 +199,7 @@ export function summaryOf({
  *   `invalid` has at least one error;
  * - `retired`: the pin is deprecated, so the text wasn't checked;
  * - `unavailable`: it wasn't checked; `message` says why (the API's words,
- *   or the editor's own when the API couldn't be reached). `retryAt`, when
- *   set, is when a rate-limited text is asked about again (epoch ms): the
- *   anonymous validate's 429, which the status bar shows as a countdown;
- *   the signed-in editor never sets it.
+ *   or the editor's own when the API couldn't be reached).
  * The messages and paths echo the configuration: text only, never an
  * attribute.
  */
@@ -217,7 +214,7 @@ export type CollectorValidationOutcome =
       requirements: ConfigurationValidationRequirement[];
     }
   | { status: "retired"; collectorVersion: string }
-  | { status: "unavailable"; message: string; retryAt?: number };
+  | { status: "unavailable"; message: string };
 
 /** An outcome, with exactly what it is for: the version, the text and the pin on screen when it was asked. */
 export interface CollectorValidation {

@@ -1,5 +1,4 @@
 import { useRouteLoaderData } from "react-router";
-import { usePlaygroundVisitor } from "~/lib/playground/context.js";
 import { useUserStore, type StoredCurrentUser } from "~/lib/stores/user-store.js";
 import type { AppLayoutData } from "~/routes/app-layout.js";
 
@@ -10,15 +9,10 @@ import type { AppLayoutData } from "~/routes/app-layout.js";
  * would leak one request's user into another's). Until then — on the server
  * and in the hydrating render — the layout's loader data stands in, so the
  * page is in the server-rendered markup and hydration matches it.
- *
- * Inside the playground the sample workspace's visitor comes first: the
- * store outlives the signed-in layout, so a signed-in visitor's real
- * organization would otherwise reach the reused hooks that read it.
  */
 export function useCurrentUser(): StoredCurrentUser | null {
-  const visitor = usePlaygroundVisitor();
   const stored = useUserStore((state) => state.current);
   const loaded = useRouteLoaderData<AppLayoutData>("routes/app-layout");
   const fromLoader = loaded?.status === "signed_in" ? loaded.currentUser : null;
-  return visitor ?? stored ?? fromLoader;
+  return stored ?? fromLoader;
 }

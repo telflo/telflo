@@ -26,8 +26,7 @@ interface ConfigurationCardProps {
   /** Whether the signed-in member may delete it: its author, or an admin. */
   canDelete: boolean;
   onOpen: (configuration: Configuration) => void;
-  /** `from` the Delete pressed (the playground's prompt gives the focus back there). */
-  onDelete: (configuration: Configuration, from?: HTMLElement) => void;
+  onDelete: (configuration: Configuration) => void;
   /** The collector catalog, for the distribution tag's label and mark; null while unread or failed. */
   distributions?: readonly CollectorDistribution[] | null;
 }
@@ -105,7 +104,7 @@ export function ConfigurationCard({
               title="Delete"
               onClick={(e) => {
                 e.stopPropagation();
-                onDelete(configuration, e.currentTarget);
+                onDelete(configuration);
               }}
             >
               <Trash2 className="!size-3.5" />

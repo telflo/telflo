@@ -1,5 +1,4 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "~/components/ui/dialog.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useTestingStore, type SelectedTestInput } from "~/lib/stores/testing-store.js";
 import { isTemplateGone, TestConfigurationPanel } from "./TestConfigurationPanel.js";
 
@@ -24,16 +23,13 @@ interface RunTestDialogProps {
  * remembered duration, input (a file or a template) and pipeline, remembers
  * the input and pipeline it runs with (the panel itself writes nothing),
  * and closes once the run is queued (or once the fixture-shape check has
- * asked). A template deleted since it was picked is forgotten. In the
- * playground its Run is locked and remembers nothing: no input or pipeline
- * is kept for the next opening.
+ * asked). A template deleted since it was picked is forgotten.
  */
 export function RunTestDialog({ open, onOpenChange, onRun, onCloseAutoFocus }: RunTestDialogProps) {
   const lastRunDurationSeconds = useTestingStore((state) => state.lastRunDurationSeconds);
   const selectedFile = useTestingStore((state) => state.selectedFile);
   const selectedTemplate = useTestingStore((state) => state.selectedTemplate);
   const selectedPipelineName = useTestingStore((state) => state.selectedPipelineName);
-  const locked = useLockedAction();
   const initialInput: SelectedTestInput | null =
     selectedTemplate !== null
       ? { kind: "template", ...selectedTemplate }
@@ -57,12 +53,9 @@ export function RunTestDialog({ open, onOpenChange, onRun, onCloseAutoFocus }: R
           onSubmit={async ({ input, pipelineName, durationSeconds }) => {
             // Only the run dialog remembers its choice.
             const testing = useTestingStore.getState();
-            // The playground's Run is locked (the tab's `onRun`): nothing to remember.
-            if (locked === null) {
-              testing.setSelectedFile(input.kind === "file" ? { id: input.id, displayName: input.displayName } : null);
-              testing.setSelectedTemplate(input.kind === "template" ? { id: input.id, name: input.name } : null);
-              testing.setSelectedPipelineName(pipelineName);
-            }
+            testing.setSelectedFile(input.kind === "file" ? { id: input.id, displayName: input.displayName } : null);
+            testing.setSelectedTemplate(input.kind === "template" ? { id: input.id, name: input.name } : null);
+            testing.setSelectedPipelineName(pipelineName);
             try {
               await onRun({ input, pipelineName, durationSeconds });
             } catch (error) {

@@ -4,7 +4,6 @@ import type { CollectorGroup, FleetDetail } from "@telflo/contracts";
 import { Button } from "~/components/ui/button.js";
 import { GROUPS_LOAD_FAILED_MESSAGE, useGroupsTab } from "~/lib/groups.js";
 import { useReturnFocus, type FocusFallback } from "~/lib/hooks/use-return-focus.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
 import { GroupDialog } from "./GroupDialog.js";
 
@@ -144,9 +143,6 @@ function Step({ index, title, detail, done, action, waitingLabel, problem }: Ste
   );
 }
 
-/** The sign-up prompt's words for a server fleet's "Assign" in the playground. */
-export const ASSIGN_LOCKED_WORDS = "assign a configuration to a group";
-
 export interface SetupChecklistProps {
   fleet: FleetDetail;
   /** Whether a reveal or a download succeeded in this visit (the route's). */
@@ -193,7 +189,6 @@ export function SetupChecklist({
   }, [groupsChanged, reload]);
 
   const focus = useReturnFocus();
-  const locked = useLockedAction();
   const installButton = useRef<HTMLButtonElement>(null);
   // The Default group's dialog, for the organization it was opened in; another organization closes it.
   const [assign, setAssign] = useState<{ group: CollectorGroup; organizationId: string } | null>(null);
@@ -245,11 +240,6 @@ export function SetupChecklist({
               ? {
                   label: "Assign",
                   onClick: (from) => {
-                    // Locked in the playground: the sign-up prompt, not the group dialog. Install is the route's (locked there).
-                    if (locked !== null) {
-                      locked(ASSIGN_LOCKED_WORDS, from);
-                      return;
-                    }
                     focus.opened(from, () => installButton.current ?? fallback());
                     setAssign({ group: defaultGroup, organizationId });
                     setAssignOpen(true);

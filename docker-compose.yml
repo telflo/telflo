@@ -126,7 +126,6 @@ x-telflo-api-environment: &telflo-api-environment
   # smoke sets the SaaS's). TELFLO_DOCS_URL without the colon: set empty,
   # it hides the docs links.
   TELFLO_REGISTRATION: ${TELFLO_REGISTRATION:-invite-only}
-  TELFLO_PLAYGROUND: ${TELFLO_PLAYGROUND:-false}
   TELFLO_ANONYMOUS_VALIDATE: ${TELFLO_ANONYMOUS_VALIDATE:-false}
   TELFLO_PUBLIC_FLOWS: ${TELFLO_PUBLIC_FLOWS:-false}
   TELFLO_EMAIL_NOTIFICATIONS: ${TELFLO_EMAIL_NOTIFICATIONS:-false}
@@ -721,7 +720,6 @@ services:
       # smoke sets the SaaS's). TELFLO_DOCS_URL without the colon: set empty,
       # it hides the docs links.
       TELFLO_REGISTRATION: ${TELFLO_REGISTRATION:-invite-only}
-      TELFLO_PLAYGROUND: ${TELFLO_PLAYGROUND:-false}
       TELFLO_ANONYMOUS_VALIDATE: ${TELFLO_ANONYMOUS_VALIDATE:-false}
       TELFLO_PUBLIC_FLOWS: ${TELFLO_PUBLIC_FLOWS:-false}
       TELFLO_EMAIL_NOTIFICATIONS: ${TELFLO_EMAIL_NOTIFICATIONS:-false}

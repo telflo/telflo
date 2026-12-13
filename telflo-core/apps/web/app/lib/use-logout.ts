@@ -91,7 +91,7 @@ export async function signOutWith(revoke: () => Promise<unknown>): Promise<boole
   forgetOrgVariableNames();
   // The variable groups' names the fleet screens show, and a read of them in flight.
   forgetVariableGroupNames();
-  // PostHog reset, and the staged playground edit removed.
+  // PostHog reset.
   signedOutInThisBrowser();
   return true;
 }
