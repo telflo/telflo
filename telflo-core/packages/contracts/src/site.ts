@@ -3,9 +3,9 @@
  * signed-in product, read by the API's settings and the web's root loader
  * alike from the same environment variables, so the two pods can't
  * disagree about a rule. Their defaults are the open source's:
- * invitation-only registration, the playground and the anonymous reads
- * off, Settings › Notifications hidden, no Contact us or user feedback, no
- * Learning or library, no Product admin › Users, no Terms, the public docs.
+ * invitation-only registration, the anonymous reads off, Settings ›
+ * Notifications hidden, no Contact us or user feedback, no Learning or
+ * library, no Product admin › Users, no Terms, the public docs.
  *
  * Nothing here is secret: the web sends the whole object to every browser.
  */
@@ -35,8 +35,6 @@ export interface SiteTerms {
 export interface SiteSettings {
   /** TELFLO_REGISTRATION (default invite-only). */
   registration: RegistrationMode;
-  /** TELFLO_PLAYGROUND (default false): /playground, /playground/editor and /public-editor. */
-  playground: boolean;
   /** TELFLO_ANONYMOUS_VALIDATE (default false): POST /api/public/v1/validate/anonymous. */
   anonymousValidate: boolean;
   /** TELFLO_PUBLIC_FLOWS (default false): the flow showcase and published flows read without sign-in. */
@@ -73,7 +71,6 @@ export const DEFAULT_DOCS_URL = "https://docs.telflo.com/";
 /** The open source's defaults: what an install with none of the variables set runs. */
 export const OPEN_SOURCE_SITE: SiteSettings = Object.freeze({
   registration: "invite-only",
-  playground: false,
   anonymousValidate: false,
   publicFlows: false,
   emailNotifications: false,
@@ -101,7 +98,6 @@ export const TERMS_VERSION_PATTERN = /^[A-Za-z0-9._-]{1,32}$/;
 
 export const SITE_VARIABLES = {
   registration: "TELFLO_REGISTRATION",
-  playground: "TELFLO_PLAYGROUND",
   anonymousValidate: "TELFLO_ANONYMOUS_VALIDATE",
   publicFlows: "TELFLO_PUBLIC_FLOWS",
   emailNotifications: "TELFLO_EMAIL_NOTIFICATIONS",
@@ -146,8 +142,7 @@ function siteUrl(env: Environment, name: string, fallback = ""): string {
  * Refuses, with fixed words naming the variable and the rule and never
  * quoting a value: an unknown registration mode, a boolean other than "true"
  * or "false", a URL of another form, a Terms version of another form, a
- * Terms version without both the Terms and the privacy URL, and the
- * playground without anonymous validate and public flows (it needs both).
+ * Terms version without both the Terms and the privacy URL.
  */
 export function parseSiteSettings(env: Environment): SiteSettings {
   const registrationRaw = env[SITE_VARIABLES.registration];
@@ -155,18 +150,12 @@ export function parseSiteSettings(env: Environment): SiteSettings {
   if (!(REGISTRATION_MODES as readonly string[]).includes(registration)) {
     throw new Error(`Environment variable ${SITE_VARIABLES.registration} must be one of ${REGISTRATION_MODES.join(", ")}`);
   }
-  const playground = siteBoolean(env, SITE_VARIABLES.playground, OPEN_SOURCE_SITE.playground);
   const anonymousValidate = siteBoolean(env, SITE_VARIABLES.anonymousValidate, OPEN_SOURCE_SITE.anonymousValidate);
   const publicFlows = siteBoolean(env, SITE_VARIABLES.publicFlows, OPEN_SOURCE_SITE.publicFlows);
   const emailNotifications = siteBoolean(env, SITE_VARIABLES.emailNotifications, OPEN_SOURCE_SITE.emailNotifications);
   const userFeedback = siteBoolean(env, SITE_VARIABLES.userFeedback, OPEN_SOURCE_SITE.userFeedback);
   const learning = siteBoolean(env, SITE_VARIABLES.learning, OPEN_SOURCE_SITE.learning);
   const userAdmin = siteBoolean(env, SITE_VARIABLES.userAdmin, OPEN_SOURCE_SITE.userAdmin);
-  if (playground && !(anonymousValidate && publicFlows)) {
-    throw new Error(
-      `Environment variable ${SITE_VARIABLES.playground} may be "true" only with ${SITE_VARIABLES.anonymousValidate} and ${SITE_VARIABLES.publicFlows} "true" too (the playground needs both)`,
-    );
-  }
   const docsUrl = siteUrl(env, SITE_VARIABLES.docsUrl, OPEN_SOURCE_SITE.docsUrl);
   const version = env[SITE_VARIABLES.termsVersion] ?? "";
   if (version !== "" && !TERMS_VERSION_PATTERN.test(version)) {
@@ -182,7 +171,6 @@ export function parseSiteSettings(env: Environment): SiteSettings {
   }
   return {
     registration: registration as RegistrationMode,
-    playground,
     anonymousValidate,
     publicFlows,
     emailNotifications,

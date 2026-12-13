@@ -30,6 +30,15 @@ release's images, Helm chart and Compose install are on its
   `telflo config push --new --publish` could publish YAML nobody checked.
   Reads, `validate` and `ottl lint` work with any server.
 
+### Removed
+
+- The playground (`/playground`, `/playground/editor`) and the public
+  editor (`/public-editor`), with their setting, `TELFLO_PLAYGROUND`
+  (Helm: `site.playground`). **Before upgrading with Helm, delete
+  `site.playground` from your values:** the chart now refuses it. A
+  `TELFLO_PLAYGROUND` line left in Compose's `.env` is ignored.
+  `TELFLO_ANONYMOUS_VALIDATE` and `TELFLO_PUBLIC_FLOWS` stay.
+
 ### Fixed
 
 - `telflo config push --version N` and the MCP server's

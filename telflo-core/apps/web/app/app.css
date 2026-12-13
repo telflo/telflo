@@ -322,8 +322,8 @@ html.dark {
 }
 
 /* ==================================================================== */
-/* Telflo app surface — the authenticated product (and the embedded      */
-/* editor surfaces: playground, public editor, auth screens).            */
+/* Telflo app surface — the authenticated product (and the auth          */
+/* screens).                                                             */
 /*                                                                       */
 /* The `tf-app` class re-maps the token layer for everything inside it:  */
 /*   - typography: IBM Plex Sans for UI, IBM Plex Mono for data          */

@@ -19,8 +19,7 @@ export const DELETE_TITLE = "Delete";
 /**
  * The editor toolbar's builder buttons, Undo, Redo, Duplicate and Delete,
  * with DuplicateNodeDialog and the keyboard shortcuts that come with them
- * (`useUndoRedo`): taken out of EditorToolbar as they were, the same DOM,
- * so the playground's and the public editor's toolbars share them.
+ * (`useUndoRedo`).
  *
  * Their disabled rules: Duplicate and Delete are disabled too while the
  * canvas is locked; Undo and Redo follow the store's rules (disabled in

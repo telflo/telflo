@@ -30,7 +30,7 @@ import {
 // use them, and nothing leaves the machine.
 // Two API and web pairs: the default one (28080, 23100) runs the open
 // source's defaults; the SaaS's (28081, 23102) its values, for the specs of
-// open registration, the Terms, the playground and the anonymous reads
+// open registration, the Terms and the anonymous reads
 // (support/saas.ts). Both share the database, Mailpit, the fakes and the file
 // store. Playwright starts the servers one after another, in this order: each
 // API prepares the database before it listens, and the SaaS pair's API is up

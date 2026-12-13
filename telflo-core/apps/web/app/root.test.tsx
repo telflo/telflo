@@ -117,7 +117,6 @@ describe("root loader", () => {
   it("passes on the site's switches and links, the open source's defaults when unset", () => {
     expect(loader(loaderArgs()).site).toEqual({
       registration: "invite-only",
-      playground: false,
       anonymousValidate: false,
       publicFlows: false,
       emailNotifications: false,
@@ -131,7 +130,6 @@ describe("root loader", () => {
 
   it("passes on the SaaS's site values, read when it runs", () => {
     vi.stubEnv("TELFLO_REGISTRATION", "open");
-    vi.stubEnv("TELFLO_PLAYGROUND", "true");
     vi.stubEnv("TELFLO_ANONYMOUS_VALIDATE", "true");
     vi.stubEnv("TELFLO_PUBLIC_FLOWS", "true");
     vi.stubEnv("TELFLO_EMAIL_NOTIFICATIONS", "true");
@@ -145,7 +143,6 @@ describe("root loader", () => {
     vi.stubEnv("TELFLO_COOKIE_POLICY_URL", "https://telflo.example/home/cookie-policy");
     expect(loader(loaderArgs()).site).toEqual({
       registration: "open",
-      playground: true,
       anonymousValidate: true,
       publicFlows: true,
       emailNotifications: true,

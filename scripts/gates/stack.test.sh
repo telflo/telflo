@@ -206,7 +206,7 @@ smoke_env_oss() {
   (
     # shellcheck disable=SC1090
     . "$SMOKE_ENV" oss "$rel_work" >/dev/null || exit 1
-    [ "$TELFLO_SMOKE_SITE" = oss ] && [ "$TELFLO_REGISTRATION" = invite-only ] && [ "$TELFLO_PLAYGROUND" = false ] &&
+    [ "$TELFLO_SMOKE_SITE" = oss ] && [ "$TELFLO_REGISTRATION" = invite-only ] && [ "$TELFLO_ANONYMOUS_VALIDATE" = false ] &&
       [ -z "$TELFLO_TERMS_VERSION" ] && [ "$TELFLO_GATEWAY_URL" = http://localhost:33609 ] &&
       [ "$COMPOSE_FILE" = "$rel_work/stack/docker-compose.yml:$rel_work/stack/docker-compose.release.yml" ]
   )

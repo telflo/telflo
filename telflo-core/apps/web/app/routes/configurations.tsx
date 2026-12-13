@@ -12,7 +12,6 @@ import { ConfigurationCard } from "~/components/configurations/ConfigurationCard
 import { ConfigurationsTable } from "~/components/configurations/ConfigurationsTable.js";
 import { CreateConfigurationDialog } from "~/components/configurations/CreateConfigurationDialog.js";
 import { DeleteConfigurationDialog } from "~/components/configurations/DeleteConfigurationDialog.js";
-import { PlaygroundSaveDialog } from "~/components/configurations/PlaygroundSaveDialog.js";
 import { Button } from "~/components/ui/button.js";
 import { Input } from "~/components/ui/input.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select.js";
@@ -30,10 +29,6 @@ import { useCurrentUser } from "~/lib/use-current-user.js";
  * - the filter (All configurations, Mine, Published) is the server's, sent
  *   with every page, and isn't remembered across visits;
  * - Delete shows only where it's allowed, for an admin too;
- * - the public editor's work is saved through one dialog, the playground's
- *   handoff (`PlaygroundSaveDialog`): with an edit the playground or the
- *   blank public editor staged in this browser, once the terms are
- *   accepted, "Save your playground configuration?";
  * - the collector catalog is read once, for the distribution tags' labels;
  *   a page whose read fails still lists, each tag naming its distribution
  *   by id;
@@ -299,7 +294,6 @@ export default function ConfigurationsPage() {
         organizationId={organizationId}
         onDeleted={list.reload}
       />
-      <PlaygroundSaveDialog organizationId={organizationId} />
     </div>
   );
 }

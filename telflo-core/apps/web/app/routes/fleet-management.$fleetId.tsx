@@ -17,7 +17,6 @@ import { Button } from "~/components/ui/button.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs.js";
 import { FLEET_LOAD_FAILED_MESSAGE, useFleet, type FleetRead } from "~/lib/fleets.js";
 import { useReturnFocus } from "~/lib/hooks/use-return-focus.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
 
 /*
@@ -84,18 +83,7 @@ import { useCurrentUser } from "~/lib/use-current-user.js";
  * outside `ph-mask`). No attribute and no URL carries the label, the open
  * rename dialog's Name `value` excepted. The layout route supplies the
  * shell, and its terms dialog.
- *
- * The playground's fleet page (`playground.fleet-management.$fleetId.tsx`)
- * is this page on the sample: every install entry (the header's, the empty
- * tab's, the checklist's, a group row's) is locked at `openInstall`, the
- * sign-up prompt opening in place of the dialog.
  */
-
-/** The sign-up prompt's words for installing, by the fleet's type, in the playground. */
-export const INSTALL_LOCKED_WORDS: Record<FleetDetail["type"], string> = {
-  server: "install collectors into your own fleet",
-  "kubernetes-supervisor": "install collectors into your own cluster",
-};
 
 export function meta(_args: Route.MetaArgs) {
   return [{ title: "Fleet - Telflo" }];
@@ -262,13 +250,8 @@ function FleetPage({ fleet, read, organizationId, dialogs, backLink, onDeleted }
   const [installOpen, setInstallOpen] = useState(false);
   if (installOpen && (!installable || install?.organizationId !== organizationId)) setInstallOpen(false);
   const installFallback = () => headerInstall.current ?? backLink.current;
-  const locked = useLockedAction();
   const openInstall = (groupId: string | null, from: HTMLElement) => {
     if (!installable || organizationId === "") return;
-    if (locked !== null) {
-      locked(INSTALL_LOCKED_WORDS[fleet.type], from);
-      return;
-    }
     installFocus.opened(from, installFallback);
     setInstall({ groupId, organizationId });
     setInstallOpen(true);

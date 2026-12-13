@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { getTestDefinitionInputHead, getTestRunInputHead, getTestTemplateFileHead } from "~/lib/api-client.js";
 import { HelpPopover } from "~/components/ui/help-popover.js";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useEditorStore } from "~/lib/stores/editor-store.js";
 import {
   RUNS_REQUEST_TIMEOUT_MS,
@@ -150,19 +149,9 @@ function currentUserId(): string | null {
  *   can be pressed, else to the active subtab's trigger, where it was lost
  *   to the body (the button held, or unmounted by the switch to Tests); only
  *   while the focus is lost, never from where the person has put it since;
- * - nothing here sends an analytics event;
- * - in the playground, the run dialog opens on the sample's templates, and
- *   its Run is the locked action: nothing is remembered or queued, the
- *   dialog closes, and the sign-up prompt opens once it has (its close's
- *   focus return, so the closing dialog's focus trap never holds the
- *   prompt's focus, with no fixed wait). ↺, Compare and the Suites' and
- *   Validation subtabs' actions are locked at their own buttons; the runs,
- *   their details and files are read from the sample.
+ * - nothing here sends an analytics event.
  */
 export function TestingTab() {
-  const locked = useLockedAction();
-  /** The playground's Run was pressed: as the dialog closes, the sign-up prompt opens. */
-  const lockedRun = useRef(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pendingRun, setPendingRun] = useState<PendingRun | null>(null);
   const [subtab, setSubtab] = useState<TestingSubtab>("tests");
@@ -407,11 +396,6 @@ export function TestingTab() {
   // The dialog's Run: the run's snapshot from the editor as it is now, the
   // fixture-shape check, then the queue (or the check's question first).
   const handleRun = async ({ input, pipelineName, durationSeconds }: RunTestValues) => {
-    // The playground's lock: nothing remembered, nothing queued; the dialog closes, then the prompt.
-    if (locked) {
-      lockedRun.current = true;
-      return;
-    }
     const editor = useEditorStore.getState();
     const pipeline = editor.graph.pipelines.find((candidate) => candidate.name === pipelineName);
     if (pipeline === undefined) throw new Error("Select a pipeline to test");
@@ -598,11 +582,6 @@ export function TestingTab() {
         onRun={handleRun}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (lockedRun.current) {
-            lockedRun.current = false;
-            locked?.("run a test against your config", playRef.current);
-            return;
-          }
           if (queuedFromDialog.current) {
             queuedFromDialog.current = false;
             focusAfterQueue();

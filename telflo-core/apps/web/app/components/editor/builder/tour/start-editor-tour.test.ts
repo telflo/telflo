@@ -429,16 +429,3 @@ describe("completion", () => {
     expect(window.localStorage.getItem(TOUR_STORAGE_KEY)).toBe("true");
   });
 });
-
-describe("an editor without a version picker (the public editor: `versionHistory: false`)", () => {
-  it("leaves out Version History, ending both sets on the toolbar's actions; the other steps as before", () => {
-    for (const [without, all] of [
-      [stepsWithComponents({ versionHistory: false }), stepsWithComponents()],
-      [stepsEmpty({ versionHistory: false }), stepsEmpty()],
-    ] as const) {
-      expect(copy(without)).toEqual(copy(all).slice(0, -1));
-      expect(without.at(-1)?.element).toBe('[data-tour-step="toolbar-actions"]');
-    }
-    expect(copy(stepsEmpty({ versionHistory: true }))).toEqual(copy(stepsEmpty()));
-  });
-});

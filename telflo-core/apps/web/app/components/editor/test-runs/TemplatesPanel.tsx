@@ -6,8 +6,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select.js";
 import { getTestTemplateFile } from "~/lib/api-client.js";
 import { downloadBlob } from "~/lib/download.js";
-import { useLockedAction } from "~/lib/playground/context.js";
-import { useEditorStore } from "~/lib/stores/editor-store.js";
 import { useTestingStore, type SelectedTestTemplate } from "~/lib/stores/testing-store.js";
 import { receiverTypeLabel, signalLabel } from "~/lib/test-templates/labels.js";
 import { decodeFileText } from "~/lib/test-runs/json-format.js";
@@ -49,19 +47,13 @@ function presentValues(templates: TestTemplate[], valueOf: (template: TestTempla
  * - no template name reaches an attribute: the Download, Show details and
  *   View contents buttons are named by hidden text, through
  *   `aria-labelledby`, never the name in an `aria-label`; their titles stay
- *   fixed words; the viewer is `ph-no-capture` (FileViewerDialog);
- * - in the playground, the sample's templates are listed and picked (read
- *   for the editor's organization, `loadTemplates`), and a template's View
- *   contents and Download open the sign-up prompt at their buttons
- *   (`useLockedAction`), never reaching signed-in routes.
+ *   fixed words; the viewer is `ph-no-capture` (FileViewerDialog).
  */
 export function TemplatesPanel({ onDone, onCancel, onSelectTemplate }: TemplatesPanelProps) {
   const templates = useTestingStore((state) => state.templates);
   const templatesLoading = useTestingStore((state) => state.templatesLoading);
   const templatesLoaded = useTestingStore((state) => state.templatesLoaded);
   const loadTemplates = useTestingStore((state) => state.loadTemplates);
-  const organizationId = useEditorStore((state) => state.organizationId);
-  const locked = useLockedAction();
   const [receiverFilter, setReceiverFilter] = useState(ANY_VALUE);
   const [signalFilter, setSignalFilter] = useState(ANY_VALUE);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -71,10 +63,10 @@ export function TemplatesPanel({ onDone, onCancel, onSelectTemplate }: Templates
 
   // Read afresh each time the step shows (it mounts).
   useEffect(() => {
-    loadTemplates(organizationId).catch((error: unknown) => {
+    loadTemplates().catch((error: unknown) => {
       if (failureMessage(error, "") !== null) toast.error(TEMPLATES_LOAD_FAILED_MESSAGE);
     });
-  }, [loadTemplates, organizationId]);
+  }, [loadTemplates]);
 
   const receiverTypes = useMemo(() => presentValues(templates, (template) => template.receiverType, receiverTypeLabel), [templates]);
   const signals = useMemo(() => presentValues(templates, (template) => template.signal, signalLabel), [templates]);
@@ -221,7 +213,7 @@ export function TemplatesPanel({ onDone, onCancel, onSelectTemplate }: Templates
                     </div>
                     <button
                       type="button"
-                      onClick={(event) => (locked ? locked("download a template", event.currentTarget) : void handleDownload(template))}
+                      onClick={() => void handleDownload(template)}
                       disabled={downloadingId === template.id}
                       aria-labelledby={downloadLabelId}
                       title="Download"
@@ -256,7 +248,7 @@ export function TemplatesPanel({ onDone, onCancel, onSelectTemplate }: Templates
                     </Popover>
                     <button
                       type="button"
-                      onClick={(event) => (locked ? locked("view a template's contents", event.currentTarget) : setViewing(template))}
+                      onClick={() => setViewing(template)}
                       aria-labelledby={viewLabelId}
                       title="View contents"
                       className="p-1 text-muted-foreground hover:text-brand rounded"

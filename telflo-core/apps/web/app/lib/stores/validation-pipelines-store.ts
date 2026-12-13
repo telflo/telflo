@@ -6,11 +6,12 @@ import {
   createValidationRule,
   deleteValidationPipeline,
   deleteValidationRule,
+  getValidationPipelines,
+  getValidationRules,
   updateValidationRule,
 } from "~/lib/api-client.js";
 import { readFailure } from "~/lib/stores/test-suites-store.js";
 import { abortAfter, RUNS_REQUEST_TIMEOUT_MS, type RunTarget } from "~/lib/stores/testing-store.js";
-import { readsFor } from "~/lib/workspace-reads.js";
 
 /*
  * The Validation subtab's memory: the validation pipelines and their rules, in
@@ -308,7 +309,7 @@ export const useValidationPipelinesStore = create<ValidationPipelinesState>()((s
       set({ pipelinesLoading: true, pipelinesError: null });
       const timeout = abortAfter(RUNS_REQUEST_TIMEOUT_MS);
       try {
-        const { validationPipelines } = await readsFor(target.organizationId).getValidationPipelines(target.organizationId, target.configurationId, target.versionId, {
+        const { validationPipelines } = await getValidationPipelines(target.organizationId, target.configurationId, target.versionId, {
           signal: timeout.signal,
         });
         if (!current(target, at) || thisRead !== pipelinesRead) return;
@@ -342,7 +343,7 @@ export const useValidationPipelinesStore = create<ValidationPipelinesState>()((s
         rulesErrorByPipeline: without(state.rulesErrorByPipeline, validationPipelineId),
       }));
       const timeout = abortAfter(RUNS_REQUEST_TIMEOUT_MS);
-      const reading = readsFor(target.organizationId).getValidationRules(target.organizationId, target.configurationId, target.versionId, validationPipelineId, {
+      const reading = getValidationRules(target.organizationId, target.configurationId, target.versionId, validationPipelineId, {
         signal: timeout.signal,
       }).then(
         ({ rules }): ValidationRule[] | Promise<ValidationRule[]> => {

@@ -113,7 +113,7 @@ describe("ConfigurationsTable", () => {
 
     await user.click(within(row("Left Behind")).getByRole("button", { name: "Delete" }));
 
-    expect(onDelete).toHaveBeenCalledWith(ORPHANED, within(row("Left Behind")).getByRole("button", { name: "Delete" }));
+    expect(onDelete).toHaveBeenCalledWith(ORPHANED);
     expect(onOpen).not.toHaveBeenCalled();
   });
 

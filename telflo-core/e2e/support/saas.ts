@@ -4,7 +4,7 @@ import { E2E_SAAS_WEB_URL } from "./environment.js";
 /**
  * Playwright's `test` on the SaaS pair: `page` and `request` reach
  * E2E_SAAS_WEB_URL, whose web server and API run the SaaS's site values (open
- * registration, the Terms asked, the playground and the anonymous reads on),
+ * registration, the Terms asked, the anonymous reads on),
  * where the default pair runs the open source's defaults. A whole spec imports
  * it in place of
  * @playwright/test's; a single test of a default-pair spec takes

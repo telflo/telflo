@@ -16,13 +16,12 @@ import {
   type VariableErrorCode,
 } from "@telflo/contracts";
 import { abortAfter } from "~/lib/abort-after.js";
-import { ApiError, isSessionEnded, REQUEST_ABORTED } from "~/lib/api-client.js";
+import { ApiError, getFleet, getFleets, isSessionEnded, REQUEST_ABORTED } from "~/lib/api-client.js";
 import { isOrganizationGone, isTermsAcceptanceRequired } from "~/lib/configurations.js";
 import { useVisiblePolling } from "~/lib/hooks/use-visible-polling.js";
 import { isCanonicalUuid } from "~/lib/ids.js";
 import { issuePathOf } from "~/lib/issue-path.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
-import { readsFor } from "~/lib/workspace-reads.js";
 import type { AppLayoutData } from "~/routes/app-layout.js";
 
 /*
@@ -270,7 +269,7 @@ async function readFirstPages(
     track(guard);
     let page;
     try {
-      page = await readsFor(organizationId).getFleets(organizationId, { status, limit, cursor }, { signal: guard.signal });
+      page = await getFleets(organizationId, { status, limit, cursor }, { signal: guard.signal });
     } finally {
       guard.clear();
     }
@@ -512,8 +511,7 @@ export function useFleetsList({ status }: { status: FleetStatus | undefined }): 
     setPersonsRead("more");
     const guard = abortAfter(FLEET_READ_TIMEOUT_MS);
     read.track(guard);
-    readsFor(listed.organizationId)
-      .getFleets(listed.organizationId, { status: listed.status, cursor: listed.nextCursor }, { signal: guard.signal })
+    getFleets(listed.organizationId, { status: listed.status, cursor: listed.nextCursor }, { signal: guard.signal })
       .then(
         (page) => {
           if (!read.isCurrent()) return;
@@ -677,8 +675,7 @@ export function useFleet(fleetId: string): FleetRead {
     setReading(true);
     const guard = abortAfter(FLEET_READ_TIMEOUT_MS);
     read.track(guard);
-    readsFor(organizationId)
-      .getFleet(organizationId, id, { signal: guard.signal })
+    getFleet(organizationId, id, { signal: guard.signal })
       .then(
         (fleet) => {
           if (!read.isCurrent()) return;
@@ -718,7 +715,7 @@ export function useFleet(fleetId: string): FleetRead {
     const guard = abortAfter(FLEET_READ_TIMEOUT_MS);
     read.track(guard);
     try {
-      const fleet = await readsFor(organizationId).getFleet(organizationId, id, { signal: guard.signal });
+      const fleet = await getFleet(organizationId, id, { signal: guard.signal });
       if (read.isCurrent()) show({ organizationId, fleetId: id, kind: "loaded", fleet, read: read.number });
     } catch (error) {
       if (!read.isCurrent()) return;

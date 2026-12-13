@@ -257,7 +257,7 @@ export function AcceptInvitation({ visitor, providers, terms }: AcceptInvitation
             }
           }
           useUserStore.getState().clear();
-          // PostHog reset, and the staged playground edit removed.
+          // PostHog reset.
           signedOutInThisBrowser();
           setError(null);
           await revalidator.revalidate();

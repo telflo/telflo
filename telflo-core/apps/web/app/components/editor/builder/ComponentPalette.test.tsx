@@ -10,9 +10,6 @@ import * as apiClient from "~/lib/api-client.js";
 import { corpusText } from "~/lib/graph/corpus/corpus.js";
 import { componentKey } from "~/lib/graph/node-operations.js";
 import { componentPalette } from "~/lib/graph/palette.js";
-import { PLAYGROUND_CATALOGUE } from "~/lib/playground/catalogue.js";
-import { PlaygroundContext } from "~/lib/playground/context.js";
-import { sampleVisitor } from "~/lib/playground/sample/types.js";
 import { resetCollectorCatalogue, useCollectorCatalogueStore } from "~/lib/stores/collector-catalogue-store.js";
 import { useEditorStore } from "~/lib/stores/editor-store.js";
 import { builderStore, openText } from "~/test/builder-store.js";
@@ -285,24 +282,5 @@ service:
     expect(screen.queryByText("Jaeger")).not.toBeInTheDocument();
     expect(keys()).toContain("receivers.jaeger");
     expect(builderStore().text).toBe(text);
-  });
-});
-
-describe("ComponentPalette in the playground", () => {
-  it("shows every component, even with a catalog this tab read on a signed-in page that would narrow it", () => {
-    seedCatalogue([...CATALOGUE, SMALL]);
-    openOf(SMALL.id, "2.36.0");
-    const value = { visitor: sampleVisitor(), lock: () => undefined, catalogue: PLAYGROUND_CATALOGUE, openSignInToSave: () => undefined };
-
-    const { container } = render(
-      <PlaygroundContext.Provider value={value}>
-        <ComponentPalette />
-      </PlaygroundContext.Provider>,
-    );
-
-    expect(container.querySelectorAll('[draggable="true"]')).toHaveLength(componentPalette.length);
-    // The same store, outside the playground, narrows it.
-    const outside = render(<ComponentPalette />);
-    expect(outside.container.querySelectorAll('[draggable="true"]')).toHaveLength(11);
   });
 });

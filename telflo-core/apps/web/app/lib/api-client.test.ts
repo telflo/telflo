@@ -1288,86 +1288,6 @@ describe("getFlows and getFlow", () => {
   });
 });
 
-describe("validateAnonymously", () => {
-  const route = "POST /api/public/v1/validate/anonymous";
-
-  it("posts the text in the body only, to the exact path with no query, with the CSRF header", async () => {
-    // A marker in the visitor's text: checked by booleans only, never printed.
-    const canary = `zq-anonymous-${crypto.randomUUID()}`;
-    const yaml = `receivers:\n  otlp: {}\n# ${canary}\n`;
-    serve({ [route]: () => ({ status: 200, body: { valid: true, collectorVersion: "0.162.0", errors: [] } }) });
-
-    const answer = await client.validateAnonymously({ yaml, distribution: "otelcol-contrib", collectorVersion: "0.162.0" });
-
-    expect(answer).toEqual({ valid: true, collectorVersion: "0.162.0", errors: [] });
-    expect(api.requests).toHaveLength(1);
-    const [request] = api.requests;
-    expect(`${request!.method} ${request!.url}`).toBe(route);
-    expect(request!.url.includes("?")).toBe(false);
-    expect(request!.headers["x-telflo-csrf"]).toBe("1");
-    expect(JSON.stringify(request!.body).includes(canary)).toBe(true);
-    // The text is in the body only: no header and no part of the address carries it.
-    expect(request!.url.includes(canary)).toBe(false);
-    expect(Object.values(request!.headers).some((value) => value.includes(canary))).toBe(false);
-    expect(Object.keys(request!.body as Record<string, unknown>).sort()).toEqual(["collectorVersion", "distribution", "yaml"]);
-    expect(sessionEnded).not.toHaveBeenCalled();
-  });
-
-  it("answers a 429 as rate_limited with its Retry-After, and ends no session", async () => {
-    serve({
-      [route]: () => ({ status: 429, headers: { "retry-after": "3" }, body: { error: { code: "rate_limited", message: "Too many requests." } } }),
-    });
-    await expect(client.validateAnonymously({ yaml: "receivers: {}\n" })).rejects.toMatchObject({ code: "rate_limited", retryAfterSeconds: 3 });
-    expect(sessionEnded).not.toHaveBeenCalled();
-  });
-});
-
-describe("getPublishedFlows and getPublishedFlow", () => {
-  /** A flow as the open read answers it: in full but its id, published, sortOrder and createdAt. */
-  const published = (flow: typeof TAIL_SAMPLING) => {
-    const { id: _id, published: _published, sortOrder: _sortOrder, createdAt: _createdAt, ...rest } = flow;
-    return rest;
-  };
-
-  it("lists the published flows from the open route, with no CSRF header, parsed with the contract", async () => {
-    const route = "GET /api/v1/published-flows";
-    serve({ [route]: () => ({ status: 200, body: { flows: [published(TAIL_SAMPLING)] } }) });
-
-    expect(await client.getPublishedFlows()).toEqual({ flows: [published(TAIL_SAMPLING)] });
-    const [request] = api.seen(route);
-    expect(request!.headers["x-telflo-csrf"]).toBeUndefined();
-  });
-
-  it("reads one by its slug, encoded into the path", async () => {
-    serve({ "GET /api/v1/published-flows/a%2Fb": () => ({ status: 200, body: { flow: published(TAIL_SAMPLING) } }) });
-
-    expect(await client.getPublishedFlow("a/b")).toEqual({ flow: published(TAIL_SAMPLING) });
-  });
-
-  it("rejects with flow_not_found for a hidden or unknown slug, and rate_limited with its Retry-After", async () => {
-    serve({
-      [`GET /api/v1/published-flows/${HIDDEN.slug}`]: () => ({
-        status: 404,
-        body: { error: { code: "flow_not_found", message: "Flow not found" } },
-      }),
-      "GET /api/v1/published-flows": () => ({
-        status: 429,
-        headers: { "retry-after": "12" },
-        body: { error: { code: "rate_limited", message: "Too many attempts. Please wait and try again." } },
-      }),
-    });
-
-    await expect(client.getPublishedFlow(HIDDEN.slug)).rejects.toMatchObject({ code: "flow_not_found" });
-    await expect(client.getPublishedFlows()).rejects.toMatchObject({ code: "rate_limited", retryAfterSeconds: 12 });
-  });
-
-  it("reports a flow in full (with its id and published) as unexpected_response: the open read's shape is strict", async () => {
-    serve({ "GET /api/v1/published-flows": () => ({ status: 200, body: { flows: [TAIL_SAMPLING] } }) });
-
-    await expect(client.getPublishedFlows()).rejects.toMatchObject({ code: "unexpected_response" });
-  });
-});
-
 describe("the product admin's flows writes", () => {
   const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, source: _source, authorUrl: _authorUrl, ...fields } =
     TAIL_SAMPLING;
@@ -3620,14 +3540,11 @@ describe("refreshing an expired access token", () => {
   it("refreshes once on access_token_expired, then retries the request and resolves with its parsed body", async () => {
     expiredSession();
 
-    window.localStorage.setItem("telflo-playground-staged-edit", JSON.stringify({ version: 1 }));
     expect(await client.getCurrentUser()).toEqual(CURRENT_USER);
     expect(api.requests.map((request) => `${request.method} ${request.url}`)).toEqual([ME, REFRESH, ME]);
     expect(sessionEnded).not.toHaveBeenCalled();
+    // A refreshed session isn't a sign-out.
     expect(analytics.signedOutLocally).not.toHaveBeenCalled();
-    // A refreshed session isn't a sign-out: the staged edit stays.
-    expect(window.localStorage.getItem("telflo-playground-staged-edit") !== null).toBe(true);
-    window.localStorage.removeItem("telflo-playground-staged-edit");
   });
 
   it("doesn't refresh on a 401 unauthenticated: it rejects with that code and ends the session once", async () => {
@@ -3731,8 +3648,6 @@ describe("refreshing an expired access token", () => {
   });
 
   it("a refresh answering 401 ends the session once, and every waiting request rejects with unauthenticated", async () => {
-    // A staged playground edit: a session the server ended counts as a sign-out.
-    window.localStorage.setItem("telflo-playground-staged-edit", JSON.stringify({ version: 1 }));
     const refreshGate = deferred();
     expiredSession({ refresh: UNAUTHENTICATED, refreshGate: refreshGate.promise });
 
@@ -3751,9 +3666,8 @@ describe("refreshing an expired access token", () => {
       expect((outcome as PromiseRejectedResult).reason).toMatchObject({ code: "unauthenticated" });
     }
     expect(sessionEnded).toHaveBeenCalledTimes(1);
-    // PostHog forgets the user, once, and the staged playground edit goes.
+    // A session the server ended counts as a sign-out: PostHog forgets the user, once.
     expect(analytics.signedOutLocally).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem("telflo-playground-staged-edit") !== null).toBe(false);
     expect(api.seen(REFRESH)).toHaveLength(1);
     // Nothing is retried after a refused refresh.
     expect(api.seen(ME)).toHaveLength(3);

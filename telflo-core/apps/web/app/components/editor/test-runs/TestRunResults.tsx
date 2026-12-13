@@ -28,15 +28,14 @@ import { toast } from "sonner";
 import { Button } from "~/components/ui/button.js";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog.js";
 import { HelpPopover } from "~/components/ui/help-popover.js";
+import { getTestRunFile, getValidationPipelines } from "~/lib/api-client.js";
 import { downloadBlob } from "~/lib/download.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useEditorStore } from "~/lib/stores/editor-store.js";
 import { abortAfter, isRunActive, RUNS_REQUEST_TIMEOUT_MS, useTestingStore, type RunTarget } from "~/lib/stores/testing-store.js";
 import { sameTarget } from "~/lib/stores/validation-pipelines-store.js";
 import type { RuleCandidate } from "~/lib/test-runs/diff-rule-detection.js";
 import { decodeFileText } from "~/lib/test-runs/json-format.js";
 import { failureMessage } from "~/lib/test-runs/messages.js";
-import { readsFor } from "~/lib/workspace-reads.js";
 import { recordContextForSignal } from "../validation-pipelines/rule-builder-shapes.js";
 import { RuleEditorDialog, type RulePrefill } from "../validation-pipelines/RuleEditorDialog.js";
 import { CompareViewerDialog } from "./CompareViewerDialog.js";
@@ -403,14 +402,8 @@ interface RuleDraft {
  * - Compare closed with Escape or Close gives the focus back to the Compare
  *   link while it can be pressed, else the list's selected row (with no Radix
  *   trigger, Radix's own went to the body).
- * - in the playground, the run's files are the sample's (`readsFor`: its
- *   input and output open, viewed and downloaded, as reads), and Compare
- *   opens the sign-up prompt at its link (`useLockedAction`). Compare's
- *   pipeline lookup reads through `readsFor` too: unreachable there, a
- *   backstop.
  */
 export function TestRunResults({ run, focusFallback, onRuleEditorShown }: TestRunResultsProps) {
-  const locked = useLockedAction();
   const organizationId = useEditorStore((state) => state.organizationId);
   const shownConfigurationId = useEditorStore((state) => state.configuration?.id ?? null);
   const shownVersionId = useEditorStore((state) => state.version?.id ?? null);
@@ -492,7 +485,7 @@ export function TestRunResults({ run, focusFallback, onRuleEditorShown }: TestRu
       const key = `${detail.id}:${file}`;
       const cached = files.current.get(key);
       if (cached !== undefined) return cached;
-      const read = readsFor(organizationId).getTestRunFile(organizationId, detail.configurationId, detail.versionId, detail.id, file);
+      const read = getTestRunFile(organizationId, detail.configurationId, detail.versionId, detail.id, file);
       files.current.set(key, read);
       read.catch(() => files.current.delete(key));
       return read;
@@ -548,7 +541,7 @@ export function TestRunResults({ run, focusFallback, onRuleEditorShown }: TestRu
     setLookingUp(index);
     const timeout = abortAfter(RUNS_REQUEST_TIMEOUT_MS);
     try {
-      const { validationPipelines } = await readsFor(organizationId).getValidationPipelines(organizationId, ended.configurationId, ended.versionId, {
+      const { validationPipelines } = await getValidationPipelines(organizationId, ended.configurationId, ended.versionId, {
         signal: timeout.signal,
       });
       if (at !== lookupSession.current) return;
@@ -691,10 +684,6 @@ export function TestRunResults({ run, focusFallback, onRuleEditorShown }: TestRu
                   : "Compare requires an OTLP input"
             }
             onClick={() => {
-              if (locked) {
-                locked("compare a run's input and output", compareLinkRef.current);
-                return;
-              }
               comparingForEditor.current = false;
               setViewer("compare");
             }}

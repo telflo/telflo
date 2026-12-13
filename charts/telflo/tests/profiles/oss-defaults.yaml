@@ -4,7 +4,6 @@
 publicUrl: https://telflo.example.com
 site:
   registration: invite-only
-  playground: false
   anonymousValidate: false
   publicFlows: false
   emailNotifications: false

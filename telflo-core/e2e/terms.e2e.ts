@@ -1,6 +1,6 @@
 import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from "@telflo/contracts";
 import { expect, type Page } from "@playwright/test";
-// The SaaS pair: open registration, the Terms, the playground and the anonymous reads.
+// The SaaS pair: open registration, the Terms and the anonymous reads.
 import { test } from "./support/saas.js";
 import { E2E_SAAS_WEB_URL } from "./support/environment.js";
 import { findIdentities, findUsersByEmail, seedUser, uniqueEmail } from "./support/database.js";

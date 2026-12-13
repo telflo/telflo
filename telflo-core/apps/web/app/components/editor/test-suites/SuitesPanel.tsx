@@ -2,7 +2,6 @@ import type { TestDefinition, TestSuite } from "@telflo/contracts";
 import { FlaskConical, Loader2, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HelpPopover } from "~/components/ui/help-popover.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useEditorStore } from "~/lib/stores/editor-store.js";
 import { isAlreadyGone, useTestSuitesStore } from "~/lib/stores/test-suites-store.js";
 import type { PlayAllMode, RunTarget } from "~/lib/stores/testing-store.js";
@@ -35,10 +34,6 @@ interface SuitesPanelProps {
  *   suites", or the API's words for a refusal);
  * - Play one and the Play alls are the Testing tab's (`onPlayOne`,
  *   `onPlayAll`), held as every Play is (SuiteCard);
- * - in the playground, every action that would change or run something is
- *   locked at its button (`useLockedAction`): Add suite opens the sign-up
- *   prompt, as SuiteCard's buttons do; the suites and their definitions read
- *   from the sample;
  * - closing the suite dialog gives the focus back to its opener (Add suite,
  *   Edit suite), and a suite deleted gives it to the next card's header, else
  *   the previous one's, else Add suite, and a confirmation closed without a
@@ -50,7 +45,6 @@ interface SuitesPanelProps {
  * - nothing here sends an analytics event, and no name reaches an attribute.
  */
 export function SuitesPanel({ onPlayOne, onPlayAll, onDialogShown }: SuitesPanelProps) {
-  const locked = useLockedAction();
   const organizationId = useEditorStore((state) => state.organizationId);
   const configurationId = useEditorStore((state) => state.configuration?.id ?? null);
   const versionId = useEditorStore((state) => state.version?.id ?? null);
@@ -175,7 +169,7 @@ export function SuitesPanel({ onPlayOne, onPlayAll, onDialogShown }: SuitesPanel
         <button
           ref={addRef}
           type="button"
-          onClick={locked ? (event) => locked("create a test suite", event.currentTarget) : openCreate}
+          onClick={openCreate}
           aria-label="Add suite"
           title="Add suite"
           className="inline-flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 transition-colors"

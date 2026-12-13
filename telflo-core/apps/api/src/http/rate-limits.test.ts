@@ -74,7 +74,7 @@ describe("RATE_LIMITS", () => {
     for (const key of ["libraryFileDownloadsPerUser", "libraryFileLinksPerUser", "libraryLinksPerIp", "libraryLinkDownloadsPerLink"] as const) {
       expect(TEST_RATE_LIMITS[key]).toEqual({ max: 1_000_000, windowMs: MINUTE_MS });
     }
-    // The playground's browser tests read the open flow list and slugs from one address.
+    // The browser tests read the open flow list and slugs from one address.
     expect(TEST_RATE_LIMITS.publishedFlowReadsPerIp).toEqual({ max: 1_000_000, windowMs: MINUTE_MS });
   });
 });

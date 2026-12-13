@@ -36,7 +36,6 @@ import { PipelineGroupNode } from "./nodes/PipelineGroupNode.js";
 import { ProcessorNode } from "./nodes/ProcessorNode.js";
 import { ReceiverNode } from "./nodes/ReceiverNode.js";
 import { CANVAS_GRID_SIZE } from "~/lib/graph/constants.js";
-import { usePlayground } from "~/lib/playground/context.js";
 import type { OTelEdge, OTelNode } from "~/lib/graph/types.js";
 import {
   selectCollectorValidation,
@@ -184,12 +183,9 @@ function FlowCanvas({
   const graph = useEditorStore((state) => state.graph);
   const layoutRevision = useEditorStore((state) => state.layoutRevision);
 
-  // The playground's surfaces remember nothing in storage beyond their own
-  // named keys: no viewport read or written.
-  const remembers = usePlayground() === null;
   // Read once, at mount, so React Flow's first paint is already at the
   // remembered viewport (no zoom flicker on load).
-  const [initialViewport] = useState(() => (remembers ? readViewport(versionId) : null));
+  const [initialViewport] = useState(() => readViewport(versionId));
   const instance = useRef<ReactFlowInstance<OTelNode, OTelEdge> | null>(null);
   const edges = useMemo(() => displayedEdges(graph), [graph]);
   const nodes = useMemo(() => graph.nodes.map(displayedNode), [graph.nodes]);
@@ -220,11 +216,10 @@ function FlowCanvas({
   );
   const onMove = useCallback(
     (_event: unknown, viewport: Viewport) => {
-      if (!remembers) return;
       if (saveTimer.current !== null) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => writeViewport(versionId, viewport), VIEWPORT_SAVE_DELAY_MS);
     },
-    [versionId, remembers],
+    [versionId],
   );
 
   const onDragOver = useCallback(

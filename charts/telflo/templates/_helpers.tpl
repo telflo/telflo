@@ -217,7 +217,7 @@ envLiteral the quoted value.
 {{- end }}
 
 {{/*
-The site's variables, the same thirteen on the API and the web app, from
+The site's variables, the same twelve on the API and the web app, from
 site.* (every one rendered, so both pods always agree, an empty value
 included). Each value is literal (envLiteral). The guards refuse a value of
 another type (a null one included); even so, nothing here renders Go's
@@ -229,8 +229,6 @@ the caller: nindent 12 under a container's env.
 {{- $terms := ternary $site.terms dict (kindIs "map" $site.terms) -}}
 - name: TELFLO_REGISTRATION
   value: {{ include "telflo.siteString" $site.registration }}
-- name: TELFLO_PLAYGROUND
-  value: {{ include "telflo.siteBool" $site.playground }}
 - name: TELFLO_ANONYMOUS_VALIDATE
   value: {{ include "telflo.siteBool" $site.anonymousValidate }}
 - name: TELFLO_PUBLIC_FLOWS
@@ -410,7 +408,7 @@ map here, its values then refused one by one.
 {{- fail "site.terms must be a map of version, termsUrl, privacyUrl and cookiePolicyUrl" }}
 {{- end }}
 {{- $terms := default dict $site.terms }}
-{{- range $key := list "playground" "anonymousValidate" "publicFlows" "emailNotifications" "userFeedback" "learning" "userAdmin" }}
+{{- range $key := list "anonymousValidate" "publicFlows" "emailNotifications" "userFeedback" "learning" "userAdmin" }}
 {{- if not (kindIs "bool" (index $site $key)) }}
 {{- fail (printf "site.%s must be true or false, not null or another type" $key) }}
 {{- end }}
@@ -419,9 +417,6 @@ map here, its values then refused one by one.
 {{- if not (kindIs "string" $value) }}
 {{- fail (printf "%s must be a string, not null or another type" $path) }}
 {{- end }}
-{{- end }}
-{{- if and $site.playground (not (and $site.anonymousValidate $site.publicFlows)) }}
-{{- fail "site.playground needs site.anonymousValidate and site.publicFlows true: the playground uses both" }}
 {{- end }}
 {{- $siteUrl := "^(https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?([/?#][A-Za-z0-9._~%!$&()*+,;=:@/?#-]*)?|/([A-Za-z0-9._~%!$&()*+,;=:@?#-][A-Za-z0-9._~%!$&()*+,;=:@/?#-]*)?)$" }}
 {{- range $path, $url := dict "site.docsUrl" $site.docsUrl "site.terms.termsUrl" $terms.termsUrl "site.terms.privacyUrl" $terms.privacyUrl "site.terms.cookiePolicyUrl" $terms.cookiePolicyUrl }}
@@ -614,7 +609,7 @@ site may answer it), the entries of its public/ folder, and api, assets
 for those typed without /api/). One line, sorted: a render case holds it
 equal to those sources.
 */}}
-{{- define "telflo.platformRoots" -}}__manifest _root.data accept-invitation api app assets check-your-email cli-auth docs editor favicon.ico fleet-management forgot-password library library-links login org-admin playground product-admin public-editor quick-deploy register reset-password schemas settings telflo-logo-dark.svg telflo-logo-full.svg variables verify-email{{- end }}
+{{- define "telflo.platformRoots" -}}__manifest _root.data accept-invitation api app assets check-your-email cli-auth docs editor favicon.ico fleet-management forgot-password library library-links login org-admin product-admin quick-deploy register reset-password schemas settings telflo-logo-dark.svg telflo-logo-full.svg variables verify-email{{- end }}
 
 {{/*
 gateway.extraRoutes as nginx locations, the file default.conf includes

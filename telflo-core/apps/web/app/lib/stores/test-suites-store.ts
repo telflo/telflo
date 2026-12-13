@@ -6,11 +6,12 @@ import {
   createTestSuite,
   deleteTestDefinition,
   deleteTestSuite,
+  getTestDefinitions,
+  getTestSuites,
   isSessionEnded,
   updateTestSuite,
 } from "~/lib/api-client.js";
 import { abortAfter, isRefusal, RUNS_REQUEST_TIMEOUT_MS, type RunTarget } from "~/lib/stores/testing-store.js";
-import { readsFor } from "~/lib/workspace-reads.js";
 
 /*
  * The Suites subtab's memory: the suites and their definitions, in a store of
@@ -188,9 +189,7 @@ export const useTestSuitesStore = create<TestSuitesState>()((set, get) => {
       set({ suitesLoading: true, suitesError: null });
       const timeout = abortAfter(RUNS_REQUEST_TIMEOUT_MS);
       try {
-        const { suites } = await readsFor(target.organizationId).getTestSuites(target.organizationId, target.configurationId, target.versionId, {
-          signal: timeout.signal,
-        });
+        const { suites } = await getTestSuites(target.organizationId, target.configurationId, target.versionId, { signal: timeout.signal });
         if (!current(target, at) || thisRead !== suitesRead) return;
         // Taken before a write made here meanwhile: read again, rather than lose the write.
         if (writesAt !== suitesWrites) return get().loadSuites(target);
@@ -222,9 +221,7 @@ export const useTestSuitesStore = create<TestSuitesState>()((set, get) => {
         definitionsErrorBySuite: without(state.definitionsErrorBySuite, suiteId),
       }));
       const timeout = abortAfter(RUNS_REQUEST_TIMEOUT_MS);
-      const reading = readsFor(target.organizationId).getTestDefinitions(target.organizationId, target.configurationId, target.versionId, suiteId, {
-        signal: timeout.signal,
-      }).then(
+      const reading = getTestDefinitions(target.organizationId, target.configurationId, target.versionId, suiteId, { signal: timeout.signal }).then(
         ({ definitions }): TestDefinition[] | Promise<TestDefinition[]> => {
           timeout.clear();
           reads.delete(suiteId);

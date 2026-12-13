@@ -11,7 +11,7 @@ import {
 } from "@telflo/contracts";
 import { abortAfter } from "~/lib/abort-after.js";
 import { ApiError, getVariableGroups } from "~/lib/api-client.js";
-import { useOrganizationForReads } from "~/lib/organization-for-reads.js";
+import { useUserStore } from "~/lib/stores/user-store.js";
 
 /*
  * Variable groups in the fleet screens: a collector's variable group is its
@@ -245,22 +245,17 @@ export function ensureVariableGroupNames(organizationId: string, wanted: readonl
 
 /**
  * The organization whose variable groups the fleet screens name and read: the
- * one `useCurrentUser()` answers (the playground's visitor first, then the
- * user store's). Inside the playground that is the sample's, which has no
- * variable groups and whose names are no playground read: it answers no names
- * and reads nothing, and a signed-in visitor's own organization never reaches
- * it: `useOrganizationForReads`, the one source for such reads.
+ * user store's, which the signed-in layout seeds; null with none.
  */
 export function useNamesOrganization(): string | null {
-  return useOrganizationForReads();
+  return useUserStore((state) => state.current?.organization.id ?? null);
 }
 
 /**
  * The names of the active organization's variable groups
  * (`useNamesOrganization`'s), by id, for the rows naming `wanted` (ids,
  * nulls skipped): read when one isn't named. A name not (yet) known is
- * absent; the row says `UNNAMED_VARIABLE_GROUP`. None inside the
- * playground, with no read.
+ * absent; the row says `UNNAMED_VARIABLE_GROUP`.
  */
 export function useVariableGroupNames(wanted: readonly (string | null | undefined)[]): ReadonlyMap<string, string> {
   const organizationId = useNamesOrganization();

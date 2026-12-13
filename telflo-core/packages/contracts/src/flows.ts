@@ -279,7 +279,7 @@ export type FlowResponse = z.infer<typeof FlowResponseSchema>;
  * A published flow as the open flow read answers it: `FlowSchema` without
  * what only the signed-in reads and the admin's table need (`id`,
  * `published`, `sortOrder`, `createdAt`). The YAML is in it, as in the
- * signed-in reads: the playground's gallery and a flow's page show it.
+ * signed-in reads.
  * Strict: nothing else is answered.
  */
 export const PublishedFlowSchema = FlowSchema.omit({ id: true, published: true, sortOrder: true, createdAt: true }).strict();

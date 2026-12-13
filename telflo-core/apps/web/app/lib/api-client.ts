@@ -57,9 +57,6 @@ import {
   ConfigurationWithVersionResponseSchema,
   ConfigurationsPageSchema,
   ConfigurationValidationResponseSchema,
-  PublicValidateResponseSchema,
-  type PublicValidateRequest,
-  type PublicValidateResponse,
   ConfigurationVersionsResponseSchema,
   CSRF_HEADER_NAME,
   EnrollmentTokenEventsPageSchema,
@@ -88,8 +85,6 @@ import {
   FlowLintResponseSchema,
   FlowResponseSchema,
   FlowsResponseSchema,
-  PublishedFlowResponseSchema,
-  PublishedFlowsResponseSchema,
   InvitationPreviewResponseSchema,
   InvitationResponseSchema,
   InvitationsResponseSchema,
@@ -178,8 +173,6 @@ import {
   type FlowLintResponse,
   type FlowResponse,
   type FlowsResponse,
-  type PublishedFlowResponse,
-  type PublishedFlowsResponse,
   type InvitationPreviewResponse,
   type InvitationRegistrationRequest,
   type InvitationResponse,
@@ -405,7 +398,6 @@ function notifySessionEnded(): void {
   // (signedOutLocally waits for it, and without analytics does nothing).
   if (!analyticsToldSessionEnded) {
     analyticsToldSessionEnded = true;
-    // And the staged playground edit goes, as at any sign-out.
     signedOutInThisBrowser();
   }
   if (sessionEndedSuspensions > 0) return;
@@ -1090,21 +1082,6 @@ export function getFlows(): Promise<FlowsResponse> {
 /** One flow by its slug, in full; 404 `flow_not_found` for one the caller may not see. */
 export function getFlow(slug: string): Promise<FlowResponse> {
   return send("GET", `/api/v1/flows/${encodeURIComponent(slug)}`, undefined, FlowResponseSchema);
-}
-
-/**
- * The open flow read: every published flow, in the gallery's order, YAML
- * included, with no session, for the playground's gallery. Called from the
- * browser only, never a server loader, so its per-address limit (60 a minute
- * over both reads, 429 `rate_limited` with Retry-After) counts the visitor.
- */
-export function getPublishedFlows(): Promise<PublishedFlowsResponse> {
-  return send("GET", "/api/v1/published-flows", undefined, PublishedFlowsResponseSchema);
-}
-
-/** One published flow by its slug, for the playground's flow page; 404 `flow_not_found` for a hidden or unknown one. */
-export function getPublishedFlow(slug: string): Promise<PublishedFlowResponse> {
-  return send("GET", `/api/v1/published-flows/${encodeURIComponent(slug)}`, undefined, PublishedFlowResponseSchema);
 }
 
 /*
@@ -2950,22 +2927,4 @@ export function dismissFeedback(feedbackId: string): Promise<undefined> {
  */
 export function createFeedback(request: CreateFeedbackRequest): Promise<CreateFeedbackResponse> {
   return send("POST", "/api/v1/feedback", request, CreateFeedbackResponseSchema);
-}
-
-/**
- * The anonymous validate (`POST /api/public/v1/validate/anonymous`), for the
- * playground and the blank public editor: the text, the distribution and the
- * pin, no session, no organization. The answer is the validator's verdict; 429
- * `rate_limited` with `Retry-After` past the route's limits (per address and
- * overall, a minute's count and checks in flight); 400
- * `collector_version_retired` or `collector_version_unknown` for a pin it
- * doesn't check; 413 `payload_too_large` past its 1 MiB body; 503
- * `validation_unavailable`. Every reply is `no-store`, and the route logs the
- * request line only: the text goes into the request body alone, never the URL.
- */
-export function validateAnonymously(
-  request: PublicValidateRequest,
-  options: { signal?: AbortSignal } = {},
-): Promise<PublicValidateResponse> {
-  return send("POST", "/api/public/v1/validate/anonymous", request, PublicValidateResponseSchema, { signal: options.signal });
 }

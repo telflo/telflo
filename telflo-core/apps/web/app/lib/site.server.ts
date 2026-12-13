@@ -3,8 +3,8 @@ import { parseSiteSettings, type SiteSettings } from "@telflo/contracts";
 /**
  * The site's switches and links, for root's loader to pass to every page:
  * the same variables the API's settings read (TELFLO_REGISTRATION,
- * TELFLO_PLAYGROUND, ..., TELFLO_TERMS_VERSION), with the same rules and
- * the open source's defaults, through the contracts' parseSiteSettings.
+ * TELFLO_ANONYMOUS_VALIDATE, ..., TELFLO_TERMS_VERSION), with the same rules
+ * and the open source's defaults, through the contracts' parseSiteSettings.
  * Read at call time, as public-url.server.ts reads its URL, so one image
  * serves the SaaS and a self-hosted install. Nothing in it is secret.
  *

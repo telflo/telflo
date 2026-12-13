@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { OrganizationVariable } from "@telflo/contracts";
 import { abortAfter } from "~/lib/abort-after.js";
 import { getOrganizationVariables } from "~/lib/api-client.js";
-import { useOrganizationForReads } from "~/lib/organization-for-reads.js";
+import { useUserStore } from "~/lib/stores/user-store.js";
 
 /*
  * The organization's variables' names, for VaultAwareInput's `$` picker, the
@@ -160,12 +160,10 @@ export interface OrgVariableNames {
  * The organization comes from the user store, which the signed-in layout
  * seeds: with none (signed out, a test rendering a form alone, a full page
  * load's first render) nothing is read and the list is empty, not loading,
- * and not `known`. Inside the playground there is none either
- * (`useOrganizationForReads`): the sample has no variables, and a
- * signed-in visitor's own organization is never read.
+ * and not `known`.
  */
 export function useOrgVariables(): OrgVariableNames {
-  const organizationId = useOrganizationForReads();
+  const organizationId = useUserStore((state) => state.current?.organization.id ?? null);
   const state = useNamesStore();
 
   useEffect(() => {

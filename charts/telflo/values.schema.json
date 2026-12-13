@@ -219,9 +219,6 @@
             "closed"
           ]
         },
-        "playground": {
-          "type": "boolean"
-        },
         "anonymousValidate": {
           "type": "boolean"
         },

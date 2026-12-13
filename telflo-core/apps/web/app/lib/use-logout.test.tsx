@@ -160,11 +160,8 @@ describe("useLogout with a read in flight", () => {
   it("with nothing in flight, logs out as before, and a later ended session goes to /login?redirectTo", async () => {
     routes[LOGOUT] = () => ({ status: 204 });
     const { client, logout } = await load();
-    // A staged playground edit: signing out removes it.
-    window.localStorage.setItem("telflo-playground-staged-edit", JSON.stringify({ version: 1 }));
 
     expect(await logout()).toBe(true);
-    expect(window.localStorage.getItem("telflo-playground-staged-edit") !== null).toBe(false);
 
     expectOnce(navigate, "/login");
     expectOnce(toast.success, "Logged out successfully");

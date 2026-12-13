@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { useMatches, useRouteLoaderData } from "react-router";
 import { DEFAULT_USER_PREFERENCES, type CurrentUserResponse, type Theme } from "@telflo/contracts";
-import { usePlaygroundVisitor } from "~/lib/playground/context.js";
 import { useUserStore } from "~/lib/stores/user-store.js";
 import type { AppLayoutData } from "~/routes/app-layout.js";
 
@@ -90,14 +89,10 @@ export function useSignedInTheme(currentUser: CurrentUserResponse | null): Theme
 /**
  * The signed-in theme for components that sit only under the signed-in layout
  * and render outside any router, such as every Monaco: the user store's, or
- * contracts' default before the store is seeded. Inside the playground, the
- * visitor's (the theme on screen), so Monaco follows the playground's toggle.
- * Reads no router hook.
+ * contracts' default before the store is seeded. Reads no router hook.
  */
 export function useAppTheme(): Theme {
-  const visitor = usePlaygroundVisitor();
-  const stored = useUserStore((state) => state.current?.preferences.theme ?? DEFAULT_USER_PREFERENCES.theme);
-  return visitor?.preferences.theme ?? stored;
+  return useUserStore((state) => state.current?.preferences.theme ?? DEFAULT_USER_PREFERENCES.theme);
 }
 
 /** What `pageTheme`'s table reads, gathered by `usePageTheme`. */

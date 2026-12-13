@@ -71,7 +71,7 @@ import { findDistribution, useCollectorDistributions } from "~/lib/stores/collec
  *   last one disables it;
  * - after a create the editor opens at `/editor/{id}`, and the dialog stays
  *   as it is, saying Creating… with Create and Back disabled, until the
- *   editor replaces the page, as the flow and playground dialogs do. Opening
+ *   editor replaces the page, as the flow dialog does. Opening
  *   the editor can take seconds on a slow connection; were the dialog to
  *   close, or to offer Create again, in that time, a click or an Enter would
  *   create a second configuration, and the editor would move to it;

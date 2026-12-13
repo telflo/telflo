@@ -1,7 +1,6 @@
 import type { TestDefinition, TestSuite } from "@telflo/contracts";
 import { ChevronDown, FastForward, Loader2, Pencil, Play, Plus, StepForward, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { isAlreadyGone, useTestSuitesStore } from "~/lib/stores/test-suites-store.js";
 import { selectIsPlayHeld, useTestingStore, type PlayAllMode, type RunTarget } from "~/lib/stores/testing-store.js";
 import { useUserStore } from "~/lib/stores/user-store.js";
@@ -43,10 +42,6 @@ const PLAY_BUTTON = `${ICON_BUTTON} disabled:opacity-40 disabled:cursor-not-allo
  *   titled "Another run is in progress", by the one hold over every Play
  *   (the person's own run on the version, a Play all under way, a single
  *   run starting);
- * - in the playground, the Play alls, Edit suite, Delete suite, a
- *   definition's Run test and delete, and Add test configuration open the
- *   sign-up prompt at their buttons (`useLockedAction`); expanding a
- *   suite reads its sample definitions;
  * - names and descriptions are text under the app's `ph-mask`, never an
  *   attribute; the buttons' labels are fixed words, each described by its
  *   suite's or definition's name, by reference to that text
@@ -59,7 +54,6 @@ const PLAY_BUTTON = `${ICON_BUTTON} disabled:opacity-40 disabled:cursor-not-allo
  *   it on the page's body).
  */
 export function SuiteCard({ target, suite, onEdit, onDelete, onPlayOne, onPlayAll, onDialogShown }: SuiteCardProps) {
-  const locked = useLockedAction();
   const [expanded, setExpanded] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<TestDefinition | null>(null);
@@ -149,9 +143,7 @@ export function SuiteCard({ target, suite, onEdit, onDelete, onPlayOne, onPlayAl
         <div className="flex items-center gap-0.5">
           <button
             type="button"
-            onClick={(event) =>
-              locked ? locked("run a test suite against your config", event.currentTarget) : onPlayAll(suite, "parallel", event.currentTarget)
-            }
+            onClick={(event) => onPlayAll(suite, "parallel", event.currentTarget)}
             disabled={held}
             aria-label="Play all tests in parallel"
             aria-describedby={suiteNameId}
@@ -162,9 +154,7 @@ export function SuiteCard({ target, suite, onEdit, onDelete, onPlayOne, onPlayAl
           </button>
           <button
             type="button"
-            onClick={(event) =>
-              locked ? locked("run a test suite against your config", event.currentTarget) : onPlayAll(suite, "serial", event.currentTarget)
-            }
+            onClick={(event) => onPlayAll(suite, "serial", event.currentTarget)}
             disabled={held}
             aria-label="Play all tests serially"
             aria-describedby={suiteNameId}
@@ -175,7 +165,7 @@ export function SuiteCard({ target, suite, onEdit, onDelete, onPlayOne, onPlayAl
           </button>
           <button
             type="button"
-            onClick={(event) => (locked ? locked("edit a test suite", event.currentTarget) : onEdit(suite, event.currentTarget))}
+            onClick={(event) => onEdit(suite, event.currentTarget)}
             aria-label="Edit suite"
             aria-describedby={suiteNameId}
             title="Edit suite"
@@ -185,7 +175,7 @@ export function SuiteCard({ target, suite, onEdit, onDelete, onPlayOne, onPlayAl
           </button>
           <button
             type="button"
-            onClick={(event) => (locked ? locked("delete a test suite", event.currentTarget) : onDelete(suite, event.currentTarget))}
+            onClick={(event) => onDelete(suite, event.currentTarget)}
             aria-label="Delete suite"
             aria-describedby={suiteNameId}
             title="Delete suite"
@@ -235,9 +225,7 @@ export function SuiteCard({ target, suite, onEdit, onDelete, onPlayOne, onPlayAl
                         <div className="flex items-center gap-0.5">
                           <button
                             type="button"
-                            onClick={(event) =>
-                              locked ? locked("run a test against your config", event.currentTarget) : onPlayOne(suite, definition, event.currentTarget)
-                            }
+                            onClick={(event) => onPlayOne(suite, definition, event.currentTarget)}
                             disabled={held}
                             aria-label="Run test"
                             aria-describedby={`${idPrefix}-definition-${definition.id}`}
@@ -249,10 +237,6 @@ export function SuiteCard({ target, suite, onEdit, onDelete, onPlayOne, onPlayAl
                           <button
                             type="button"
                             onClick={(event) => {
-                              if (locked) {
-                                locked("delete a test configuration", event.currentTarget);
-                                return;
-                              }
                               deleteOpener.current = event.currentTarget;
                               setPendingDelete(definition);
                             }}
@@ -271,7 +255,7 @@ export function SuiteCard({ target, suite, onEdit, onDelete, onPlayOne, onPlayAl
               <button
                 ref={addRef}
                 type="button"
-                onClick={(event) => (locked ? locked("add a test configuration", event.currentTarget) : setAddOpen(true))}
+                onClick={() => setAddOpen(true)}
                 className="w-full flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-brand border-t border-dashed border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />

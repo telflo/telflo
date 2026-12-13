@@ -234,8 +234,7 @@ function ComponentConfiguration({ node }: { node: OTelNode }) {
 
   return (
     // The component's settings, its instance name and its raw YAML are
-    // configuration text: replay never records the panel (the playground's
-    // or the signed-in editor's).
+    // configuration text: replay never records the panel.
     <div className="flex-1 flex flex-col p-4 overflow-y-auto ph-no-capture">
       {/* Component identity header — mirrors the canvas node card: type-tinted
           icon chip, title, Docs link, then what the component actually does. */}

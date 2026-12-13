@@ -11,7 +11,6 @@ import { Input } from "~/components/ui/input.js";
 import { Label } from "~/components/ui/label.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select.js";
 import { Textarea } from "~/components/ui/textarea.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useEditorStore } from "~/lib/stores/editor-store.js";
 import { ApiError } from "~/lib/api-client.js";
 import { isRunDuration, useTestingStore, type SelectedTestInput } from "~/lib/stores/testing-store.js";
@@ -135,7 +134,6 @@ export function TestConfigurationPanel({
   onCancel,
 }: TestConfigurationPanelProps) {
   const organizationId = useEditorStore((state) => state.organizationId);
-  const locked = useLockedAction();
   const pipelines = useEditorStore((state) => state.graph.pipelines);
   const loadFiles = useTestingStore((state) => state.loadFiles);
   const files = useTestingStore((state) => state.files);
@@ -219,7 +217,7 @@ export function TestConfigurationPanel({
         setInput(null);
         useTestingStore
           .getState()
-          .loadTemplates(organizationId)
+          .loadTemplates()
           .catch(() => undefined);
       }
     } finally {
@@ -400,8 +398,7 @@ export function TestConfigurationPanel({
               </button>
               <button
                 type="button"
-                // A pasted sample is saved as a file: locked in the playground.
-                onClick={(event) => (locked ? locked("save a pasted sample", event.currentTarget) : setStep("paste"))}
+                onClick={() => setStep("paste")}
                 className={`${optionBtnClass} flex-1 flex items-center justify-between gap-2`}
               >
                 <span>Paste Text</span>

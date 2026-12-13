@@ -5,7 +5,6 @@ import { Button } from "~/components/ui/button.js";
 import { HelpPopover } from "~/components/ui/help-popover.js";
 import { COLLECTORS_LOAD_FAILED_MESSAGE, useCollectorsPage, type CollectorsListQuery } from "~/lib/collectors.js";
 import { useReturnFocus } from "~/lib/hooks/use-return-focus.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
 import { BulkDeleteDialog } from "./BulkDeleteDialog.js";
 import { BulkMoveDialog } from "./BulkMoveDialog.js";
@@ -75,20 +74,7 @@ import { EditCollectorDialog } from "./EditCollectorDialog.js";
  * bar, else the search box. A write's reload that removes the row the focus
  * went back to moves it on the same way; a poll after a close with no write
  * never moves it.
- *
- * In the playground the details open (a read), and every write is locked
- * at its opener (`openAction`, `openBulk`): the sign-up prompt opens with
- * the action's words, and no dialog does.
  */
-
-/** The sign-up prompt's words for each collector action in the playground. */
-export const COLLECTOR_LOCKED_WORDS = {
-  edit: "edit a collector",
-  delete: "delete a collector",
-  pin: "pin collectors to a version",
-  move: "move collectors to another group",
-  bulkDelete: "delete collectors",
-} as const;
 
 const NO_SELECTION: ReadonlySet<string> = new Set();
 
@@ -158,7 +144,6 @@ export function CollectorsTab({ fleet, installStarted, onInstall, onFleetGone, o
   const { collectors, rowsRead, groups, query, pageIndex, pager } = page;
   const now = Date.now();
   const organizationId = useCurrentUser()?.organization.id ?? null;
-  const locked = useLockedAction();
 
   // Focus back to each dialog's opener, else these.
   const focus = useReturnFocus();
@@ -173,15 +158,10 @@ export function CollectorsTab({ fleet, installStarted, onInstall, onFleetGone, o
   // The details: the row opened, in the organization it was opened in; another organization closes them.
   const [details, setDetails] = useState<{ collector: Collector; organizationId: string } | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // The collector whose Edit, pressed in the details inside the playground, opens the prompt after their close.
-  const lockedEditFromDetails = useRef<Collector | null>(null);
-  // The row that opened the details: the locked Edit's prompt gives the focus back there (its own Edit is gone).
-  const detailsOpener = useRef<HTMLElement | null>(null);
   if (detailsOpen && details !== null && details.organizationId !== organizationId) setDetailsOpen(false);
   const openDetails = (collector: Collector, from: HTMLElement) => {
     if (organizationId === null) return;
     focus.opened(from, rowFallback);
-    detailsOpener.current = from;
     setDetails({ collector, organizationId });
     setDetailsOpen(true);
   };
@@ -193,10 +173,6 @@ export function CollectorsTab({ fleet, installStarted, onInstall, onFleetGone, o
   /** `from` the row's button; none from the details, whose opener carries over (`focus.handOff`). */
   const openAction = (kind: CollectorAction["kind"], collector: Collector, from?: HTMLElement) => {
     if (organizationId === null) return;
-    if (locked !== null) {
-      locked(COLLECTOR_LOCKED_WORDS[kind], from ?? detailsOpener.current);
-      return;
-    }
     if (from !== undefined) focus.opened(from, rowFallback);
     setAction({ kind, collector, organizationId });
     setActionOpen(true);
@@ -241,10 +217,6 @@ export function CollectorsTab({ fleet, installStarted, onInstall, onFleetGone, o
   const selectedRows = (collectors ?? []).filter((collector) => selected.has(collector.id));
   const openBulk = (kind: BulkAction["kind"], from: HTMLElement) => {
     if (organizationId === null || selectedRows.length === 0) return;
-    if (locked !== null) {
-      locked(COLLECTOR_LOCKED_WORDS[kind === "delete" ? "bulkDelete" : kind], from);
-      return;
-    }
     focus.opened(from, bulkFallback);
     setBulk({ kind, collectors: selectedRows, organizationId });
     setBulkOpen(true);
@@ -411,23 +383,10 @@ export function CollectorsTab({ fleet, installStarted, onInstall, onFleetGone, o
         fleetType={fleetType}
         onCollectorGone={changed}
         onEdit={(collector) => {
-          if (locked === null) {
-            focus.handOff();
-            openAction("edit", collector);
-            return;
-          }
-          // Locked in the playground: the prompt opens once the details have
-          // closed and given the focus back to the row, so the prompt's close
-          // gives it back there too (its opener, the details' Edit, is gone by
-          // then; as the Testing tab's locked Run).
-          lockedEditFromDetails.current = collector;
+          focus.handOff();
+          openAction("edit", collector);
         }}
-        onCloseAutoFocus={(event) => {
-          focus.returnFocus(event);
-          const collector = lockedEditFromDetails.current;
-          lockedEditFromDetails.current = null;
-          if (collector !== null) openAction("edit", collector);
-        }}
+        onCloseAutoFocus={focus.returnFocus}
       />
       {/* Edit and Delete take the current organization: an answer for an earlier one is dropped (useStillCurrent), and the route unmounts the tab on a switch. */}
       <EditCollectorDialog
