@@ -322,7 +322,8 @@ describe("telflo login at a terminal", () => {
     stdin.write(`${token}\r`);
     const result = await cli(["login", "--no-browser"], { stdin });
     expect(result.code).toBe(0);
-    expect(result.stderr).toBe(`${SERVER_PROMPT}\n${PASTE_PROMPT(SERVER)}\n`);
+    // The URL as typed, echoed by the prompt (it reads raw at a terminal); the token never is.
+    expect(result.stderr).toBe(`${SERVER_PROMPT}\n${SERVER}/\n${PASTE_PROMPT(SERVER)}\n`);
     expect(fake.clients.every((options) => options.baseUrl === SERVER)).toBe(true);
     expect(loadCredentials()?.server).toBe(SERVER);
   });
@@ -334,9 +335,10 @@ describe("telflo login at a terminal", () => {
     stdin.write(`${token}\r`);
     const result = await cli(["login", "--no-browser"], { stdin });
     expect(result.code).toBe(2);
-    expect(result.stderr).toBe(`${SERVER_PROMPT}\nerror: ${SERVER_NOT_HTTPS_MESSAGE}\n`);
+    expect(result.stderr).toBe(`${SERVER_PROMPT}\nhttp://telflo.example\nerror: ${SERVER_NOT_HTTPS_MESSAGE}\n`);
     expect(fake.clients).toHaveLength(0);
-    expect(stdin.rawModes).toEqual([]);
+    // The server prompt's raw read only: the token's hidden prompt never opened.
+    expect(stdin.rawModes).toEqual([true, false]);
   });
 
   it("doesn't ask for the server when the stored login names one", async () => {
@@ -436,12 +438,16 @@ describe("telflo login at a terminal", () => {
         "  1. ada@example.com (personal, admin)",
         "  2. Acme (group, contributor)",
         "Organization number:",
+        "7",
         NOT_A_CHOICE_MESSAGE,
         "Organization number:",
+        "2",
         "",
       ].join("\n"),
     );
     expect(loadCredentials()?.organizationId).toBe(GROUP);
+    // The hidden prompt, then each answer, all read raw: the console never switches to a cooked line between them.
+    expect(stdin.rawModes).toEqual([true, false, true, false, true, false]);
   });
 
   it("gives up after three answers that aren't a number listed", async () => {
