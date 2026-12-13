@@ -75,6 +75,12 @@ Telflo and delete its data, run `docker compose down -v` in the
 `telflo-compose-<version>` folder it made. The script's options, and how
 to read it before it runs, are in [docs/compose.md](docs/compose.md#in-one-command).
 
+The quick start's agent URL, `http://localhost:51234`, reaches only
+collectors running directly on this machine. For a collector in a
+container (a fleet's Docker install) on Docker Desktop, add
+`--agent-url http://host.docker.internal:51234` to the command
+([Connecting collectors](docs/compose.md#connecting-collectors)).
+
 <details>
 <summary>Run the steps by hand instead</summary>
 
