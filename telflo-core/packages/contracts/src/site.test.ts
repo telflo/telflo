@@ -4,7 +4,6 @@ import { DEFAULT_DOCS_URL, OPEN_SOURCE_SITE, parseSiteSettings, SITE_URL_PATTERN
 /** The SaaS's values (the e2e SaaS pair's and vitest.setup.ts's pins). */
 const SAAS = {
   TELFLO_REGISTRATION: "open",
-  TELFLO_PLAYGROUND: "true",
   TELFLO_ANONYMOUS_VALIDATE: "true",
   TELFLO_PUBLIC_FLOWS: "true",
   TELFLO_EMAIL_NOTIFICATIONS: "true",
@@ -31,7 +30,6 @@ describe("parseSiteSettings", () => {
   it("is the open source's defaults with nothing set", () => {
     expect(parseSiteSettings({})).toEqual({
       registration: "invite-only",
-      playground: false,
       anonymousValidate: false,
       publicFlows: false,
       emailNotifications: false,
@@ -54,7 +52,6 @@ describe("parseSiteSettings", () => {
   it("reads the SaaS's values", () => {
     expect(parseSiteSettings(SAAS)).toEqual({
       registration: "open",
-      playground: true,
       anonymousValidate: true,
       publicFlows: true,
       emailNotifications: true,
@@ -91,18 +88,7 @@ describe("parseSiteSettings", () => {
         expect(refusal({ [name]: raw })).toBe(`Environment variable ${name} must be "true" or "false"`);
       }
     }
-    expect(refusal({ TELFLO_PLAYGROUND: "on" })).toBe('Environment variable TELFLO_PLAYGROUND must be "true" or "false"');
-  });
-
-  it("refuses the playground without both anonymous validate and public flows", () => {
-    const message =
-      'Environment variable TELFLO_PLAYGROUND may be "true" only with TELFLO_ANONYMOUS_VALIDATE and TELFLO_PUBLIC_FLOWS "true" too (the playground needs both)';
-    expect(refusal({ TELFLO_PLAYGROUND: "true" })).toBe(message);
-    expect(refusal({ TELFLO_PLAYGROUND: "true", TELFLO_ANONYMOUS_VALIDATE: "true" })).toBe(message);
-    expect(refusal({ TELFLO_PLAYGROUND: "true", TELFLO_PUBLIC_FLOWS: "true" })).toBe(message);
-    expect(refusal({ TELFLO_PLAYGROUND: "true", TELFLO_ANONYMOUS_VALIDATE: "true", TELFLO_PUBLIC_FLOWS: "true" })).toBeNull();
-    // Either read alone is fine.
-    expect(refusal({ TELFLO_ANONYMOUS_VALIDATE: "true" })).toBeNull();
+    expect(refusal({ TELFLO_PUBLIC_FLOWS: "on" })).toBe('Environment variable TELFLO_PUBLIC_FLOWS must be "true" or "false"');
   });
 
   it("refuses a Terms version without both the Terms and the privacy URL", () => {

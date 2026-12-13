@@ -2,7 +2,6 @@ import { DEFAULT_USER_PREFERENCES, type EditorTabSize } from "@telflo/contracts"
 import type { editor } from "monaco-editor";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { monacoThemeFor, type TelfloMonacoTheme } from "~/lib/editor/monaco-themes.js";
-import { usePlaygroundVisitor } from "~/lib/playground/context.js";
 import { useUserStore } from "~/lib/stores/user-store.js";
 import { useAppTheme } from "~/lib/theme.js";
 
@@ -69,13 +68,10 @@ export type MonacoPreferences = {
  * › Editor's optimistic choice included), or contracts' defaults before the
  * store is seeded; the defaults live only there. Reads no router hook: the
  * editors' tests render without a data router, and the editors mount only
- * on signed-in pages, where the store holds the person. Inside the
- * playground, the visitor's: the defaults, never a signed-in visitor's own.
+ * on signed-in pages, where the store holds the person.
  */
 export function useEditorPreferences(): MonacoPreferences {
-  const visitor = usePlaygroundVisitor();
-  const stored = useUserStore((state) => state.current?.preferences.editor ?? DEFAULT_USER_PREFERENCES.editor);
-  const preferences = visitor?.preferences.editor ?? stored;
+  const preferences = useUserStore((state) => state.current?.preferences.editor ?? DEFAULT_USER_PREFERENCES.editor);
   const theme = monacoThemeFor(useAppTheme());
   const { tabSize, fontSize, lineNumbers, minimap } = preferences;
 

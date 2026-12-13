@@ -70,8 +70,8 @@ both places.
   also blanks the relay's login and CA file (`TELFLO_SMTP_USERNAME`,
   `TELFLO_SMTP_PASSWORD`, `TELFLO_SMTP_CA_FILE`) and
   `TELFLO_COOKIE_POLICY_URL`, and **pins the site's settings to the
-  SaaS's values**: registration `open`; the playground, anonymous validate
-  and public flows on; Settings › Notifications on
+  SaaS's values**: registration `open`; anonymous validate and public
+  flows on; Settings › Notifications on
   (`TELFLO_EMAIL_NOTIFICATIONS`); the user feedback, Learning and Product
   admin › Users on (`TELFLO_USER_FEEDBACK`, `TELFLO_LEARNING`,
   `TELFLO_USER_ADMIN`); the Terms at
@@ -758,63 +758,6 @@ server refuses the linked modules' real paths outside its `/@fs/` allow-list
 (403), and its config is never edited to allow them. The specs run from the
 checkout.
 
-## Browser tests with no account
-
-The playground's specs (`e2e/playground*.e2e.ts`,
-`e2e/public-editor.e2e.ts`) open their pages signed out, in a fresh context
-with no session, as a visitor does. They run on the SaaS's pair, where the
-playground is on ("Browser tests on two pairs" below):
-- **The request recorder.** `recordPlaygroundRequests(context)`
-  (`e2e/support/playground.ts`) records every request the context makes from
-  then on, across navigations, reloads and new pages: its method, origin,
-  path and kind (a document, a React Router `.data` read, anything else),
-  never its query or body (so never a visitor's text). `outside()` lists
-  every request outside the playground's invariant: an `/api/` request (the
-  path decoded as often as that changes it, the prefix in any case) not in
-  `PLAYGROUND_API_ALLOWLIST`, a document or `.data` read of a page other
-  than `/playground…` and `/public-editor`, a web-origin request by a method
-  other than GET or HEAD, or another origin (the PostHog stub only with `{
-  analytics: true }`, after consent). A test that leaves the playground on
-  purpose (the handoff's `/register`, `/login` and `/app`) calls `leave()`
-  first: nothing after it is recorded. The allowlist is exact, a method and
-  a path pattern each, a query never allowed: an allowlist, not a deny-list.
-  `apiRequests()` names the allowlisted requests seen. Every playground spec
-  asserts `outside()` is empty; the walks and most specs also assert the
-  exact set of `/api/` requests seen (`[]` where nothing validates or reads
-  the flows), and a few only that each one seen is the anonymous validate. A
-  guard test sends one request of each outside kind and expects each in
-  `outside()`. A new open route the playground calls joins the allowlist and
-  `docs/conventions/security.md` together.
-- **The address budget.** Every worker sends from one address, and the
-  test servers lift only the per-minute counts (`TEST_RATE_LIMITS`): the
-  anonymous validate's 1 in flight per address is real. Two checks at once
-  answer 200 and 429 with `Retry-After: 1`, and the client waits that long
-  and checks again ("Checking paused — try again in N s"). So specs that
-  validate run serially within their file
-  (`test.describe.configure({ mode: "serial" })`), as walks of one area
-  each, about 25 s at most with `test.slow()`; they assert the outcome
-  web-first (`config valid · v0.162.0`, an error count) and never that no
-  429 came; the countdown's test stubs the 429 with `page.route`. The open
-  flow read's 60 a minute per address is lifted in tests like the others.
-- **The tour's flag by an init script.** A test that isn't about the tour
-  opens the playground as a returning visitor:
-  `context.addInitScript` sets `telflo-playground-tour-completed` in
-  localStorage before any page script runs, so the welcome dialog never
-  opens over it. "No welcome dialog" is said only after the list has
-  arrived and about a second has passed (`expectNoWelcomeDialog`: the
-  dialog opens in an effect after the list). The public editor's Welcome
-  dialog has its own flag, `telflo-public-editor-welcome-done`.
-- **Visitor text.** The sample's own words, the page's and the test's own
-  markers are asserted as text; a visitor's text and the handoff's created
-  configuration are checked with boolean canaries (`includes` → boolean).
-  Masking is checked with `support/privacy.ts` (collect, go to
-  `about:blank`, then assert). Every editor walk also asserts that each
-  field holding a value sits inside `ph-no-capture` (`unmaskedFieldsOf`,
-  which names a field by its tag and id, never its value), and the public
-  editor's spec that browser storage holds only the named keys (the Welcome
-  dialog's flag, the theme word, the tour flags), none holding the text
-  shown or typed.
-
 ## Browser tests on two pairs
 
 The browser tests run two pairs of an API and a web dev server side by side
@@ -824,35 +767,33 @@ The browser tests run two pairs of an API and a web dev server side by side
   defaults**: every site variable is set to `""` (the API's settings and
   the dev server would otherwise fill an absent one from `.env`) but the
   docs link, which `""` would hide and which is given its default, so
-  registration is `invite-only`, the playground and the reads without
-  signing in are off, Settings › Notifications is hidden, and no Terms are
-  asked. Most specs run here.
+  registration is `invite-only`, the reads without signing in are off,
+  Settings › Notifications is hidden, and no Terms are asked. Most specs
+  run here.
 - **The SaaS's pair**, API 28081 and web 23102 (Vite's cache in
   `node_modules/.vite-e2e-saas`), runs **the SaaS's values**
-  (`e2eSaasApiEnv`, `e2eSaasWebEnv`): registration `open`; the playground,
-  anonymous validate and public flows on; Settings › Notifications on; the
+  (`e2eSaasApiEnv`, `e2eSaasWebEnv`): registration `open`; anonymous
+  validate and public flows on; Settings › Notifications on; the
   Terms at
   `E2E_SAAS_TERMS_VERSION` (`2026-01-01`) with `/home/terms-of-service`,
   `/home/privacy-policy` and `/home/cookie-policy` (nothing serves them in
   the tests). A whole spec runs here by importing
   `test` from `e2e/support/saas.ts` in place of `@playwright/test`'s
-  (`terms`, `federated-sign-in`, the five `playground*` specs,
-  `public-editor`); a single test of a default-pair spec by
+  (`terms`, `federated-sign-in`); a single test of a default-pair spec by
   `test.use({ baseURL: E2E_SAAS_WEB_URL })` in a describe of its own.
 - **The analytics web server** (23101, beside the PostHog stub) runs the
-  SaaS's values against the SaaS's API: the playground's analytics need
-  the playground and PostHog on one server.
+  SaaS's values against the SaaS's API, for the analytics tests.
 - **`e2e/site-switches.e2e.ts`** runs on the default pair, with its "on"
-  cases on the SaaS's: every switched page and route off (404, in server
-  rendering and client navigation alike) and on, `/` to `/login` or `/app`,
-  `robots.txt`, and no request to PostHog without a key.
+  cases on the SaaS's: every switched page and route off (404, on a full
+  page load) and on, `/` to `/login` or `/app`, `robots.txt`, and no
+  request to PostHog without a key.
 
 Both pairs share `telflo_platform_e2e_test`, Mailpit, the fakes and the file store.
 Playwright starts its web servers one after another, and global setup's
 teardown waits for both APIs' after-response jobs. A new spec that needs
-open registration, the Terms, the playground or a read without signing in
-runs on the SaaS's pair; one that checks the open-source behavior, on the
-default pair.
+open registration, the Terms or a read without signing in runs on the
+SaaS's pair; one that checks the open-source behavior, on the default
+pair.
 
 ## The SMTP test relay
 
@@ -1291,8 +1232,7 @@ above from "The gateway's logs" on, and `docs/development.md`, "The whole
 stack in containers"). It takes `TELFLO_SMOKE_SITE=oss|saas`, required,
 with no default; unset or anything else exits 2 before anything runs:
 - **`saas`**, the SaaS's site values: registration open with the Terms,
-  the playground, anonymous validate, the published flows and email
-  notifications on;
+  anonymous validate, the published flows and email notifications on;
 - **`oss`**, the open-source defaults, on a throwaway stack only
   (`COMPOSE_PROJECT_NAME` set and none of the three names): registration
   answers 403 `registration_not_open`; the first account comes from
@@ -1301,8 +1241,8 @@ with no default; unset or anything else exits 2 before anything runs:
   printed) and lands in its group organization as admin and product
   admin, the flag cleared by SQL afterwards (the EXIT trap too); the
   others join by invitations read from Mailpit, with no Terms; a plain
-  account's organization create answers 403; the playground, the
-  published flows and anonymous validate answer 404.
+  account's organization create answers 403; the published flows and
+  anonymous validate answer 404.
 
 Its throwaway stack is `scripts/gates/stack.sh`'s: a `git archive` copy of
 HEAD in the work folder, its compose file's host ports remapped from

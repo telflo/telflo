@@ -353,7 +353,6 @@ describe("AcceptInvitation", () => {
       const signOut = vi.spyOn(apiClient, "deleteCurrentSession").mockResolvedValue(undefined);
       const signedOutLocally = vi.spyOn(analytics, "signedOutLocally");
       const accept = vi.spyOn(apiClient, "acceptInvitation");
-      window.localStorage.setItem("telflo-playground-staged-edit", JSON.stringify({ version: 1 }));
       const other = signedInAs("someone-else@example.com");
       if (other.status === "signed_in") useUserStore.getState().setCurrent(other.currentUser);
       let visitor = other;
@@ -370,9 +369,8 @@ describe("AcceptInvitation", () => {
 
       expect(await screen.findByText("Sign in to join Group")).toBeInTheDocument();
       expect(signOut).toHaveBeenCalledTimes(1);
-      // PostHog forgets the user, as a Logout does, and the staged playground edit goes.
+      // PostHog forgets the user, as a Logout does.
       expect(signedOutLocally).toHaveBeenCalledTimes(1);
-      expect(window.localStorage.getItem("telflo-playground-staged-edit") !== null).toBe(false);
       expect(loader).toHaveBeenCalledTimes(2);
       expect(useUserStore.getState().current).toBeNull();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -387,7 +385,6 @@ describe("AcceptInvitation", () => {
         new ApiError("network_error", "Could not reach the server. Check your connection."),
       );
       const signedOutLocally = vi.spyOn(analytics, "signedOutLocally");
-      window.localStorage.setItem("telflo-playground-staged-edit", JSON.stringify({ version: 1 }));
       const { loader } = renderPage({ visitor: signedInAs("someone-else@example.com") });
 
       await userEvent.setup().click(await screen.findByRole("button", { name: "Sign out" }));
@@ -396,8 +393,6 @@ describe("AcceptInvitation", () => {
       expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
       expect(loader).toHaveBeenCalledTimes(1);
       expect(signedOutLocally).not.toHaveBeenCalled();
-      // Still signed in: the staged edit stays.
-      expect(window.localStorage.getItem("telflo-playground-staged-edit") !== null).toBe(true);
     });
   });
 

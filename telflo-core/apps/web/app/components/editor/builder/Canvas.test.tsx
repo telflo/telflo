@@ -4,13 +4,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { Canvas, MANUAL_EDIT_OVERLAY_MESSAGE, UNREADABLE_OVERLAY_MESSAGE } from "./Canvas.js";
 import { answerValidation, attributeValues, REFUSAL } from "~/test/validation.js";
-import { PALETTE_DRAG_TYPE, VIEWPORT_SAVE_DELAY_MS, VIEWPORT_STORAGE_KEY, writeViewport } from "./canvas-handlers.js";
+import { PALETTE_DRAG_TYPE, VIEWPORT_STORAGE_KEY, writeViewport } from "./canvas-handlers.js";
 import { corpusText } from "~/lib/graph/corpus/corpus.js";
 import { componentKey } from "~/lib/graph/node-operations.js";
 import { findPaletteEntry } from "~/lib/graph/palette.js";
 import type { OTelNode } from "~/lib/graph/types.js";
-import { PlaygroundContext } from "~/lib/playground/context.js";
-import { sampleVisitor } from "~/lib/playground/sample/types.js";
 import { useEditorStore } from "~/lib/stores/editor-store.js";
 import { GROUP_ID, MINE, PUBLISHED_FIELDS, versionFixture } from "~/test/configurations.js";
 import { installReactFlowMocks } from "~/test/react-flow-jsdom.js";
@@ -552,28 +550,6 @@ describe("the viewport", () => {
       const saved = JSON.parse(window.localStorage.getItem(VIEWPORT_STORAGE_KEY)!)[VERSION_ID];
       expect(saved.zoom).toBeGreaterThan(1.25);
     });
-  });
-
-  it("inside the playground, neither opens at a remembered viewport nor remembers one", async () => {
-    open(corpusText("starter.yaml"));
-    writeViewport(VERSION_ID, { x: 12, y: -40, zoom: 1.25 });
-    const before = window.localStorage.getItem(VIEWPORT_STORAGE_KEY);
-    const value = { visitor: sampleVisitor(), lock: () => undefined, catalogue: [], openSignInToSave: () => undefined };
-    render(
-      <PlaygroundContext.Provider value={value}>
-        <div style={{ width: "1200px", height: "800px" }}>
-          <Canvas />
-        </div>
-      </PlaygroundContext.Provider>,
-    );
-    await settle();
-    expect(viewportTransform()).not.toBe("translate(12px,-40px) scale(1.25)");
-    fireEvent.click(screen.getByRole("button", { name: "Zoom In" }));
-    // Past the save's delay, by which a signed-in zoom is written (the test above).
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, VIEWPORT_SAVE_DELAY_MS * 2));
-    });
-    expect(window.localStorage.getItem(VIEWPORT_STORAGE_KEY)).toBe(before);
   });
 
   it("opens another version at its own viewport", async () => {

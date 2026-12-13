@@ -3,7 +3,7 @@ import { useRevalidator } from "react-router";
 import { toast } from "sonner";
 import type { Collector, CollectorGroup, CollectorsPage, FleetSummary } from "@telflo/contracts";
 import { abortAfter } from "~/lib/abort-after.js";
-import { isSessionEnded, type CollectorsQuery } from "~/lib/api-client.js";
+import { getCollectorGroups, getCollectors, isSessionEnded, type CollectorsQuery } from "~/lib/api-client.js";
 import { isOrganizationGone, isTermsAcceptanceRequired } from "~/lib/configurations.js";
 import {
   FLEET_READ_TIMEOUT_MS,
@@ -15,7 +15,6 @@ import {
 } from "~/lib/fleets.js";
 import { useVisiblePolling } from "~/lib/hooks/use-visible-polling.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
-import { readsFor } from "~/lib/workspace-reads.js";
 
 /*
  * A server fleet's Collectors tab's data: one page of the fleet's collectors
@@ -128,11 +127,10 @@ async function readCollectors(
   signal: AbortSignal,
   isCurrent: () => boolean,
 ): Promise<ReadOutcome> {
-  const reads = readsFor(organizationId);
-  const readPage = (position: Position) => reads.getCollectors(organizationId, fleetId, requestOf(position), { signal });
+  const readPage = (position: Position) => getCollectors(organizationId, fleetId, requestOf(position), { signal });
   const [pageResult, groupsResult] = await Promise.allSettled([
     readPage(start),
-    reads.getCollectorGroups(organizationId, fleetId, { signal }),
+    getCollectorGroups(organizationId, fleetId, { signal }),
   ]);
   if (!isCurrent()) return { kind: "superseded" };
   const groupsAnswer = settledOf(groupsResult);

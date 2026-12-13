@@ -121,22 +121,8 @@ const VERSION_HISTORY: DriveStep = {
 const ADD_PIPELINE_DESCRIPTION =
   "Need another pipeline? Click here to create one. Each pipeline groups receivers, processors, and exporters for a specific signal type.";
 
-/**
- * What a tour holds beyond its fixed steps. `versionHistory` (default true)
- * ends it on the version picker; an editor without one (the blank
- * public editor) leaves that step out.
- */
-export interface EditorTourOptions {
-  versionHistory?: boolean;
-}
-
-/** The last steps: the toolbar's actions, then the version picker where the editor has one. */
-function closingSteps({ versionHistory = true }: EditorTourOptions): DriveStep[] {
-  return versionHistory ? [TOOLBAR_ACTIONS, VERSION_HISTORY] : [TOOLBAR_ACTIONS];
-}
-
 /** The steps for a canvas that already has components. */
-export function stepsWithComponents(options: EditorTourOptions = {}): DriveStep[] {
+export function stepsWithComponents(): DriveStep[] {
   return [
     {
       element: '[data-tour-step="toolbox"]',
@@ -208,12 +194,13 @@ export function stepsWithComponents(options: EditorTourOptions = {}): DriveStep[
         switchTab("config");
       },
     },
-    ...closingSteps(options),
+    TOOLBAR_ACTIONS,
+    VERSION_HISTORY,
   ];
 }
 
 /** The steps for an empty canvas. */
-export function stepsEmpty(options: EditorTourOptions = {}): DriveStep[] {
+export function stepsEmpty(): DriveStep[] {
   return [
     {
       element: '[data-tour-step="toolbox"]',
@@ -254,7 +241,8 @@ export function stepsEmpty(options: EditorTourOptions = {}): DriveStep[] {
         align: "center",
       },
     },
-    ...closingSteps(options),
+    TOOLBAR_ACTIONS,
+    VERSION_HISTORY,
   ];
 }
 
@@ -263,10 +251,9 @@ export function stepsEmpty(options: EditorTourOptions = {}): DriveStep[] {
  * Closing it or finishing it leaves the Configuration tab showing with
  * nothing selected, and marks it completed. The function returned stops it:
  * a pending start is canceled, and a running tour is taken down without
- * being marked completed (the page is going). `options` as the steps take
- * them: `{ versionHistory: false }` where the editor has no version picker.
+ * being marked completed (the page is going).
  */
-export function startEditorTour(options: EditorTourOptions = {}): () => void {
+export function startEditorTour(): () => void {
   if (typeof window === "undefined") return () => undefined;
   let running: Driver | null = null;
   const timer = window.setTimeout(() => {
@@ -291,7 +278,7 @@ export function startEditorTour(options: EditorTourOptions = {}): () => void {
         running = null;
         tour.destroy();
       },
-      steps: hasComponents() ? stepsWithComponents(options) : stepsEmpty(options),
+      steps: hasComponents() ? stepsWithComponents() : stepsEmpty(),
     });
     running = tour;
     tour.drive();

@@ -3,12 +3,11 @@ import { useRevalidator } from "react-router";
 import { toast } from "sonner";
 import type { CollectorGroup } from "@telflo/contracts";
 import { abortAfter } from "~/lib/abort-after.js";
-import { isSessionEnded } from "~/lib/api-client.js";
+import { getCollectorGroups, isSessionEnded } from "~/lib/api-client.js";
 import { isOrganizationGone, isTermsAcceptanceRequired } from "~/lib/configurations.js";
 import { FLEET_READ_TIMEOUT_MS, FLEETS_POLL_INTERVAL_MS, isFleetGone, useReadOrder, useTermsRequired } from "~/lib/fleets.js";
 import { useVisiblePolling } from "~/lib/hooks/use-visible-polling.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
-import { readsFor } from "~/lib/workspace-reads.js";
 
 /*
  * A server fleet's Groups tab's data: the fleet's groups, the Default group
@@ -162,7 +161,7 @@ export function useGroupsTab(fleetId: string, { onFleetGone, quiet = false }: Gr
       const guard = abortAfter(FLEET_READ_TIMEOUT_MS);
       read.track(guard);
       try {
-        const answer: Answer = await readsFor(organization).getCollectorGroups(organization, fleetId, { signal: guard.signal }).then(
+        const answer: Answer = await getCollectorGroups(organization, fleetId, { signal: guard.signal }).then(
           ({ groups }) => ({ ok: true, groups }),
           (error: unknown) => ({ ok: false, error }),
         );

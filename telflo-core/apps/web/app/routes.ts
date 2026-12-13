@@ -9,22 +9,6 @@ export default [
   route("verify-email", "routes/verify-email.tsx"),
   route("forgot-password", "routes/forgot-password.tsx"),
   route("reset-password", "routes/reset-password.tsx"),
-  // The playground: a sample workspace for a visitor with no account,
-  // outside the signed-in layout. The shell's pages are the layout's
-  // children; the fleet pages follow the platform's one fleet page, the
-  // per-kind fleet paths redirecting there. The full-screen editor is
-  // outside the shell, and the blank public editor outside the playground.
-  route("playground", "routes/playground.tsx", [
-    index("routes/playground._index.tsx"),
-    route("flows", "routes/playground.flows.tsx"),
-    route("flows/:slug", "routes/playground.flows.$slug.tsx"),
-    route("fleet-management", "routes/playground.fleet-management.tsx"),
-    route("fleet-management/server/:fleetId", "routes/playground.fleet-management.server.$fleetId.tsx"),
-    route("fleet-management/k8s/:fleetId", "routes/playground.fleet-management.k8s.$fleetId.tsx"),
-    route("fleet-management/:fleetId", "routes/playground.fleet-management.$fleetId.tsx"),
-  ]),
-  route("playground/editor/:configurationId?", "routes/playground.editor.tsx"),
-  route("public-editor", "routes/public-editor.tsx"),
   // Resource routes. `docs/*` also matches `/docs` itself.
   route("robots.txt", "routes/robots[.]txt.tsx"),
   route("docs/*", "routes/docs.tsx"),

@@ -246,7 +246,7 @@ limits, sign-in's among them.
 ## The site
 
 `site` holds what an install offers beyond the signed-in product. The chart
-renders all thirteen of its variables on the API's and the web app's pods, so
+renders all twelve of its variables on the API's and the web app's pods, so
 the two always agree;
 [docs/configuration.md's "The site"](../../docs/configuration.md#the-site)
 describes each. Its defaults are the open source's:
@@ -254,7 +254,6 @@ describes each. Its defaults are the open source's:
 ```yaml
 site:
   registration: invite-only   # open | invite-only | closed
-  playground: false           # /playground, /playground/editor, /public-editor
   anonymousValidate: false    # POST /api/public/v1/validate/anonymous
   publicFlows: false          # the flow showcase and published flows without sign-in
   emailNotifications: false   # Settings › Notifications (off: no nav item, the page a 404)
@@ -269,9 +268,9 @@ site:
     cookiePolicyUrl: ""       # the consent banner's link
 ```
 
-So a fresh install takes no sign-ups, shows no playground, Terms,
-Settings › Notifications, Contact us, Learning or Product admin's User
-Feedback, Library and Users, and answers 404 to the routes switched off. Its
+So a fresh install takes no sign-ups, shows no Terms, Settings ›
+Notifications, Contact us, Learning or Product admin's User Feedback,
+Library and Users, and answers 404 to the routes switched off. Its
 first account, and first product admin, comes from `telflo-admin
 bootstrap` (Install, step 5).
 
@@ -287,11 +286,10 @@ people join through an organization's admins
 
 The guards refuse, with fixed words naming the value's path: `site` or
 `site.terms` that isn't a map; a switch that isn't `true` or `false` (a
-null included); `playground: true` without `anonymousValidate` and
-`publicFlows`; a Terms version that isn't 1 to 32 letters, digits and `._-`, or one without
-`termsUrl` and `privacyUrl`; and a URL that isn't `https` (a host, an
-optional port and path, no user name or password) or a path starting with
-a single `/`. The API's settings refuse the same.
+null included); a Terms version that isn't 1 to 32 letters, digits and
+`._-`, or one without `termsUrl` and `privacyUrl`; and a URL that isn't
+`https` (a host, an optional port and path, no user name or password) or a
+path starting with a single `/`. The API's settings refuse the same.
 
 ## Mail
 

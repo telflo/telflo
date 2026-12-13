@@ -3,7 +3,6 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover.js";
 import type { TestFile } from "@telflo/contracts";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useTestingStore, type SelectedTestFile } from "~/lib/stores/testing-store.js";
 import { failureMessage } from "~/lib/test-runs/messages.js";
 
@@ -27,16 +26,13 @@ interface MyFilesPanelProps {
  * No file name reaches an attribute. The delete and details buttons are named
  * by hidden text, through `aria-labelledby`, never `Delete <name>` in an
  * `aria-label`; their titles stay the fixed "Delete" and "Show details". A
- * session that ended toasts nothing. In the playground, Upload and a file's
- * delete open the sign-up prompt at their buttons (`useLockedAction`), never
- * reaching signed-in routes.
+ * session that ended toasts nothing.
  */
 export function MyFilesPanel({ organizationId, onDone, onCancel, onSelectFile, onRequestUpload }: MyFilesPanelProps) {
   const files = useTestingStore((state) => (state.filesOrganizationId === organizationId ? state.files : NO_FILES));
   const filesLoading = useTestingStore((state) => state.filesLoading);
   const filesLoaded = useTestingStore((state) => state.filesOrganizationId === organizationId && state.filesLoaded);
   const deleteFile = useTestingStore((state) => state.deleteFile);
-  const locked = useLockedAction();
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const idPrefix = useId();
@@ -102,7 +98,7 @@ export function MyFilesPanel({ organizationId, onDone, onCancel, onSelectFile, o
                     </span>
                     <button
                       type="button"
-                      onClick={(event) => (locked ? locked("delete a test file", event.currentTarget) : void handleDelete(file.id, file.displayName))}
+                      onClick={() => void handleDelete(file.id, file.displayName)}
                       disabled={isDeleting}
                       aria-labelledby={deleteLabelId}
                       title="Delete"
@@ -149,7 +145,7 @@ export function MyFilesPanel({ organizationId, onDone, onCancel, onSelectFile, o
       </div>
       <div className="flex justify-between items-center gap-2 pt-4">
         <button
-          onClick={locked ? (event) => locked("upload a test file", event.currentTarget) : onRequestUpload}
+          onClick={onRequestUpload}
           disabled={isLoading}
           className="h-8 px-3 text-[13px] font-medium rounded-md border border-input bg-background hover:bg-accent hover:text-accent-foreground disabled:opacity-50 disabled:cursor-not-allowed"
         >

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import type { Collector, CollectorGroup, FleetType, PublishedVersion } from "@telflo/contracts";
 import { Button } from "~/components/ui/button.js";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog.js";
-import { ApiError } from "~/lib/api-client.js";
+import { ApiError, getCollector, getCollectorErrors, getEnrollmentTokens } from "~/lib/api-client.js";
 import { collectorNodeName } from "~/lib/collectors.js";
 import { isOrganizationGone, isTermsAcceptanceRequired } from "~/lib/configurations.js";
 import { FLEET_READ_TIMEOUT_MS, isFleetGone } from "~/lib/fleets.js";
@@ -14,7 +14,6 @@ import { useOpeningKey } from "~/lib/hooks/use-opening-key.js";
 import { useOpeningReads } from "~/lib/hooks/use-opening-reads.js";
 import { groupLabel } from "~/lib/kubernetes-groups.js";
 import { UNNAMED_VARIABLE_GROUP, useVariableGroupNames } from "~/lib/variable-group-display.js";
-import { readsFor } from "~/lib/workspace-reads.js";
 import { CollectorAttributes } from "./CollectorAttributes.js";
 import {
   ERROR_HISTORY_FAILED_MESSAGE,
@@ -206,7 +205,7 @@ function CollectorDetailsSession({
     async (id: string) => {
       setHistory({ state: "loading" });
       const answer = await read((signal) =>
-        readsFor(organizationId).getCollectorErrors(organizationId, fleetId, id, { limit: ERROR_HISTORY_PAGE_SIZE }, { signal }),
+        getCollectorErrors(organizationId, fleetId, id, { limit: ERROR_HISTORY_PAGE_SIZE }, { signal }),
       );
       if (answer === null) return;
       setHistory(
@@ -220,7 +219,7 @@ function CollectorDetailsSession({
 
   useEffect(() => {
     if (!open || collectorId === null) return;
-    void read((signal) => readsFor(organizationId).getCollector(organizationId, fleetId, collectorId, { signal })).then((answer) => {
+    void read((signal) => getCollector(organizationId, fleetId, collectorId, { signal })).then((answer) => {
       if (answer === null) return;
       if (answer.ok) {
         setRefreshed(answer.value);
@@ -240,7 +239,7 @@ function CollectorDetailsSession({
       }
       // Any other failure keeps the row's data.
     });
-    void read((signal) => readsFor(organizationId).getEnrollmentTokens(organizationId, fleetId, { signal })).then((answer) => {
+    void read((signal) => getEnrollmentTokens(organizationId, fleetId, { signal })).then((answer) => {
       if (answer === null) return;
       setTokens(answer.ok ? { state: "read", tokens: answer.value.tokens } : { state: "failed" });
     });
@@ -253,7 +252,7 @@ function CollectorDetailsSession({
     const cursor = history.nextCursor;
     setHistory({ ...history, loadingMore: true });
     const answer = await read((signal) =>
-      readsFor(organizationId).getCollectorErrors(organizationId, fleetId, collectorId, { limit: ERROR_HISTORY_PAGE_SIZE, cursor }, { signal }),
+      getCollectorErrors(organizationId, fleetId, collectorId, { limit: ERROR_HISTORY_PAGE_SIZE, cursor }, { signal }),
     );
     if (answer === null) return;
     if (answer.ok) {

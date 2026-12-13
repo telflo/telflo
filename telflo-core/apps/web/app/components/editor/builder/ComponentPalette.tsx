@@ -6,7 +6,6 @@ import { HelpPopover } from "~/components/ui/help-popover.js";
 import { filterPaletteByAllowlist } from "~/lib/collector/distribution-allowlist.js";
 import { componentPalette } from "~/lib/graph/palette.js";
 import type { ComponentType, PaletteComponent } from "~/lib/graph/types.js";
-import { usePlayground } from "~/lib/playground/context.js";
 import { findSupportedComponents, useCollectorCatalogueStore } from "~/lib/stores/collector-catalogue-store.js";
 import { selectIsEditingLocked, useEditorStore } from "~/lib/stores/editor-store.js";
 
@@ -24,9 +23,7 @@ import { selectIsEditingLocked, useEditorStore } from "~/lib/stores/editor-store
  * empty toolbox for want of the catalog. A section left with none is not
  * shown. The filter is the toolbox's only: components already on the canvas,
  * or typed in the text, stay. The palette doesn't read the catalog itself; the
- * editor page does (`useCollectorDistributions`). Inside the playground it
- * shows every component, as the signed-in palette does before its catalog
- * answers: a catalog this tab read on a signed-in page is never applied there.
+ * editor page does (`useCollectorDistributions`).
  *
  * Palette chips mirror the canvas node cards: quiet hairline chips on the
  * card surface, the component type carried only by the icon's tint (the
@@ -56,9 +53,7 @@ export function ComponentPalette() {
   const locked = useEditorStore(selectIsEditingLocked);
   const distributionId = useEditorStore((state) => state.configuration?.collectorDistribution ?? null);
   const pin = useEditorStore((state) => state.collectorVersion);
-  const inPlayground = usePlayground() !== null;
-  const stored = useCollectorCatalogueStore((state) => findSupportedComponents(state.distributions, distributionId, pin));
-  const supported = inPlayground ? null : stored;
+  const supported = useCollectorCatalogueStore((state) => findSupportedComponents(state.distributions, distributionId, pin));
   const shown = filterPaletteByAllowlist(componentPalette, supported);
 
   return (

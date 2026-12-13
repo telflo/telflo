@@ -239,9 +239,7 @@ const UNORDERED_BETWEEN_MESSAGE = "To can't be less than From";
  * - a new rule can start from Compare's "Create an OTTL rule" (`initial`):
  *   OTTL condition mode, the run's signal's context, the chip's Require and
  *   Condition, Name and Description empty, never through the builders'
- *   recognition; its save is the ordinary one, and `onSaved` hears of it. In
- *   the playground the editor never opens: every opener is locked at its
- *   button;
+ *   recognition; its save is the ordinary one, and `onSaved` hears of it;
  * - the dialog's content sits in `ph-no-capture` (a portal, outside the
  *   panel's block), its inputs also masked (`maskAllInputs`): a rule's text
  *   is configuration text.

@@ -528,7 +528,6 @@ describe("loadSettings", () => {
   describe("the site (the contracts' parseSiteSettings)", () => {
     const SAAS = {
       TELFLO_REGISTRATION: "open",
-      TELFLO_PLAYGROUND: "true",
       TELFLO_ANONYMOUS_VALIDATE: "true",
       TELFLO_PUBLIC_FLOWS: "true",
       TELFLO_EMAIL_NOTIFICATIONS: "true",
@@ -543,7 +542,6 @@ describe("loadSettings", () => {
     it("is the open source's defaults with none of its variables set", () => {
       expect(loadSettings(complete).site).toEqual({
         registration: "invite-only",
-        playground: false,
         anonymousValidate: false,
         publicFlows: false,
         emailNotifications: false,
@@ -558,7 +556,6 @@ describe("loadSettings", () => {
     it("reads the SaaS's values", () => {
       expect(loadSettings({ ...complete, ...SAAS }).site).toMatchObject({
         registration: "open",
-        playground: true,
         anonymousValidate: true,
         publicFlows: true,
         emailNotifications: true,
@@ -585,11 +582,6 @@ describe("loadSettings", () => {
       ["Learning's switch that isn't true or false", { TELFLO_LEARNING: "yes" }, 'Environment variable TELFLO_LEARNING must be "true" or "false"'],
       ["Users' switch that isn't true or false", { TELFLO_USER_ADMIN: "on" }, 'Environment variable TELFLO_USER_ADMIN must be "true" or "false"'],
       [
-        "the playground without the anonymous reads",
-        { TELFLO_PLAYGROUND: "true" },
-        'Environment variable TELFLO_PLAYGROUND may be "true" only with TELFLO_ANONYMOUS_VALIDATE and TELFLO_PUBLIC_FLOWS "true" too (the playground needs both)',
-      ],
-      [
         "a Terms version without its URLs",
         { TELFLO_TERMS_VERSION: "2026-01-01" },
         "Environment variable TELFLO_TERMS_VERSION needs TELFLO_TERMS_URL and TELFLO_PRIVACY_URL set too (what is accepted must be readable)",
@@ -614,7 +606,6 @@ describe("loadSettings", () => {
       };
       const expected: Record<string, string> = {
         TELFLO_REGISTRATION: "${TELFLO_REGISTRATION:-invite-only}",
-        TELFLO_PLAYGROUND: "${TELFLO_PLAYGROUND:-false}",
         TELFLO_ANONYMOUS_VALIDATE: "${TELFLO_ANONYMOUS_VALIDATE:-false}",
         TELFLO_PUBLIC_FLOWS: "${TELFLO_PUBLIC_FLOWS:-false}",
         TELFLO_EMAIL_NOTIFICATIONS: "${TELFLO_EMAIL_NOTIFICATIONS:-false}",

@@ -373,11 +373,11 @@ describe("POST /api/public/v1/validate/anonymous", () => {
   });
 
   describe("switched off, TELFLO_ANONYMOUS_VALIDATE's default", () => {
-    /** Anonymous validate off (and the playground, which needs it), the address's limit one a minute. */
+    /** Anonymous validate off, the address's limit one a minute. */
     const switchedOff = () =>
       serverWith(
         { ...TEST_RATE_LIMITS, anonymousValidationsPerIp: { max: 1, windowMs: 60_000 } },
-        { site: { ...settings.site, anonymousValidate: false, playground: false } },
+        { site: { ...settings.site, anonymousValidate: false } },
       );
 
     it("answers the root's 404 not_found, as a path nothing serves, asking nothing, logging no text", async () => {

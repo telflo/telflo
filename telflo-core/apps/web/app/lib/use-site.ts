@@ -3,27 +3,13 @@ import { useRouteLoaderData } from "react-router";
 
 /**
  * The site's switches and links as root's loader read them on the server
- * (lib/site.server.ts): registration, the playground, the docs link, the
- * Terms. The open source's defaults where root's data isn't there (a test
- * rendering a page alone, or the error boundary). Root's loader never
- * revalidates: the settings are fixed per process.
+ * (lib/site.server.ts): registration, the docs link, the Terms. The open
+ * source's defaults where root's data isn't there (a test rendering a page
+ * alone, or the error boundary). Root's loader never revalidates: the
+ * settings are fixed per process.
  */
 export function useSite(): SiteSettings {
   return useRouteLoaderData<{ site?: SiteSettings }>("root")?.site ?? OPEN_SOURCE_SITE;
-}
-
-/**
- * Where a "Create free account" control goes: the sign-up page while
- * registration is open; otherwise sign-in, where an invitee or an existing
- * account goes (the API refuses a sign-up then).
- */
-export function signUpPath(registration: SiteSettings["registration"]): "/register" | "/login" {
-  return registration === "open" ? "/register" : "/login";
-}
-
-/** `signUpPath` for this site. */
-export function useSignUpPath(): "/register" | "/login" {
-  return signUpPath(useSite().registration);
 }
 
 /**

@@ -43,7 +43,7 @@
 # development secret in .env or secrets/ (by sha256,
 # deploy/compose/setup.sh's list, which check-compose-install.sh holds
 # complete); the open-source defaults in force (registration refused 403
-# registration_not_open, /playground 404); a configuration created,
+# registration_not_open); a configuration created,
 # validated (valid, and invalid naming exporters::nosuchexporter) and run in
 # the tester; a fleet created and a collector enrolled from its Default
 # group's install facts, run on the project's network (the facts' endpoint
@@ -702,16 +702,15 @@ rm -f "$SECRETS_DIR/generated"
 pass "modes as they should be; $checked values checked, none a development secret; $generated_count generated secrets to search for"
 
 # =====================================================================================================================
-step "the open-source defaults: registration refused (403 registration_not_open), /playground 404, no email from the bootstrap"
+step "the open-source defaults: registration refused (403 registration_not_open), no email from the bootstrap"
 status=$(curl -q -s -o "$REPLY_BODY" -w '%{http_code}' --max-time 30 -X POST "$GATEWAY_URL/api/v1/auth/register" \
   -H 'content-type: application/json' -H 'X-Telflo-CSRF: 1' --data-binary '{}' || true)
 [ "$status" = 403 ] && [ "$(reply_json '.error.code')" = registration_not_open ] ||
   fail "register answered $status ($(reply_code)), not 403 registration_not_open"
-[ "$(http_status "$GATEWAY_URL/playground")" = 404 ] || fail "/playground doesn't answer 404"
 mail_query=$(jq -rn --arg q "to:\"$ADMIN_EMAIL\"" '$q | @uri')
 mails=$(curl -q -s --max-time 30 "$MAILPIT_URL/api/v1/search?query=$mail_query" | jq -r '(.messages // []) | length' 2>/dev/null || true)
 [ "$mails" = 0 ] || fail "the bootstrap sent an email to the address, or Mailpit's search answered nothing (${mails:-no answer})"
-pass "register 403 registration_not_open; /playground 404; Mailpit holds no email to $ADMIN_EMAIL"
+pass "register 403 registration_not_open; Mailpit holds no email to $ADMIN_EMAIL"
 
 # =====================================================================================================================
 step "the README's step 7: the link's token sets the password (POST /api/v1/auth/password-resets), and the account signs in, in its organization"

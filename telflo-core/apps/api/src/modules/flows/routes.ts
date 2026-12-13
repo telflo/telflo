@@ -196,8 +196,8 @@ function writerOf(request: FastifyRequest): FlowWriter {
  *     never the YAML. Its own path, not `/api/v1/flows/showcase`, which would
  *     hide a flow slugged `showcase`.
  *   * `GET /api/v1/published-flows` and `/api/v1/published-flows/:slug`:
- *     the open flow read, for the playground's gallery and a flow's page, read
- *     from the visitor's browser only. No session, whatever the cookie: the
+ *     the open flow read, a gallery and a flow's page read from a
+ *     visitor's browser only. No session, whatever the cookie: the
  *     non-admin reader (`publicFlowReader`), so the published flows only, a
  *     hidden one 404 `flow_not_found` as an unknown one. The flows in full,
  *     YAML included, but their id, `published`, `sortOrder` and `createdAt`.

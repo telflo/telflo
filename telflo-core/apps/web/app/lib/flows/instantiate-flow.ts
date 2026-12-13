@@ -28,8 +28,7 @@ import { findDistribution } from "~/lib/stores/collector-catalogue-store.js";
  *
  * The create itself is `createConfigurationFromContent`: a name, a
  * description, a text, its stored graph and a pin, one request. A flow's copy
- * goes through it with the flow's slug; the playground's handoff with the
- * visitor's staged edit and no slug.
+ * goes through it with the flow's slug.
  */
 
 /** Where a copy of a flow is pinned. */
@@ -97,8 +96,8 @@ export interface ConfigurationContent {
 /**
  * The create's request for `content`: the name and description, the four
  * content fields together, both pin fields, and the flow's slug only when
- * there is one. A caller holding content it didn't make (the playground's
- * staged edit) checks it with `CreateConfigurationRequestSchema` first.
+ * there is one. A caller holding content it didn't make checks it with
+ * `CreateConfigurationRequestSchema` first.
  */
 export function createRequestFor(content: ConfigurationContent): CreateConfigurationRequest {
   const { name, description, yamlContent, graph, collectorDistribution, collectorVersion, sourceFlowSlug } = content;

@@ -1,5 +1,4 @@
 import { signedOutLocally } from "~/lib/analytics.js";
-import { clearStagedEdit } from "~/lib/playground/staged-edit-key.js";
 
 /**
  * What this browser forgets when its person signs out, whichever way the
@@ -12,11 +11,9 @@ import { clearStagedEdit } from "~/lib/playground/staged-edit-key.js";
  *   suspended or not: the next person on this browser is the risk either
  *   way.
  *
- * It removes the visitor's staged playground edit and resets PostHog so the
- * next person isn't taken for this one (`signedOutLocally`). The stores' own
- * clean-up stays with `signOutWith`.
+ * It resets PostHog so the next person isn't taken for this one
+ * (`signedOutLocally`). The stores' own clean-up stays with `signOutWith`.
  */
 export function signedOutInThisBrowser(): void {
-  clearStagedEdit();
   signedOutLocally();
 }

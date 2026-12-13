@@ -2,7 +2,6 @@ import type { ValidationPipeline } from "@telflo/contracts";
 import { Loader2, Plus, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HelpPopover } from "~/components/ui/help-popover.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useEditorStore } from "~/lib/stores/editor-store.js";
 import type { RunTarget } from "~/lib/stores/testing-store.js";
 import { isAlreadyGone, sameTarget, useValidationPipelinesStore } from "~/lib/stores/validation-pipelines-store.js";
@@ -44,13 +43,9 @@ interface ValidationPipelinesPanelProps {
  *   one before, else "+ Pipeline";
  * - while any of its dialogs shows, the tab knows (`onDialogShown`): a Play
  *   all under way doesn't switch to Tests and tear the dialog away;
- * - in the playground, + Pipeline opens the sign-up prompt at its button
- *   (`useLockedAction`), as every card's change does; the pipelines and their
- *   rules read from the sample;
  * - nothing here sends an analytics event.
  */
 export function ValidationPipelinesPanel({ onDialogShown }: ValidationPipelinesPanelProps) {
-  const locked = useLockedAction();
   const organizationId = useEditorStore((state) => state.organizationId);
   const configurationId = useEditorStore((state) => state.configuration?.id ?? null);
   const versionId = useEditorStore((state) => state.version?.id ?? null);
@@ -154,7 +149,7 @@ export function ValidationPipelinesPanel({ onDialogShown }: ValidationPipelinesP
         <button
           ref={addRef}
           type="button"
-          onClick={(event) => (locked ? locked("create a validation pipeline", event.currentTarget) : setDialogOpen(true))}
+          onClick={() => setDialogOpen(true)}
           aria-label="Add validation pipeline"
           title="Add validation pipeline"
           className="inline-flex items-center gap-1 px-2 h-8 rounded-md text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 transition-colors"

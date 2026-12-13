@@ -60,8 +60,7 @@ export const RENAME_FAILED_MESSAGE = "Failed to update configuration";
  * the organization the configuration was loaded in, as saves do.
  *
  * The builder buttons, with their disabled rules and the keyboard shortcuts
- * that come with them: `EditorEditActions`, shared with the playground's
- * toolbars (the same DOM).
+ * that come with them: `EditorEditActions`.
  *
  * Publish follows Save: its rocket, and its tooltip as the button's `title`,
  * as the toolbar's other tooltips are (fixed text): "Publish this version so

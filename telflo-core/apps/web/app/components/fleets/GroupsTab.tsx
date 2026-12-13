@@ -4,7 +4,6 @@ import type { CollectorGroup, FleetDetail } from "@telflo/contracts";
 import { Button } from "~/components/ui/button.js";
 import { GROUPS_LOAD_FAILED_MESSAGE, useGroupsTab } from "~/lib/groups.js";
 import { useReturnFocus } from "~/lib/hooks/use-return-focus.js";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
 import { DeleteGroupDialog } from "./DeleteGroupDialog.js";
 import { GroupDetailsDialog } from "./GroupDetailsDialog.js";
@@ -66,13 +65,6 @@ interface GroupAction {
   organizationId: string;
 }
 
-/** The sign-up prompt's words for each group action in the playground. */
-export const GROUP_LOCKED_WORDS: Record<Exclude<GroupAction["kind"], "more">, string> = {
-  create: "create a collector group",
-  edit: "edit a collector group",
-  delete: "delete a collector group",
-};
-
 export function GroupsTab({ fleet, onFleetGone, onFleetChanged, onInstall, groupsChanged = 0 }: GroupsTabProps) {
   const tab = useGroupsTab(fleet.id, { onFleetGone });
   const { groups, rowsRead } = tab;
@@ -99,14 +91,8 @@ export function GroupsTab({ fleet, onFleetGone, onFleetChanged, onInstall, group
   const [action, setAction] = useState<GroupAction | null>(null);
   const [actionOpen, setActionOpen] = useState(false);
   if (actionOpen && action !== null && action.organizationId !== organizationId) setActionOpen(false);
-  const locked = useLockedAction();
   const openAction = (kind: GroupAction["kind"], group: CollectorGroup | null, from: HTMLElement) => {
     if (organizationId === null) return;
-    // In the playground a group's details open (a read); its create, edit and delete are locked.
-    if (locked !== null && kind !== "more") {
-      locked(GROUP_LOCKED_WORDS[kind], from);
-      return;
-    }
     focus.opened(from, fallback);
     setAction({ kind, group, organizationId });
     setActionOpen(true);

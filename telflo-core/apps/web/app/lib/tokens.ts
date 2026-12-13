@@ -3,7 +3,7 @@ import { useRevalidator } from "react-router";
 import { toast } from "sonner";
 import type { EnrollmentTokenEvent, EnrollmentTokenListed, EnrollmentTokensResponse, QuickDeployLink } from "@telflo/contracts";
 import { abortAfter } from "~/lib/abort-after.js";
-import { isSessionEnded, type PageQuery } from "~/lib/api-client.js";
+import { getEnrollmentTokenEvents, getEnrollmentTokens, getQuickDeployLinks, isSessionEnded, type PageQuery } from "~/lib/api-client.js";
 import { isOrganizationGone, isTermsAcceptanceRequired } from "~/lib/configurations.js";
 import {
   FLEET_READ_TIMEOUT_MS,
@@ -15,7 +15,6 @@ import {
 } from "~/lib/fleets.js";
 import { useVisiblePolling } from "~/lib/hooks/use-visible-polling.js";
 import { useCurrentUser } from "~/lib/use-current-user.js";
-import { readsFor } from "~/lib/workspace-reads.js";
 
 /*
  * A server fleet's Tokens tab's data: the fleet's tokens, its token history
@@ -195,13 +194,13 @@ function pageQuery(limit: number, cursor: string | undefined): PageQuery {
 
 /** A page of the token history. */
 async function historyPage(organizationId: string, fleetId: string, cursor: string | undefined, signal: AbortSignal): Promise<PageOf<EnrollmentTokenEvent>> {
-  const page = await readsFor(organizationId).getEnrollmentTokenEvents(organizationId, fleetId, pageQuery(TOKEN_HISTORY_PAGE_SIZE, cursor), { signal });
+  const page = await getEnrollmentTokenEvents(organizationId, fleetId, pageQuery(TOKEN_HISTORY_PAGE_SIZE, cursor), { signal });
   return { items: page.events, nextCursor: page.nextCursor };
 }
 
 /** A page of the install links. */
 async function linksPage(organizationId: string, fleetId: string, cursor: string | undefined, signal: AbortSignal): Promise<PageOf<QuickDeployLink>> {
-  const page = await readsFor(organizationId).getQuickDeployLinks(organizationId, fleetId, pageQuery(INSTALL_LINKS_PAGE_SIZE, cursor), { signal });
+  const page = await getQuickDeployLinks(organizationId, fleetId, pageQuery(INSTALL_LINKS_PAGE_SIZE, cursor), { signal });
   return { items: page.links, nextCursor: page.nextCursor };
 }
 
@@ -228,7 +227,7 @@ const EVERY_PART: TopParts = { history: true, links: true };
  */
 async function readTop(organizationId: string, fleetId: string, parts: TopParts, signal: AbortSignal): Promise<TopOutcome> {
   const [tokens, history, links] = await Promise.all([
-    settled(readsFor(organizationId).getEnrollmentTokens(organizationId, fleetId, { signal })),
+    settled(getEnrollmentTokens(organizationId, fleetId, { signal })),
     parts.history ? settled(historyPage(organizationId, fleetId, undefined, signal)) : null,
     parts.links ? settled(linksPage(organizationId, fleetId, undefined, signal)) : null,
   ]);

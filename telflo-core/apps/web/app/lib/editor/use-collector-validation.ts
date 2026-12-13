@@ -1,7 +1,7 @@
 import { hasYamlControlCharacter, type ConfigurationValidationResponse } from "@telflo/contracts";
 import { useEffect } from "react";
 
-import { ApiError, validateAnonymously, validateVersion } from "~/lib/api-client.js";
+import { ApiError, validateVersion } from "~/lib/api-client.js";
 import { readText } from "~/lib/graph/parse.js";
 import { isBlank, useEditorStore, type CollectorValidationOutcome, type EditorState } from "~/lib/stores/editor-store.js";
 
@@ -98,88 +98,6 @@ function outcomeOf(answer: ConfigurationValidationResponse, collectorVersion: st
   }
 }
 
-/** What the bar says when the anonymous validate refused a text as too large (413). */
-export const VALIDATION_TOO_LARGE_MESSAGE = "This YAML is too large to check here, so it was not checked.";
-
-/** What a check is sent with: the version, the text and the pin on screen. */
-export type ValidationSubject = Pick<Subject, "versionId" | "text" | "collectorVersion">;
-
-/**
- * Where a check goes, and how:
- * - `debounceMs`: how long after the last change to the text it is sent;
- * - `checkOpenedAtOnce`: whether a version just opened is checked at once,
- *   or after the debounce too;
- * - `rateLimitedCode`: the 429's code, asked again after `Retry-After`;
- * - `showsCountdown`: whether a rate-limited outcome carries `retryAt`, for
- *   the status bar's countdown;
- * - `send`: the request, its answer in the contract's response.
- */
-export interface ValidationSource {
-  debounceMs: number;
-  checkOpenedAtOnce: boolean;
-  rateLimitedCode: string;
-  showsCountdown: boolean;
-  send: (state: EditorState, subject: ValidationSubject, signal: AbortSignal) => Promise<ConfigurationValidationResponse>;
-}
-
-/** The signed-in editor's: its configuration's version's validation route, 2 s, an opened version at once. */
-export const SIGNED_IN_VALIDATION: ValidationSource = {
-  debounceMs: VALIDATION_DEBOUNCE_MS,
-  checkOpenedAtOnce: true,
-  rateLimitedCode: "validation_rate_limited",
-  showsCountdown: false,
-  send: (state, subject, signal) =>
-    validateVersion(
-      state.organizationId!,
-      state.configuration!.id,
-      subject.versionId,
-      { yaml: subject.text, collectorVersion: subject.collectorVersion },
-      { signal },
-    ),
-};
-
-/** How long after an opening or a change the playground checks: a 1.5 s pause. */
-export const ANONYMOUS_VALIDATION_DEBOUNCE_MS = 1500;
-
-/**
- * The playground's and the blank public editor's: the anonymous validate,
- * `{ yaml, distribution, collectorVersion }`, 1.5 s after an opening or a
- * change (an opened text is checked after the pause too), its 429
- * `rate_limited` counted down. Its verdict is read as the contract's response
- * with no requirements (the anonymous route reports none); a retired pin (400
- * `collector_version_retired`) as `retired`, as the signed-in editor shows it;
- * a 413 (the API's, or the gateway's own page) as too large to check.
- * Organization variables don't exist there (`${org:NAME}` stays as written).
- */
-export const ANONYMOUS_VALIDATION: ValidationSource = {
-  debounceMs: ANONYMOUS_VALIDATION_DEBOUNCE_MS,
-  checkOpenedAtOnce: false,
-  rateLimitedCode: "rate_limited",
-  showsCountdown: true,
-  send: async (state, subject, signal) => {
-    try {
-      const answer = await validateAnonymously(
-        { yaml: subject.text, distribution: state.configuration!.collectorDistribution, collectorVersion: subject.collectorVersion },
-        { signal },
-      );
-      return answer.valid
-        ? { status: "valid", collectorVersion: answer.collectorVersion, errors: [], requirements: [] }
-        : { status: "invalid", collectorVersion: answer.collectorVersion, errors: answer.errors, requirements: [] };
-    } catch (error) {
-      if (error instanceof ApiError && error.code === "collector_version_retired") {
-        return { status: "retired", collectorVersion: subject.collectorVersion, errors: [], requirements: [] };
-      }
-      // The API's 413 is `payload_too_large`; behind the gateway, nginx's own
-      // 1 MiB 413 is an HTML page, read as `unexpected_response` with the
-      // status: any 413 is too large to check.
-      if (error instanceof ApiError && (error.code === "payload_too_large" || error.status === 413)) {
-        throw new ApiError("payload_too_large", VALIDATION_TOO_LARGE_MESSAGE, { status: 413 });
-      }
-      throw error;
-    }
-  },
-};
-
 /**
  * The checks themselves, outside React (the hook below runs them while the
  * editor page is mounted): it watches the store's version, text and pin on
@@ -219,12 +137,9 @@ export const ANONYMOUS_VALIDATION: ValidationSource = {
  *   about a second later. An aborted check shows nothing and is never
  *   asked again;
  * - stopping cancels the timers, and drops any answer still to come.
- * Returns the stop. `source` says where the checks go (`SIGNED_IN_VALIDATION`
- * unless given; the playground's is `ANONYMOUS_VALIDATION`): its
- * debounce, whether an opening is checked at once, its 429's code, and
- * whether a rate-limited outcome carries `retryAt` for the countdown.
+ * Returns the stop.
  */
-export function startCollectorValidation(source: ValidationSource = SIGNED_IN_VALIDATION): () => void {
+export function startCollectorValidation(): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** The latest check's number: an answer to any other is dropped. */
   let sequence = 0;
@@ -274,7 +189,13 @@ export function startCollectorValidation(source: ValidationSource = SIGNED_IN_VA
     inFlight = controller;
     /** Whether this check's answer is still wanted (an aborted one never is). */
     const current = () => !stopped && thisCheck === sequence && !controller.signal.aborted;
-    source.send(state, subject, controller.signal).then(
+    validateVersion(
+      organizationId,
+      configuration.id,
+      subject.versionId,
+      { yaml: subject.text, collectorVersion: subject.collectorVersion },
+      { signal: controller.signal },
+    ).then(
       (answer) => {
         if (inFlight === controller) inFlight = null;
         if (!current()) return;
@@ -287,7 +208,7 @@ export function startCollectorValidation(source: ValidationSource = SIGNED_IN_VA
           keep(subject, { status: "unavailable", message: VALIDATION_UNREACHABLE_MESSAGE });
           return;
         }
-        if (error.code !== source.rateLimitedCode) {
+        if (error.code !== "validation_rate_limited") {
           keep(subject, { status: "unavailable", message: error.message });
           return;
         }
@@ -298,12 +219,7 @@ export function startCollectorValidation(source: ValidationSource = SIGNED_IN_VA
           keep(subject, { status: "unavailable", message: VALIDATION_RATE_LIMIT_GAVE_UP_MESSAGE });
           return;
         }
-        keep(
-          subject,
-          source.showsCountdown
-            ? { status: "unavailable", message: error.message, retryAt: now + waitMs }
-            : { status: "unavailable", message: error.message },
-        );
+        keep(subject, { status: "unavailable", message: error.message });
         // Any change meanwhile clears this, and checks on its own.
         timer = setTimeout(() => {
           timer = null;
@@ -338,14 +254,14 @@ export function startCollectorValidation(source: ValidationSource = SIGNED_IN_VA
       return;
     }
     const repinned = previous !== null && previous.collectorVersion !== subject.collectorVersion;
-    if ((opened && source.checkOpenedAtOnce) || repinned) {
+    if (opened || repinned) {
       check(null);
       return;
     }
     timer = setTimeout(() => {
       timer = null;
       check(null);
-    }, source.debounceMs);
+    }, VALIDATION_DEBOUNCE_MS);
   };
 
   const unsubscribe = useEditorStore.subscribe((state) => onChange(state));
@@ -363,10 +279,8 @@ export function startCollectorValidation(source: ValidationSource = SIGNED_IN_VA
  * The collector validation of the open version, while the editor page is
  * mounted (`routes/editor.tsx`): see `startCollectorValidation`. Its
  * answers are in the editor store, read by the YAML tab's status bar and
- * Apply, and by the canvas's overlay. The playground's editors pass
- * `ANONYMOUS_VALIDATION`; a source is read once, when the page mounts.
+ * Apply, and by the canvas's overlay.
  */
-export function useCollectorValidation(source: ValidationSource = SIGNED_IN_VALIDATION): void {
-  // A page's source is one of the two constants: read once, as the page mounts.
-  useEffect(() => startCollectorValidation(source), []);
+export function useCollectorValidation(): void {
+  useEffect(() => startCollectorValidation(), []);
 }

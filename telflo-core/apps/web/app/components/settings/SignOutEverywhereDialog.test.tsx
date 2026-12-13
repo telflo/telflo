@@ -32,8 +32,6 @@ vi.mock("~/lib/analytics.js", async (importOriginal) => ({
 }));
 
 async function openConfirm() {
-  // A staged playground edit in this browser: signing out removes it.
-  window.localStorage.setItem("telflo-playground-staged-edit", JSON.stringify({ version: 1 }));
   vi.spyOn(apiClient, "listSessions").mockResolvedValue({ items: sessions(), total: 2 });
   const user = renderUnderLayout(SessionsCard);
   await screen.findByRole("list", { name: "Sessions" });
@@ -89,8 +87,6 @@ describe("SignOutEverywhereDialog", () => {
       expect(reset).toHaveBeenCalledTimes(1);
     }
     expect(analytics.signedOutLocally).toHaveBeenCalledTimes(1);
-    // The staged playground edit went with the session.
-    expect(window.localStorage.getItem("telflo-playground-staged-edit") !== null).toBe(false);
     expect(success).toHaveBeenCalledWith(SIGNED_OUT_EVERYWHERE_MESSAGE);
     expect(SIGNED_OUT_EVERYWHERE_MESSAGE).toBe("Signed out everywhere");
     expect(where()).toBe("/login PUSH");
@@ -112,8 +108,6 @@ describe("SignOutEverywhereDialog", () => {
     expect(release).toHaveBeenCalledTimes(1);
     expect(useUserStore.getState().current?.user.email).toBe(ACCOUNT_EMAIL);
     expect(analytics.signedOutLocally).not.toHaveBeenCalled();
-    // Still signed in: the staged edit stays.
-    expect(window.localStorage.getItem("telflo-playground-staged-edit") !== null).toBe(true);
     expect(screen.queryByText("landed on /login")).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Sign out everywhere" })).toBeEnabled();
   });

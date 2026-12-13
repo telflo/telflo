@@ -1,7 +1,6 @@
 import type { ValidationPipeline, ValidationRule } from "@telflo/contracts";
 import { AlertTriangle, CheckSquare, ChevronDown, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { useLockedAction } from "~/lib/playground/context.js";
 import { useEditorStore } from "~/lib/stores/editor-store.js";
 import type { RunTarget } from "~/lib/stores/testing-store.js";
 import { isAlreadyGone, isRuleWriteInFlight, useValidationPipelinesStore } from "~/lib/stores/validation-pipelines-store.js";
@@ -66,14 +65,9 @@ const ICON_BUTTON =
  *   editor closed mid-save gives the focus back to its Edit, which a
  *   `disabled` button would drop to the page's body;
  * - the picker counts in the card's dialogs a Play doesn't switch subtabs
- *   under (`onDialogShown`), as the rule editor does;
- * - in the playground, the pipeline's delete, a rule's Edit and delete, Add
- *   Validation Rule and Add from regex library open the sign-up prompt at
- *   their buttons (`useLockedAction`): no rule is saved and the regex
- *   library is never read; expanding the card reads its sample rules.
+ *   under (`onDialogShown`), as the rule editor does.
  */
 export function ValidationPipelineCard({ target, validationPipeline, onDelete, onDialogShown, focusFallback }: ValidationPipelineCardProps) {
-  const locked = useLockedAction();
   const [expanded, setExpanded] = useState(false);
   const [ruleDialogOpen, setRuleDialogOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<ValidationRule | null>(null);
@@ -228,7 +222,7 @@ export function ValidationPipelineCard({ target, validationPipeline, onDelete, o
         <div className="flex items-center gap-0.5">
           <button
             type="button"
-            onClick={(event) => (locked ? locked("delete a validation pipeline", event.currentTarget) : onDelete(validationPipeline, event.currentTarget))}
+            onClick={(event) => onDelete(validationPipeline, event.currentTarget)}
             aria-label="Delete validation pipeline"
             aria-describedby={pipelineNameId}
             title="Delete validation pipeline"
@@ -291,8 +285,7 @@ export function ValidationPipelineCard({ target, validationPipeline, onDelete, o
                             <button
                               type="button"
                               onClick={(event) => {
-                                if (locked) locked("edit a validation rule", event.currentTarget);
-                                else if (!held) openEditRule(rule, event.currentTarget);
+                                if (!held) openEditRule(rule, event.currentTarget);
                               }}
                               aria-disabled={held || undefined}
                               aria-labelledby={`${rowId}-edit`}
@@ -304,10 +297,6 @@ export function ValidationPipelineCard({ target, validationPipeline, onDelete, o
                             <button
                               type="button"
                               onClick={(event) => {
-                                if (locked) {
-                                  locked("delete a validation rule", event.currentTarget);
-                                  return;
-                                }
                                 if (held) return;
                                 deleteOpener.current = event.currentTarget;
                                 setPendingDelete(rule);
@@ -329,7 +318,7 @@ export function ValidationPipelineCard({ target, validationPipeline, onDelete, o
                 <button
                   ref={addRef}
                   type="button"
-                  onClick={(event) => (locked ? locked("add a validation rule", event.currentTarget) : openAddRule(event.currentTarget))}
+                  onClick={(event) => openAddRule(event.currentTarget)}
                   className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-brand hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -338,7 +327,7 @@ export function ValidationPipelineCard({ target, validationPipeline, onDelete, o
                 <button
                   ref={addFromLibraryRef}
                   type="button"
-                  onClick={(event) => (locked ? locked("add rules from the regex library", event.currentTarget) : setPickerOpen(true))}
+                  onClick={() => setPickerOpen(true)}
                   className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-brand border-l border-dashed border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 transition-colors"
                 >
                   <CheckSquare className="w-3.5 h-3.5" />
