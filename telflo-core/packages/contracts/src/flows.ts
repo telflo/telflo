@@ -7,8 +7,7 @@ export { FLOW_SLUG_MAXIMUM_LENGTH, FLOW_SLUG_PATTERN, FlowSlugSchema } from "./f
 
 /*
  * The flows endpoints: prebuilt collector configurations, each solving one
- * problem, in camelCase. Anyone reads the published flows' cards
- * (`GET /api/v1/flow-showcase`); a signed-in user lists and reads them in full
+ * problem, in camelCase. A signed-in user lists and reads them in full
  * (`GET /api/v1/flows`, `GET /api/v1/flows/:slug`), the hidden ones too when a
  * product admin; only a product admin creates, changes and deletes them
  * (`POST /api/v1/flows`, `PATCH` and `DELETE /api/v1/flows/:id`) and runs the
@@ -238,29 +237,6 @@ export const FlowSchema = z
 export type Flow = z.infer<typeof FlowSchema>;
 
 /**
- * A published flow's card: `GET /api/v1/flow-showcase`'s, read signed out
- * where public flows are on. Never the YAML.
- */
-export const FlowCardSchema = z
-  .object({
-    slug: z.string(),
-    name: z.string(),
-    summary: z.string(),
-    signals: z.array(z.enum(FLOW_SIGNALS)),
-    tags: z.array(z.string()),
-    authorName: z.string().nullable(),
-    updatedAt: z.iso.datetime(),
-  })
-  .strict();
-
-export type FlowCard = z.infer<typeof FlowCardSchema>;
-
-/** `GET /api/v1/flow-showcase`: every published flow's card, in the gallery's order (`sort_order`, then the name). */
-export const FlowShowcaseResponseSchema = z.object({ flows: z.array(FlowCardSchema) }).strict();
-
-export type FlowShowcaseResponse = z.infer<typeof FlowShowcaseResponseSchema>;
-
-/**
  * `GET /api/v1/flows`: every flow the caller may see, in full, in the
  * gallery's order: the published ones, and the hidden ones too for a product
  * admin. The YAML is in the list, so the gallery, the create dialog's picker
@@ -274,31 +250,6 @@ export type FlowsResponse = z.infer<typeof FlowsResponseSchema>;
 export const FlowResponseSchema = z.object({ flow: FlowSchema }).strict();
 
 export type FlowResponse = z.infer<typeof FlowResponseSchema>;
-
-/**
- * A published flow as the open flow read answers it: `FlowSchema` without
- * what only the signed-in reads and the admin's table need (`id`,
- * `published`, `sortOrder`, `createdAt`). The YAML is in it, as in the
- * signed-in reads.
- * Strict: nothing else is answered.
- */
-export const PublishedFlowSchema = FlowSchema.omit({ id: true, published: true, sortOrder: true, createdAt: true }).strict();
-
-export type PublishedFlow = z.infer<typeof PublishedFlowSchema>;
-
-/**
- * `GET /api/v1/published-flows`: every published flow, in the gallery's order
- * (`sort_order`, then the name), with no session. A hidden flow is never in
- * it, whoever asks.
- */
-export const PublishedFlowsResponseSchema = z.object({ flows: z.array(PublishedFlowSchema) }).strict();
-
-export type PublishedFlowsResponse = z.infer<typeof PublishedFlowsResponseSchema>;
-
-/** `GET /api/v1/published-flows/:slug`: one published flow; 404 `flow_not_found` for a hidden or unknown slug. */
-export const PublishedFlowResponseSchema = z.object({ flow: PublishedFlowSchema }).strict();
-
-export type PublishedFlowResponse = z.infer<typeof PublishedFlowResponseSchema>;
 
 /**
  * `POST /api/v1/flows/lint`, product admins only: the security lint over a

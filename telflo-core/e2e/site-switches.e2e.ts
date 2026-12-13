@@ -6,7 +6,7 @@ import { signInThroughApi, waitForHydration } from "./support/session.js";
 
 // The site's switches in the browser: on the default pair, the open
 // source's defaults (no marketing site, `/` to sign-in or the app, robots
-// disallowing everything, the anonymous reads off, no Contact us, Learning or
+// disallowing everything, anonymous validate off, no Contact us, Learning or
 // Product admin's User Feedback, Library and Users, no Sign up, no request
 // leaving the site); the "on" cases on the SaaS pair. The switched pages
 // answer 404 from their server loaders.
@@ -58,8 +58,6 @@ async function expectNotFoundPage(page: Page, path: string): Promise<void> {
 function anonymousCalls(request: APIRequestContext) {
   return {
     validate: () => request.post("/api/public/v1/validate/anonymous", { data: { yaml: "receivers:\n  otlp:\n    protocols:\n      grpc: {}\n" } }),
-    publishedFlows: () => request.get("/api/v1/published-flows"),
-    showcase: () => request.get("/api/v1/flow-showcase"),
   };
 }
 
@@ -90,7 +88,7 @@ test.describe("the open source's defaults (the default pair)", () => {
     await expectNotFoundPage(page, "/pricing");
   });
 
-  test("the anonymous reads answer as a path nothing serves", async ({ request }) => {
+  test("anonymous validate answers as a path nothing serves", async ({ request }) => {
     const calls = anonymousCalls(request);
     for (const [name, call] of Object.entries(calls)) {
       const response = await call();
@@ -174,11 +172,8 @@ for (const base of [E2E_WEB_URL, E2E_SAAS_WEB_URL, E2E_ANALYTICS_WEB_URL]) {
 test.describe("the SaaS's values (the SaaS pair)", () => {
   test.use({ baseURL: E2E_SAAS_WEB_URL });
 
-  test("the anonymous reads answer", async ({ request }) => {
-    const calls = anonymousCalls(request);
-    expect((await calls.validate()).status()).toBe(200);
-    expect((await calls.publishedFlows()).status()).toBe(200);
-    expect((await calls.showcase()).status()).toBe(200);
+  test("anonymous validate answers", async ({ request }) => {
+    expect((await anonymousCalls(request).validate()).status()).toBe(200);
   });
 
   test("the user feedback's, the library's and Users' routes are there: signed out, they ask for a session", async ({ request }) => {

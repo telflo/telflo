@@ -16,18 +16,13 @@ import {
   FLOW_SUMMARY_MAXIMUM_LENGTH,
   FLOW_TAG_MAXIMUM_LENGTH,
   FLOW_YAML_MAXIMUM_LENGTH,
-  FlowCardSchema,
   FlowLintFindingSchema,
   FlowLintRequestSchema,
   FlowLintResponseSchema,
   FlowResponseSchema,
   FlowSchema,
-  FlowShowcaseResponseSchema,
   FlowSlugSchema,
   FlowsResponseSchema,
-  PublishedFlowResponseSchema,
-  PublishedFlowSchema,
-  PublishedFlowsResponseSchema,
   UpdateFlowRequestSchema,
 } from "./flows.js";
 import * as contracts from "./index.js";
@@ -56,16 +51,6 @@ const flow = {
   published: true,
   createdAt: "2026-10-08T12:00:00.000Z",
   updatedAt: "2026-10-08T12:30:00.000Z",
-};
-
-const card = {
-  slug: flow.slug,
-  name: flow.name,
-  summary: flow.summary,
-  signals: flow.signals,
-  tags: flow.tags,
-  authorName: flow.authorName,
-  updatedAt: flow.updatedAt,
 };
 
 /** Whether the create accepts `input` with `field` set to `value`. */
@@ -98,13 +83,8 @@ describe("the flows' constants", () => {
     expect(contracts.CreateFlowRequestSchema).toBe(CreateFlowRequestSchema);
     expect(contracts.UpdateFlowRequestSchema).toBe(UpdateFlowRequestSchema);
     expect(contracts.FlowSchema).toBe(FlowSchema);
-    expect(contracts.FlowCardSchema).toBe(FlowCardSchema);
-    expect(contracts.FlowShowcaseResponseSchema).toBe(FlowShowcaseResponseSchema);
     expect(contracts.FlowsResponseSchema).toBe(FlowsResponseSchema);
     expect(contracts.FlowResponseSchema).toBe(FlowResponseSchema);
-    expect(contracts.PublishedFlowSchema).toBe(PublishedFlowSchema);
-    expect(contracts.PublishedFlowsResponseSchema).toBe(PublishedFlowsResponseSchema);
-    expect(contracts.PublishedFlowResponseSchema).toBe(PublishedFlowResponseSchema);
     expect(contracts.FlowSlugSchema).toBe(FlowSlugSchema);
     expect(contracts.FLOW_ERROR_CODES).toBe(FLOW_ERROR_CODES);
     expect(contracts.FlowLintRequestSchema).toBe(FlowLintRequestSchema);
@@ -295,58 +275,11 @@ describe("the flows' responses", () => {
     expect(FlowSchema.safeParse(withoutYaml).success).toBe(false);
   });
 
-  it("FlowCardSchema is the card's fields and updatedAt, and refuses the YAML or anything else", () => {
-    expect(FlowCardSchema.parse(card)).toEqual(card);
-    expect(FlowCardSchema.safeParse({ ...card, yaml: flow.yaml }).success).toBe(false);
-    expect(FlowCardSchema.safeParse({ ...card, published: true }).success).toBe(false);
-    expect(FlowCardSchema.safeParse({ ...card, id: flow.id }).success).toBe(false);
-  });
-
-  it("the showcase, the list and the one-flow answers wrap them", () => {
-    expect(FlowShowcaseResponseSchema.parse({ flows: [card] })).toEqual({ flows: [card] });
-    expect(FlowShowcaseResponseSchema.safeParse({ flows: [flow] }).success).toBe(false);
+  it("the list and the one-flow answers wrap it", () => {
     expect(FlowsResponseSchema.parse({ flows: [flow] })).toEqual({ flows: [flow] });
     expect(FlowsResponseSchema.safeParse({ flows: [] }).success).toBe(true);
     expect(FlowResponseSchema.parse({ flow })).toEqual({ flow });
     expect(FlowResponseSchema.safeParse({ flow, extra: 1 }).success).toBe(false);
-  });
-
-  it("PublishedFlowSchema is a flow without its id, published, sortOrder and createdAt, YAML included, strict", () => {
-    const { id: _id, published: _published, sortOrder: _sortOrder, createdAt: _createdAt, ...published } = flow;
-    expect(PublishedFlowSchema.parse(published)).toEqual(published);
-    expect(Object.keys(PublishedFlowSchema.shape).sort()).toEqual(
-      [
-        "authorName",
-        "authorUrl",
-        "collectorDistribution",
-        "collectorVersion",
-        "description",
-        "name",
-        "signals",
-        "slug",
-        "source",
-        "sourceUrl",
-        "summary",
-        "tags",
-        "updatedAt",
-        "yaml",
-      ].sort(),
-    );
-    for (const field of ["id", "published", "sortOrder", "createdAt"] as const) {
-      expect([field, PublishedFlowSchema.safeParse({ ...published, [field]: flow[field] }).success]).toEqual([field, false]);
-    }
-    const { yaml: _yaml, ...withoutYaml } = published;
-    expect(PublishedFlowSchema.safeParse(withoutYaml).success).toBe(false);
-  });
-
-  it("the open list and the one-flow answers wrap it, and refuse a flow in full", () => {
-    const { id: _id, published: _published, sortOrder: _sortOrder, createdAt: _createdAt, ...published } = flow;
-    expect(PublishedFlowsResponseSchema.parse({ flows: [published] })).toEqual({ flows: [published] });
-    expect(PublishedFlowsResponseSchema.safeParse({ flows: [] }).success).toBe(true);
-    expect(PublishedFlowsResponseSchema.safeParse({ flows: [flow] }).success).toBe(false);
-    expect(PublishedFlowResponseSchema.parse({ flow: published })).toEqual({ flow: published });
-    expect(PublishedFlowResponseSchema.safeParse({ flow }).success).toBe(false);
-    expect(PublishedFlowResponseSchema.safeParse({ flow: published, extra: 1 }).success).toBe(false);
   });
 });
 

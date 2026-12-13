@@ -193,15 +193,6 @@ export interface RateLimits {
    * the limit.
    */
   feedbackPerUser: RateLimit;
-  /**
-   * The open flow read, per client IP (`request.ip`, which honors the trusted
-   * hops): every request to `GET /api/v1/published-flows` and
-   * `GET /api/v1/published-flows/:slug` together, one count for both, in an
-   * `onRequest` hook before anything is read (an unknown slug's request counts
-   * too). Never the showcase's (`/api/v1/flow-showcase`), which the web server
-   * calls from its own address for every landing view.
-   */
-  publishedFlowReadsPerIp: RateLimit;
 }
 
 const MINUTE_MS = 60_000;
@@ -253,8 +244,8 @@ export const ANONYMOUS_VALIDATIONS_IN_FLIGHT = 4;
  * per person per organization, on top of the token's 60. The anonymous
  * validations' 10 a minute per address and 120 a minute overall. A product
  * admin's 30 writes and 10 deletes a minute, and a person's 10 feedback
- * messages an hour. The open flow read's 60 a minute per address. Production
- * always runs with these; buildServer's override is for tests.
+ * messages an hour. Production always runs with these; buildServer's
+ * override is for tests.
  */
 export const RATE_LIMITS: RateLimits = {
   identityPerIp: { max: 30, windowMs: 5 * MINUTE_MS },
@@ -285,7 +276,6 @@ export const RATE_LIMITS: RateLimits = {
   productAdminWritesPerUser: { max: 30, windowMs: MINUTE_MS },
   productAdminDeletesPerUser: { max: 10, windowMs: MINUTE_MS },
   feedbackPerUser: { max: 10, windowMs: 60 * MINUTE_MS },
-  publishedFlowReadsPerIp: { max: 60, windowMs: MINUTE_MS },
 };
 
 /**
@@ -322,7 +312,6 @@ export const TEST_RATE_LIMITS: RateLimits = {
   productAdminWritesPerUser: { max: 1_000_000, windowMs: MINUTE_MS },
   productAdminDeletesPerUser: { max: 1_000_000, windowMs: MINUTE_MS },
   feedbackPerUser: { max: 1_000_000, windowMs: MINUTE_MS },
-  publishedFlowReadsPerIp: { max: 1_000_000, windowMs: MINUTE_MS },
 };
 
 export const RATE_LIMITED_MESSAGE = "Too many attempts. Please wait and try again.";
@@ -583,12 +572,6 @@ export interface RateLimiters {
   productAdminDeletesPerUser(userId: string): void;
   /** Counts one feedback message for the person, or throws the 429, as productAdminWritesPerUser. */
   feedbackPerUser(userId: string): void;
-  /**
-   * `onRequest` hook for the open flow read's two routes, per client IP: one
-   * hook instance, so one bucket, shared by the list and the slug, run before
-   * the slug is read. Its 429 is the generic `rate_limited` with Retry-After.
-   */
-  publishedFlowReadsPerIp: RateLimitHook;
 }
 
 /**
@@ -1108,6 +1091,5 @@ export function registerRateLimits(server: FastifyInstance, limits: RateLimits):
     productAdminWritesPerUser: perUser(limits.productAdminWritesPerUser),
     productAdminDeletesPerUser: perUser(limits.productAdminDeletesPerUser),
     feedbackPerUser: perUser(limits.feedbackPerUser),
-    publishedFlowReadsPerIp: perIp("published-flow-reads", limits.publishedFlowReadsPerIp),
   };
 }

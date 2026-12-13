@@ -1,4 +1,4 @@
-# A hosted install's site values: open registration, the anonymous reads
+# A hosted install's site values: open registration, anonymous validate
 # on, the Terms asked with their URLs, Settings › Notifications, the user
 # feedback, Learning and Product admin › Users on;
 # mail over implicit TLS with a login and a private CA; and the website's /
@@ -7,7 +7,6 @@ publicUrl: https://telflo.example.com
 site:
   registration: open
   anonymousValidate: true
-  publicFlows: true
   emailNotifications: true
   userFeedback: true
   learning: true

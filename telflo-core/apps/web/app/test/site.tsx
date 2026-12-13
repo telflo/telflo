@@ -5,7 +5,7 @@ type StubRoutes = Parameters<typeof createRoutesStub>[0];
 
 /**
  * The SaaS's site values, as the tests' setup pins them for the server:
- * registration open, the anonymous reads on, Settings ›
+ * registration open, anonymous validate on, Settings ›
  * Notifications, Contact us and User Feedback, Learning and the library, and
  * Product admin › Users shown, the Terms asked with the three `/home/…` URLs, the
  * default docs.
@@ -14,7 +14,6 @@ export const SAAS_SITE: SiteSettings = {
   ...OPEN_SOURCE_SITE,
   registration: "open",
   anonymousValidate: true,
-  publicFlows: true,
   emailNotifications: true,
   userFeedback: true,
   learning: true,

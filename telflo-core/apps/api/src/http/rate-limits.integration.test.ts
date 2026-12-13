@@ -38,9 +38,8 @@ const opamp = useFakeOpampServer();
  * theirs, and the public logo read's (with the organization routes')
  * and the library's (with the library routes'), and the anonymous
  * validations' (with the anonymous validate's), and the product-admin
- * writes, deletes and feedback (with their routes'), and the open flow
- * read's (with the flows routes'). The token check's keeps its production
- * 30, tested here through the real server.
+ * writes, deletes and feedback (with their routes'). The token check's
+ * keeps its production 30, tested here through the real server.
  * Every server here is fresh, so each test starts with empty buckets.
  */
 const SMALL_LIMITS: RateLimits = {
@@ -72,7 +71,6 @@ const SMALL_LIMITS: RateLimits = {
   productAdminWritesPerUser: RATE_LIMITS.productAdminWritesPerUser,
   productAdminDeletesPerUser: RATE_LIMITS.productAdminDeletesPerUser,
   feedbackPerUser: RATE_LIMITS.feedbackPerUser,
-  publishedFlowReadsPerIp: RATE_LIMITS.publishedFlowReadsPerIp,
 };
 
 const PASSWORD = "a-sufficiently-long-password";

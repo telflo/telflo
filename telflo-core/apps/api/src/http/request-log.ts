@@ -1,5 +1,5 @@
 import type { FastifyRequest } from "fastify";
-import { DECODING_ROUNDS, isPublicPath, publicPathOf } from "./public-path.js";
+import { isPublicPath } from "./public-path.js";
 
 /**
  * The OIDC endpoints' paths. The callback's query holds the authorization
@@ -69,60 +69,6 @@ export const PUBLIC_UNMATCHED_URL = "/api/public/v1/[unmatched]";
 
 function isPublicApiRoute(routeUrl: string | undefined): boolean {
   return routeUrl !== undefined && (routeUrl === PUBLIC_API_ROUTE_PREFIX || routeUrl.startsWith(`${PUBLIC_API_ROUTE_PREFIX}/`));
-}
-
-/**
- * The open flow read's routes: the request line holds the method, the route's
- * pattern and the status only, never the slug as sent nor a query. A request
- * that matched one logs its pattern. One that matched no route logs the
- * pattern it falls under: the list's when its path, normalized as
- * http/public-path.ts reads it (decoded, slashes made one, dot segments
- * resolved; case aside), is the list's; otherwise the slug's whenever the
- * path (an absolute-form `scheme://authority` stripped), as sent or after any
- * number of percent-decoding rounds up to http/public-path.ts's
- * DECODING_ROUNDS, each with runs of slashes made one, starts with
- * `/api/v1/published-flows` followed by the end, `/`, `;`, or a decoded `?`
- * or `#`, case aside: a trailing slash, a second segment, an encoded or
- * doubly encoded slash or letter, a `..` that resolves outside the prefix, a
- * `;`-parameter. `/api/v1/published-flowsx` is a lookalike, logged as sent.
- * The gateway's access log keeps the path as sent.
- */
-export const PUBLISHED_FLOWS_ROUTE = "/api/v1/published-flows";
-export const PUBLISHED_FLOW_ROUTE = "/api/v1/published-flows/:slug";
-
-/** The list's path, case aside, on a path normalized by publicPathOf. */
-const PUBLISHED_FLOWS_PATH = /^\/api\/v1\/published-flows$/i;
-
-/**
- * Under the list's path, with a boundary (`/`, `;`, a decoded `?` or `#`,
- * or the end), case aside (`%3F` and `%23` decode to the path's
- * characters, never a query, so they are boundaries too).
- */
-const UNDER_PUBLISHED_FLOWS_PATH = /^\/api\/v1\/published-flows([/;?#]|$)/i;
-
-/** An absolute-form request target's `scheme://authority` (RFC 9112 §3.2.2), as http/public-path.ts strips it. */
-const ABSOLUTE_FORM_AUTHORITY = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i;
-
-/** The pattern the open flow read's request logs, or undefined for a request that isn't one. */
-function publishedFlowsUrlOf(url: string, routeUrl: string | undefined): string | undefined {
-  if (routeUrl === PUBLISHED_FLOWS_ROUTE || routeUrl === PUBLISHED_FLOW_ROUTE) return routeUrl;
-  // A request another route matched is that route's, logged as before.
-  if (routeUrl !== undefined) return undefined;
-  const normalized = publicPathOf(url);
-  if (PUBLISHED_FLOWS_PATH.test(normalized)) return PUBLISHED_FLOWS_ROUTE;
-  if (UNDER_PUBLISHED_FLOWS_PATH.test(normalized)) return PUBLISHED_FLOW_ROUTE;
-  // The path as sent and after each round of decoding: a `..` may resolve
-  // outside the prefix, but a target that started under it, in any spelling, is logged by
-  // a pattern. Each spellingsOf call reads one more round (its second spelling).
-  const queryStart = queryStartOf(url);
-  let spelling = (queryStart === -1 ? url : url.slice(0, queryStart)).replace(ABSOLUTE_FORM_AUTHORITY, "");
-  for (let round = 0; round < DECODING_ROUNDS; round += 1) {
-    const [asSpelt, decoded] = spellingsOf(spelling);
-    if (UNDER_PUBLISHED_FLOWS_PATH.test(asSpelt) || UNDER_PUBLISHED_FLOWS_PATH.test(decoded)) return PUBLISHED_FLOW_ROUTE;
-    if (decoded === asSpelt) break;
-    spelling = decoded;
-  }
-  return undefined;
 }
 
 /**
@@ -292,11 +238,10 @@ function queryStartOf(url: string): number {
  * whether or not it has a query (so these checks come before the no-query
  * return); under the public surface's prefix (by its route, or by any
  * spelling http/public-path.ts reads), the matched route's pattern, or
- * PUBLIC_UNMATCHED_URL when none matched; the open flow read's pattern for a
- * request to it, or under its prefix matched by no route; otherwise `url`
- * without its query when it, or the route it matched, is under the OIDC
- * prefix, is the configurations list, is under an organization's fleets or is
- * under product administration. The matched route is checked too, since a
+ * PUBLIC_UNMATCHED_URL when none matched; otherwise `url` without its query
+ * when it, or the route it matched, is under the OIDC prefix, is the
+ * configurations list, is under an organization's fleets or is under product
+ * administration. The matched route is checked too, since a
  * percent-encoded path can reach the same route without a literal prefix; the
  * percent-decoded path as well, since an encoded path with a trailing slash
  * matches no route, and each spelling with its runs of slashes made one.
@@ -310,9 +255,6 @@ export function loggedRequestUrl(url: string, routeUrl: string | undefined): str
   // Under the public prefix, by route or by any spelling: the route's pattern, or the fixed unmatched URL.
   if (routeUrl !== undefined && isPublicApiRoute(routeUrl)) return routeUrl;
   if (isPublicPath(url)) return routeUrl ?? PUBLIC_UNMATCHED_URL;
-  // The open flow read: its route's pattern only, matched or not.
-  const publishedFlowsUrl = publishedFlowsUrlOf(url, routeUrl);
-  if (publishedFlowsUrl !== undefined) return publishedFlowsUrl;
   if (queryStart === -1) return url;
   const isOidc = isOidcPath(path) || (routeUrl?.startsWith(OIDC_PATH_PREFIX) ?? false);
   const isConfigurationsList = routeUrl === CONFIGURATIONS_LIST_ROUTE || isConfigurationsListPath(path);

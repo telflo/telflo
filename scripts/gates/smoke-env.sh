@@ -7,8 +7,8 @@
 #
 # It reads <work>/stack.conf (stack.sh's) and exports:
 #   - the site's values: `saas` the SaaS's (registration open, anonymous
-#     validate, the published flows, Terms 2026-01-01 with its two pages,
-#     email notifications on); `oss` the open-source
+#     validate, Terms 2026-01-01 with its two pages, email notifications
+#     on); `oss` the open-source
 #     defaults, as docker-compose.yml's own defaults (invite-only, every
 #     switch off, no Terms), set explicitly so stack.sh's ready check
 #     compares them;
@@ -70,11 +70,10 @@ fi
 # The site's values. docker-compose.yml interpolates each into api
 # (the x-telflo-api-environment anchor) and web (stack.sh checks the copy).
 export TELFLO_SMOKE_SITE="$1"
-export STACK_SITE_VARIABLES="TELFLO_REGISTRATION TELFLO_ANONYMOUS_VALIDATE TELFLO_PUBLIC_FLOWS TELFLO_TERMS_VERSION TELFLO_TERMS_URL TELFLO_PRIVACY_URL TELFLO_EMAIL_NOTIFICATIONS TELFLO_USER_FEEDBACK TELFLO_LEARNING TELFLO_USER_ADMIN"
+export STACK_SITE_VARIABLES="TELFLO_REGISTRATION TELFLO_ANONYMOUS_VALIDATE TELFLO_TERMS_VERSION TELFLO_TERMS_URL TELFLO_PRIVACY_URL TELFLO_EMAIL_NOTIFICATIONS TELFLO_USER_FEEDBACK TELFLO_LEARNING TELFLO_USER_ADMIN"
 if [ "$1" = "saas" ]; then
   export TELFLO_REGISTRATION=open
   export TELFLO_ANONYMOUS_VALIDATE=true
-  export TELFLO_PUBLIC_FLOWS=true
   export TELFLO_TERMS_VERSION=2026-01-01
   export TELFLO_TERMS_URL=/home/terms-of-service
   export TELFLO_PRIVACY_URL=/home/privacy-policy
@@ -85,7 +84,6 @@ if [ "$1" = "saas" ]; then
 else
   export TELFLO_REGISTRATION=invite-only
   export TELFLO_ANONYMOUS_VALIDATE=false
-  export TELFLO_PUBLIC_FLOWS=false
   export TELFLO_TERMS_VERSION=
   export TELFLO_TERMS_URL=
   export TELFLO_PRIVACY_URL=

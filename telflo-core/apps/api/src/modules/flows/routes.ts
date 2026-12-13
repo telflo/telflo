@@ -4,29 +4,22 @@ import {
   FlowLintRequestSchema,
   FlowLintResponseSchema,
   FlowResponseSchema,
-  FlowShowcaseResponseSchema,
   FlowsResponseSchema,
-  PublishedFlowResponseSchema,
-  PublishedFlowsResponseSchema,
   UpdateFlowRequestSchema,
   type Flow as FlowResponseBody,
-  type FlowCard as FlowCardResponseBody,
-  type PublishedFlow as PublishedFlowResponseBody,
 } from "@telflo/contracts";
-import type { FastifyInstance, FastifyRequest, onSendHookHandler, preHandlerAsyncHookHandler } from "fastify";
+import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { ServerDependencies } from "../../dependencies.js";
 import { clientIpForAudit } from "../../http/client-ip.js";
-import { notFoundWhen } from "../../http/not-found-when.js";
 import type { RateLimiters } from "../../http/rate-limits.js";
 import { createCollectorCatalogueRepository } from "../collector-catalogue/repositories/collector-catalogue-repository.js";
 import { createAuditRepository } from "../identity/repositories/audit-repository.js";
-import { publicFlowReader } from "../public-api/actor.js";
 import { createAuthenticate, requireAuthentication, requireProductAdmin } from "../sessions/authenticate.js";
 import { createDatabaseSessionService } from "../sessions/routes.js";
 import { lintFlowConfig } from "./lint.js";
-import { createFlowRepository, type Flow, type FlowCard } from "./repositories/flow-repository.js";
+import { createFlowRepository, type Flow } from "./repositories/flow-repository.js";
 import { createFlowService, type FlowReader, type FlowWriter, type WithFlowTransaction } from "./service.js";
 import { auditUserAgent } from "../../http/audit-user-agent.js";
 
@@ -91,20 +84,9 @@ const FLOW_LINT_BODY_LIMIT = 2 * 1024 * 1024;
  * product admin's include hidden ones (an admin's draft, whose YAML the lint
  * exists to check for pasted secrets), and the lint answers with configuration
  * text: no cache keeps a copy, as for a configuration's YAML
- * (docs/conventions/security.md). The showcase's cards have no YAML and no
- * hidden flow, and carry no cache header, so a hide shows at once.
+ * (docs/conventions/security.md).
  */
 const NO_STORE = "no-store";
-
-/**
- * The open flow read's every reply: the 200s, the 404 and the limiter's
- * 429. Each 200 carries a flow's YAML, and a flow hidden since must never
- * be answered from a cache, as for every YAML-carrying flow read.
- */
-const noStore: onSendHookHandler = async (_request, reply, payload) => {
-  void reply.header("cache-control", NO_STORE);
-  return payload;
-};
 
 /** 204 carries no body; Fastify drops the payload for it. */
 const noContent = z.null();
@@ -138,38 +120,6 @@ function toResponseBody(flow: Flow): FlowResponseBody {
   };
 }
 
-/** A published flow as the open read answers it: a flow in full but its id, `published`, `sortOrder` and `createdAt`. */
-function toPublishedResponseBody(flow: Flow): PublishedFlowResponseBody {
-  return {
-    slug: flow.slug,
-    name: flow.name,
-    summary: flow.summary,
-    description: flow.description,
-    source: flow.source,
-    authorName: flow.authorName,
-    authorUrl: flow.authorUrl,
-    signals: flow.signals,
-    tags: flow.tags,
-    yaml: flow.yaml,
-    collectorDistribution: flow.collectorDistribution,
-    collectorVersion: flow.collectorVersion,
-    sourceUrl: flow.sourceUrl,
-    updatedAt: flow.updatedAt.toISOString(),
-  };
-}
-
-function toCardResponseBody(card: FlowCard): FlowCardResponseBody {
-  return {
-    slug: card.slug,
-    name: card.name,
-    summary: card.summary,
-    signals: card.signals,
-    tags: card.tags,
-    authorName: card.authorName,
-    updatedAt: card.updatedAt.toISOString(),
-  };
-}
-
 /** The signed-in reader: whether they are a product admin, as the session check read it on this request. */
 function readerOf(request: FastifyRequest): FlowReader {
   return { isProductAdmin: requireAuthentication(request).isProductAdmin };
@@ -189,29 +139,6 @@ function writerOf(request: FastifyRequest): FlowWriter {
 /**
  * The flows routes:
  *
- *   * `GET /api/v1/flow-showcase`: no session, no rate limit and no cache
- *     header (as `/api/v1/auth/oidc-providers`): the web server
- *     calls it for every landing view from its own address, so a per-IP
- *     limit would throttle every visitor. The published flows' cards only,
- *     never the YAML. Its own path, not `/api/v1/flows/showcase`, which would
- *     hide a flow slugged `showcase`.
- *   * `GET /api/v1/published-flows` and `/api/v1/published-flows/:slug`:
- *     the open flow read, a gallery and a flow's page read from a
- *     visitor's browser only. No session, whatever the cookie: the
- *     non-admin reader (`publicFlowReader`), so the published flows only, a
- *     hidden one 404 `flow_not_found` as an unknown one. The flows in full,
- *     YAML included, but their id, `published`, `sortOrder` and `createdAt`.
- *     60 requests a minute per address over both routes together
- *     (`publishedFlowReadsPerIp`, an `onRequest` hook, so every request
- *     counts, an unknown slug's included; 429 `rate_limited` with
- *     Retry-After); every reply `Cache-Control: no-store`; the request line
- *     logs the route's pattern only (http/request-log.ts); no audit. The
- *     showcase above keeps no limit.
- *   * Those three are the anonymous reads TELFLO_PUBLIC_FLOWS switches:
- *     off, the open source's default, each answers as a path nothing
- *     serves (404 `not_found`), first in its `onRequest` (before the
- *     per-address limit). The signed-in reads below are everyone's,
- *     whatever it says.
  *   * `GET /api/v1/flows` and `/api/v1/flows/:slug`: signed in, without the
  *     current terms (the catalog's rule: the terms gate data endpoints, and
  *     flows are no one's data). The published flows, and the hidden ones too
@@ -232,7 +159,7 @@ function writerOf(request: FastifyRequest): FlowWriter {
 export function registerFlowRoutes(
   server: FastifyInstance,
   deps: FlowRoutesDependencies,
-  rateLimiters: Pick<RateLimiters, "flowLintsPerUser" | "publishedFlowReadsPerIp">,
+  rateLimiters: Pick<RateLimiters, "flowLintsPerUser">,
 ): void {
   const { service } = deps.services.flows;
   const authenticate = createAuthenticate(createDatabaseSessionService(deps).service);
@@ -241,50 +168,6 @@ export function registerFlowRoutes(
   const flowLintLimit: preHandlerAsyncHookHandler = async (request) =>
     rateLimiters.flowLintsPerUser(requireAuthentication(request).context.userId);
   const typed = server.withTypeProvider<ZodTypeProvider>();
-  // The anonymous reads' switch: first in each one's onRequest.
-  const publicFlowsOff = notFoundWhen(!deps.settings.site.publicFlows);
-
-  typed.get(
-    "/api/v1/flow-showcase",
-    { onRequest: publicFlowsOff, schema: { response: { 200: FlowShowcaseResponseSchema, 404: ErrorResponseSchema } } },
-    async (_request, reply) => {
-      const cards = await service.listShowcase();
-      return reply.send({ flows: cards.map(toCardResponseBody) });
-    },
-  );
-
-  // One hook instance over both routes: one per-address count.
-  const publishedFlowReadLimit = rateLimiters.publishedFlowReadsPerIp;
-
-  typed.get(
-    "/api/v1/published-flows",
-    {
-      onRequest: [publicFlowsOff, publishedFlowReadLimit],
-      onSend: noStore,
-      schema: { response: { 200: PublishedFlowsResponseSchema, 404: ErrorResponseSchema, 429: ErrorResponseSchema } },
-    },
-    async (_request, reply) => {
-      const flows = await service.list(publicFlowReader);
-      return reply.send({ flows: flows.map(toPublishedResponseBody) });
-    },
-  );
-
-  typed.get(
-    "/api/v1/published-flows/:slug",
-    {
-      onRequest: [publicFlowsOff, publishedFlowReadLimit],
-      onSend: noStore,
-      schema: {
-        params: SlugParamsSchema,
-        response: { 200: PublishedFlowResponseSchema, 404: ErrorResponseSchema, 429: ErrorResponseSchema },
-      },
-    },
-    async (request, reply) => {
-      const flow = await service.get(publicFlowReader, request.params.slug);
-      return reply.send({ flow: toPublishedResponseBody(flow) });
-    },
-  );
-
   typed.get(
     "/api/v1/flows",
     {

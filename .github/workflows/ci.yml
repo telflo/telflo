@@ -455,7 +455,6 @@ jobs:
       TELFLO_SMOKE_SITE: saas
       TELFLO_REGISTRATION: open
       TELFLO_ANONYMOUS_VALIDATE: "true"
-      TELFLO_PUBLIC_FLOWS: "true"
       TELFLO_TERMS_VERSION: "2026-01-01"
       TELFLO_TERMS_URL: /home/terms-of-service
       TELFLO_PRIVACY_URL: /home/privacy-policy

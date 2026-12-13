@@ -208,8 +208,7 @@ export function FlowsAdminPage() {
         <p className="mb-4 max-w-2xl text-[13px] text-muted-foreground">
           Prebuilt configurations offered to every user, published as
           <strong> Built by Telflo</strong> unless a flow names another author. Anything marked visible appears in every
-          user&apos;s flow gallery (and, where public flows are on, to visitors who aren&apos;t signed in). Switch it off
-          to pull a flow from the gallery without deleting it.
+          user&apos;s flow gallery. Switch it off to pull a flow from the gallery without deleting it.
         </p>
 
         {loading ? (

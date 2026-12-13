@@ -217,11 +217,8 @@ describe("the public surface's verification at request time", () => {
     expect(String(preflight.headers["access-control-allow-headers"] ?? "").toLowerCase().includes("authorization")).toBe(false);
     // Outside the prefix, the root route answers as any route does.
     expect((await server.inject({ method: "GET", url: "/api/other/v1/escape" })).json()).toEqual({ escaped: true });
-    expect((await server.inject({ method: "GET", url: "/api/v1/flow-showcase" })).statusCode).toBe(200);
-    // The open flow read: /api/v1/, no session, outside the public surface's check.
-    expect((await server.inject({ method: "GET", url: "/api/v1/published-flows" })).statusCode).toBe(200);
-    expect((await server.inject({ method: "GET", url: "/api/v1/published-flows/no-such-flow" })).json()).toMatchObject({
-      error: { code: "flow_not_found" },
-    });
+    // A signed-in route under /api/v1/, with no session: its own 401, outside the public surface's check.
+    const signedOut = await server.inject({ method: "GET", url: "/api/v1/flows" });
+    expect([signedOut.statusCode, signedOut.body === REFUSAL]).toEqual([401, false]);
   });
 });

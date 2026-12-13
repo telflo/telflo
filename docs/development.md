@@ -279,8 +279,8 @@ Chromium, Firefox and WebKit with Playwright. Install the browsers once
 with `npx playwright install chromium firefox webkit`. The tests start two
 pairs of an API and a web dev server: the default pair (API 28080, web
 23100) runs the open-source defaults, and the SaaS's pair (API 28081, web
-23102) the SaaS's site values (registration open, the reads without
-signing in on, the Terms asked), for the tests of those; then
+23102) the SaaS's site values (registration open, anonymous validate
+on, the Terms asked), for the tests of those; then
 a web dev server on 23101 (the one with analytics on, on the SaaS's values,
 beside a PostHog stub on 127.0.0.1:28095), fake Google on 127.0.0.1:28090
 (another site from `localhost`, as Google is), the OpenAPI-checked fake
@@ -302,7 +302,7 @@ behind one gateway, from the repository root:
 
 ```bash
 docker compose up --build --wait # everything at http://localhost:50080 (Mailpit UI on :58025)
-TELFLO_SMOKE_SITE=saas ./scripts/smoke-test-stack.sh   # through the gateway: accounts, organizations, invitations; the opamp-server through the platform's client; configurations, versions and a publish; a fleet with real collectors; an organization's logo and a library link; robots.txt and the published flows' open read (on the SaaS's values: below)
+TELFLO_SMOKE_SITE=saas ./scripts/smoke-test-stack.sh   # through the gateway: accounts, organizations, invitations; the opamp-server through the platform's client; configurations, versions and a publish; a fleet with real collectors; an organization's logo and a library link; robots.txt (on the SaaS's values: below)
 docker compose down              # add -v to also delete the volumes: the database's, the file store's and the object store's
 ```
 
@@ -328,12 +328,10 @@ defaults for any unset: invitation-only, so its first account comes from
 `docker compose exec api telflo-admin bootstrap --email <email> --organization <name>`,
 which prints the link to set the password as its last line (no email). In
 `saas` mode the smoke test registers (accepting the Terms at version
-`2026-01-01`) and reads the published flows without a session, so it
-needs the stack started with the SaaS's values (the browser tests' SaaS
-pair's): `TELFLO_REGISTRATION=open`, `TELFLO_ANONYMOUS_VALIDATE=true`,
-`TELFLO_PUBLIC_FLOWS=true`,
-`TELFLO_TERMS_VERSION=2026-01-01` with `TELFLO_TERMS_URL` and
-`TELFLO_PRIVACY_URL` set (`/home/terms-of-service` and
+`2026-01-01`), so it needs the stack started with the SaaS's values (the
+browser tests' SaaS pair's): `TELFLO_REGISTRATION=open`,
+`TELFLO_ANONYMOUS_VALIDATE=true`, `TELFLO_TERMS_VERSION=2026-01-01` with
+`TELFLO_TERMS_URL` and `TELFLO_PRIVACY_URL` set (`/home/terms-of-service` and
 `/home/privacy-policy`), `TELFLO_EMAIL_NOTIFICATIONS=true`,
 `TELFLO_USER_FEEDBACK=true`, `TELFLO_LEARNING=true` and
 `TELFLO_USER_ADMIN=true`, exported in the shell that runs both

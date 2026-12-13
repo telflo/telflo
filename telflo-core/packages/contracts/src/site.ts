@@ -3,7 +3,7 @@
  * signed-in product, read by the API's settings and the web's root loader
  * alike from the same environment variables, so the two pods can't
  * disagree about a rule. Their defaults are the open source's:
- * invitation-only registration, the anonymous reads off, Settings ›
+ * invitation-only registration, anonymous validate off, Settings ›
  * Notifications hidden, no Contact us or user feedback, no Learning or
  * library, no Product admin › Users, no Terms, the public docs.
  *
@@ -37,8 +37,6 @@ export interface SiteSettings {
   registration: RegistrationMode;
   /** TELFLO_ANONYMOUS_VALIDATE (default false): POST /api/public/v1/validate/anonymous. */
   anonymousValidate: boolean;
-  /** TELFLO_PUBLIC_FLOWS (default false): the flow showcase and published flows read without sign-in. */
-  publicFlows: boolean;
   /**
    * TELFLO_EMAIL_NOTIFICATIONS (default false): Settings › Notifications,
    * its nav item and page. The preferences it shows stay in `/me` either way.
@@ -72,7 +70,6 @@ export const DEFAULT_DOCS_URL = "https://docs.telflo.com/";
 export const OPEN_SOURCE_SITE: SiteSettings = Object.freeze({
   registration: "invite-only",
   anonymousValidate: false,
-  publicFlows: false,
   emailNotifications: false,
   userFeedback: false,
   learning: false,
@@ -99,7 +96,6 @@ export const TERMS_VERSION_PATTERN = /^[A-Za-z0-9._-]{1,32}$/;
 export const SITE_VARIABLES = {
   registration: "TELFLO_REGISTRATION",
   anonymousValidate: "TELFLO_ANONYMOUS_VALIDATE",
-  publicFlows: "TELFLO_PUBLIC_FLOWS",
   emailNotifications: "TELFLO_EMAIL_NOTIFICATIONS",
   userFeedback: "TELFLO_USER_FEEDBACK",
   learning: "TELFLO_LEARNING",
@@ -151,7 +147,6 @@ export function parseSiteSettings(env: Environment): SiteSettings {
     throw new Error(`Environment variable ${SITE_VARIABLES.registration} must be one of ${REGISTRATION_MODES.join(", ")}`);
   }
   const anonymousValidate = siteBoolean(env, SITE_VARIABLES.anonymousValidate, OPEN_SOURCE_SITE.anonymousValidate);
-  const publicFlows = siteBoolean(env, SITE_VARIABLES.publicFlows, OPEN_SOURCE_SITE.publicFlows);
   const emailNotifications = siteBoolean(env, SITE_VARIABLES.emailNotifications, OPEN_SOURCE_SITE.emailNotifications);
   const userFeedback = siteBoolean(env, SITE_VARIABLES.userFeedback, OPEN_SOURCE_SITE.userFeedback);
   const learning = siteBoolean(env, SITE_VARIABLES.learning, OPEN_SOURCE_SITE.learning);
@@ -172,7 +167,6 @@ export function parseSiteSettings(env: Environment): SiteSettings {
   return {
     registration: registration as RegistrationMode,
     anonymousValidate,
-    publicFlows,
     emailNotifications,
     userFeedback,
     learning,

@@ -52,7 +52,7 @@ people use:
 |---|---|---|
 | Who may make an account | invitations only | [`TELFLO_REGISTRATION`](#telflo_registration) (`invite-only`) |
 | Who may create an organization | product admins only | the product admins' switch on their Product admins page |
-| Validating without signing in, the flows without signing in | off | [`TELFLO_ANONYMOUS_VALIDATE`, `TELFLO_PUBLIC_FLOWS`](#the-site) |
+| Validating without signing in | off | [`TELFLO_ANONYMOUS_VALIDATE`](#telflo_anonymous_validate) |
 | Terms of Service to accept | none | [`TELFLO_TERMS_VERSION`](#telflo_terms_version) |
 | Settings › Notifications | off | [`TELFLO_EMAIL_NOTIFICATIONS`](#the-site) |
 | Contact us and the user feedback, Learning and the library, Product admin › Users | off | [`TELFLO_USER_FEEDBACK`, `TELFLO_LEARNING`, `TELFLO_USER_ADMIN`](#the-site) |
@@ -200,7 +200,7 @@ connect to the other's database.
 ## The site
 
 What an install offers beyond the signed-in product: who may register,
-the reads without signing in, Settings › Notifications, the Terms and the
+validating without signing in, Settings › Notifications, the Terms and the
 docs link. The API and the web app read the same
 variables with the same rules, so the two can't disagree: Compose passes
 `.env`'s values to both, and the chart its `site` values to both pods. A
@@ -214,7 +214,6 @@ use.
 |---|---|---|---|---|
 | [`TELFLO_REGISTRATION`](#telflo_registration) | API, web | `.env` | `site.registration` | `invite-only` |
 | [`TELFLO_ANONYMOUS_VALIDATE`](#telflo_anonymous_validate) | API, web | `.env` | `site.anonymousValidate` | `false` |
-| [`TELFLO_PUBLIC_FLOWS`](#telflo_public_flows) | API, web | `.env` | `site.publicFlows` | `false` |
 | [`TELFLO_EMAIL_NOTIFICATIONS`](#telflo_email_notifications) | API, web | `.env` | `site.emailNotifications` | `false` |
 | [`TELFLO_USER_FEEDBACK`](#telflo_user_feedback) | API, web | `.env` | `site.userFeedback` | `false` |
 | [`TELFLO_LEARNING`](#telflo_learning) | API, web | `.env` | `site.learning` | `false` |
@@ -284,12 +283,6 @@ inviting.
 without a login: `false` by default. Off, the CLI says "This server
 doesn't validate without a login: run telflo login (or set
 TELFLO_TOKEN)." and exits 3.
-
-### `TELFLO_PUBLIC_FLOWS`
-
-The flow showcase (`GET /api/v1/flow-showcase`) and the published flows
-(`GET /api/v1/published-flows`, `/:slug`) without signing in: `false` by
-default. The signed-in flows gallery (`/app/flows`) is always there.
 
 ### `TELFLO_EMAIL_NOTIFICATIONS`
 

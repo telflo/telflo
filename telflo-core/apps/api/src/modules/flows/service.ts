@@ -7,7 +7,6 @@ import { flowNotFound, flowSlugTaken } from "./errors.js";
 import {
   FlowSlugTakenError,
   type Flow,
-  type FlowCard,
   type FlowChanges,
   type FlowFields,
   type IFlowRepository,
@@ -33,7 +32,7 @@ export type WithFlowTransaction = <Result>(work: (transaction: FlowTransaction) 
 
 export interface FlowServiceDependencies {
   /** The reads' repository, outside any transaction: each read is one statement. */
-  flows: Pick<IFlowRepository, "listPublishedCards" | "list" | "findBySlug">;
+  flows: Pick<IFlowRepository, "list" | "findBySlug">;
   withTransaction: WithFlowTransaction;
   /** Every flow timestamp comes from here, never SQL `now()`. */
   now: () => Date;
@@ -59,8 +58,6 @@ export type CreateFlowInput = FlowFields;
 export type UpdateFlowInput = { [Field in keyof FlowFields]?: FlowFields[Field] | undefined };
 
 export interface IFlowService {
-  /** Every published flow's card: what a signed-out visitor may see. */
-  listShowcase(): Promise<FlowCard[]>;
   /** Every flow the reader may see, in full: the published ones, and the hidden ones too for a product admin. */
   list(reader: FlowReader): Promise<Flow[]>;
   /** The flow with this slug; 404 `flow_not_found` for none, and for a hidden one but to a product admin. */
@@ -167,10 +164,6 @@ export function createFlowService(deps: FlowServiceDependencies): IFlowService {
   const { flows, withTransaction, now } = deps;
 
   return {
-    async listShowcase(): Promise<FlowCard[]> {
-      return flows.listPublishedCards();
-    },
-
     async list(reader: FlowReader): Promise<Flow[]> {
       return flows.list({ includeHidden: reader.isProductAdmin });
     },

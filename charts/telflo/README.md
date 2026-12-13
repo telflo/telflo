@@ -246,7 +246,7 @@ limits, sign-in's among them.
 ## The site
 
 `site` holds what an install offers beyond the signed-in product. The chart
-renders all twelve of its variables on the API's and the web app's pods, so
+renders all eleven of its variables on the API's and the web app's pods, so
 the two always agree;
 [docs/configuration.md's "The site"](../../docs/configuration.md#the-site)
 describes each. Its defaults are the open source's:
@@ -255,7 +255,6 @@ describes each. Its defaults are the open source's:
 site:
   registration: invite-only   # open | invite-only | closed
   anonymousValidate: false    # POST /api/public/v1/validate/anonymous
-  publicFlows: false          # the flow showcase and published flows without sign-in
   emailNotifications: false   # Settings › Notifications (off: no nav item, the page a 404)
   userFeedback: false         # Contact us, Product admin › User Feedback and their API
   learning: false             # Learning (/library), Product admin › Library and their API

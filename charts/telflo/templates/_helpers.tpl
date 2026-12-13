@@ -217,7 +217,7 @@ envLiteral the quoted value.
 {{- end }}
 
 {{/*
-The site's variables, the same twelve on the API and the web app, from
+The site's variables, the same eleven on the API and the web app, from
 site.* (every one rendered, so both pods always agree, an empty value
 included). Each value is literal (envLiteral). The guards refuse a value of
 another type (a null one included); even so, nothing here renders Go's
@@ -231,8 +231,6 @@ the caller: nindent 12 under a container's env.
   value: {{ include "telflo.siteString" $site.registration }}
 - name: TELFLO_ANONYMOUS_VALIDATE
   value: {{ include "telflo.siteBool" $site.anonymousValidate }}
-- name: TELFLO_PUBLIC_FLOWS
-  value: {{ include "telflo.siteBool" $site.publicFlows }}
 - name: TELFLO_EMAIL_NOTIFICATIONS
   value: {{ include "telflo.siteBool" $site.emailNotifications }}
 - name: TELFLO_USER_FEEDBACK
@@ -408,7 +406,7 @@ map here, its values then refused one by one.
 {{- fail "site.terms must be a map of version, termsUrl, privacyUrl and cookiePolicyUrl" }}
 {{- end }}
 {{- $terms := default dict $site.terms }}
-{{- range $key := list "anonymousValidate" "publicFlows" "emailNotifications" "userFeedback" "learning" "userAdmin" }}
+{{- range $key := list "anonymousValidate" "emailNotifications" "userFeedback" "learning" "userAdmin" }}
 {{- if not (kindIs "bool" (index $site $key)) }}
 {{- fail (printf "site.%s must be true or false, not null or another type" $key) }}
 {{- end }}

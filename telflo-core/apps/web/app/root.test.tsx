@@ -118,7 +118,6 @@ describe("root loader", () => {
     expect(loader(loaderArgs()).site).toEqual({
       registration: "invite-only",
       anonymousValidate: false,
-      publicFlows: false,
       emailNotifications: false,
       userFeedback: false,
       learning: false,
@@ -131,7 +130,6 @@ describe("root loader", () => {
   it("passes on the SaaS's site values, read when it runs", () => {
     vi.stubEnv("TELFLO_REGISTRATION", "open");
     vi.stubEnv("TELFLO_ANONYMOUS_VALIDATE", "true");
-    vi.stubEnv("TELFLO_PUBLIC_FLOWS", "true");
     vi.stubEnv("TELFLO_EMAIL_NOTIFICATIONS", "true");
     vi.stubEnv("TELFLO_USER_FEEDBACK", "true");
     vi.stubEnv("TELFLO_LEARNING", "true");
@@ -144,7 +142,6 @@ describe("root loader", () => {
     expect(loader(loaderArgs()).site).toEqual({
       registration: "open",
       anonymousValidate: true,
-      publicFlows: true,
       emailNotifications: true,
       userFeedback: true,
       learning: true,
