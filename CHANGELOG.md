@@ -5,12 +5,16 @@ Every release, newest first, in the
 release's images, Helm chart and Compose install are on its
 [GitHub release](https://github.com/telflo/telflo/releases).
 
-## 0.2.8 - 2026-12-12
+## 0.2.8 - 2026-12-13
 
 ### Added
 
 - The README's CLI and MCP server sections: what each does, how to install
   it and where its help is.
+- A note in the README's quick start on the agent URL: its default,
+  `http://localhost:51234`, reaches only collectors running directly on
+  the machine; a collector in a container (a fleet's Docker install) on
+  Docker Desktop needs `--agent-url http://host.docker.internal:51234`.
 - The public API names the server's release in every reply to a token it
   accepted: `Telflo-Version`, such as `0.2.8`, or `dev` for a development
   build (the API image sets `TELFLO_RELEASE_VERSION` from the version it
@@ -55,6 +59,15 @@ release's images, Helm chart and Compose install are on its
 - With `TELFLO_TOKEN`, one failed lookup of the token's kind (a network
   error, a 503) no longer fails every organization-scoped MCP tool until
   the server restarts: the next call asks again.
+- `telflo login` on Windows lost the first line typed after the browser
+  flow's hidden prompt: the organization number vanished and the login
+  ended with "Nothing was entered.", unless `--org` was given. The CLI's
+  visible prompts now read the terminal the way the hidden one does.
+- A fleet's Docker install command maps `host.docker.internal` to the host
+  (`--add-host=host.docker.internal:host-gateway`) when the agent endpoint
+  names it, so the collector reaches it even when Docker's DNS is set
+  elsewhere (8.8.8.8, say), which can't resolve that name. Commands for any
+  other endpoint are unchanged.
 
 ## 0.2.7 - 2026-12-09
 
