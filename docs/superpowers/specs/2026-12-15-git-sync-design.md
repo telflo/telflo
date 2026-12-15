@@ -1,6 +1,7 @@
 # Git sync: design
 
-Status: design, approved approach, not yet planned. Date: 2026-12-15.
+Status: design, reviewed against the code, waiting for the product owner's
+approval; not yet planned. Date: 2026-12-15.
 
 Git sync lets a team connect a Telflo configuration to a YAML file in their
 own git repository. Git becomes the configuration's source of truth: a
@@ -26,6 +27,7 @@ of publishing it. OpAMP stays the delivery path to the collectors.
 - [Security](#security)
 - [Failure handling](#failure-handling)
 - [Phasing](#phasing)
+- [Calls made after review](#calls-made-after-review)
 - [Open questions](#open-questions)
 - [Left to the builder](#left-to-the-builder)
 
@@ -113,6 +115,29 @@ Made with the product owner:
    configuration. Embedded configs later.
 6. **Build approach.** Inside Telflo's API, talking to the hosts' REST APIs
    (below).
+7. **Who authors Telflo's pull requests: whoever the request acts as.**
+   - **A person**, directly or through an agent acting for them (their
+     browser session, their personal token, or an agent signed in as
+     them): Telflo commits and opens the pull request with that person's
+     own GitHub account, which they connect once. Review rules then work
+     as usual: they cannot approve their own change, and GitHub's email
+     privacy settings apply.
+   - **A service account** (an unattended agent, a CI job): Telflo's app
+     is the author, and the pull request says it was automated and names
+     the service account.
+
+   Rejected: the app as author for everyone (the person who made the
+   change could approve it themselves); the person's Telflo email as
+   commit author (puts their email permanently in the repository's
+   history and doesn't fix self-approval).
+8. **One GitHub organization can serve several Telflo organizations.**
+   GitHub allows one installation of an app per GitHub account. Several
+   Telflo organizations (for example staging and production) may attach
+   the same installation. Each picks which repositories it may use, and
+   attaching requires the person to show, through their own GitHub
+   account, that they can access that installation and those
+   repositories. Rejected: one Telflo organization per installation (a
+   second Telflo organization could not connect at all).
 
 ## Approaches considered
 
@@ -133,29 +158,46 @@ with no pull request API.
 ## How it works for a user
 
 1. **An admin connects GitHub** in the organization's settings, under Git.
-   They install the Telflo GitHub App on the repositories they choose
-   (hosted), or first create the install's own GitHub App in a few clicks
-   (self-hosted; see [Hosted and self-hosted](#hosted-and-self-hosted)).
+   They sign in with their GitHub account, install the Telflo GitHub App on
+   the repositories they choose (or pick an installation that already
+   exists, for example one another Telflo organization uses), and choose
+   which of its repositories this Telflo organization may use. On a
+   self-hosted install, a product admin first creates the install's own
+   GitHub App in a few clicks (see
+   [Hosted and self-hosted](#hosted-and-self-hosted)).
 2. **A member connects a configuration** to a file: repository, branch
    (default: the repository's default branch) and path, for example
    `acme/otel-configs`, `main`, `collectors/gateway.yaml`.
    - If the file exists, Telflo shows its difference from the
-     configuration's latest version and, on confirmation, publishes it as a
-     new version. Nothing is deployed.
-   - If it does not exist, Telflo opens a pull request that adds it with the
-     latest version's YAML. The connection becomes active when that pull
-     request is merged.
-   - **New configuration from git** does the same from an existing file,
-     creating the configuration with the file as version 1.
-3. **Someone changes the file in git** and merges a pull request. Within a
+     configuration's latest published version and, on confirmation,
+     publishes it as a new version in the member's own request. Nothing is
+     deployed. A configuration that was never published becomes visible to
+     every member at this point, as with any first publish, and the
+     confirmation says so.
+   - If it does not exist, Telflo opens a pull request that adds it with
+     the latest published version's YAML. The connection becomes active
+     when that pull request is merged. This needs a configuration with at
+     least one published version; a never-published one is asked to
+     publish first.
+   - **New configuration from git** creates the configuration and publishes
+     the file as version 1, in the member's own request.
+   - A configuration's **collector version** (the version Telflo validates
+     and tests it with) is not in the file. For a connected configuration
+     it is a setting of the connection, changed in Telflo, and applies to
+     pull request checks at once and to every version synced afterwards.
+3. **Each person connects their own GitHub account once**, the first time
+   they open a pull request from Telflo (or ahead of time in their account
+   settings).
+4. **Someone changes the file in git** and merges a pull request. Within a
    minute (seconds on the hosted Telflo), Telflo publishes a new version,
    labeled with the commit. Groups with auto-deploy on move to it.
-4. **Someone changes the config in Telflo.** They edit and save drafts and
+5. **Someone changes the config in Telflo.** They edit and save drafts and
    run tests as today, then click **Open pull request**. Telflo commits the
-   draft's YAML to a new branch and opens a pull request. Saving the draft
-   again and clicking **Update pull request** adds a commit to the same
-   branch. The team reviews and merges in GitHub; step 3 follows.
-5. **Every pull request that touches a connected file** gets a **Telflo**
+   draft's YAML to a new branch as them and opens a pull request in their
+   name. Saving the draft again and clicking **Update pull request** adds a
+   commit to the same branch. The team reviews and merges in GitHub; step 4
+   follows.
+6. **Every pull request that touches a connected file** gets a **Telflo**
    check: validation with the configuration's collector version, then the
    configuration's saved tests, with a link to the results in Telflo.
    Teams can make the check required in GitHub's branch protection.
@@ -224,8 +266,9 @@ started like the test-run dispatcher (`apps/api/src/index.ts`,
 share work through Postgres with leases, so no work is done twice. Host
 calls go through **host plug-ins** behind one interface. The loop publishes
 through the existing configurations service and deploys through the
-existing fleets service, so locks, row-level security, validation of
-variables and audit rows apply unchanged.
+existing fleets service, so locks, row-level security and the check for
+undefined variables apply unchanged. (Assignments are not audited today;
+auto-deploys and the switch get audit events of their own, below.)
 
 ### The host plug-in interface
 
@@ -247,8 +290,12 @@ Every call the sync logic makes to a host goes through this interface
 | `verifyWebhook(headers, rawBody)` | the delivery is authentic; returns the repository and the kind of event |
 | `listRepositories(connection)` | the repositories the connection can see, for the connect screens |
 
-GitHub implements these with a GitHub App's installation tokens (REST API;
-`commitFile` through the contents API; checks through the checks API).
+GitHub implements these with a GitHub App's tokens (REST API; `commitFile`
+through the contents API; checks through the checks API). Reads, checks and
+service-account pull requests use the installation's token. A person's
+`createBranch`, `commitFile` and `openPullRequest` use **their own user
+access token** for the app, so GitHub records them as the author and
+applies their own repository permissions.
 GitLab maps them to its repository files, commits, merge requests and
 commit status APIs. A plug-in owns pagination, rate limits and its host's
 errors, and reports a small set of outcomes to the sync logic:
@@ -271,30 +318,52 @@ Columns are indicative.
 - **`git_connections`**: an organization's access to a host account.
   `git_app_id`, `installation_id` (GitHub) or sealed token (GitLab),
   `account_login`, `status` (`active`, `suspended`, `removed`),
-  `created_by_user_id`, timestamps. A connection also owns the
-  organization's **git sync service account** (a `service_accounts` row),
-  the identity the loop acts as when it publishes.
+  `created_by_user_id`, timestamps. Unique per (organization,
+  installation); the same installation may be attached by several
+  organizations. A connection also owns the organization's **git sync
+  service account** (a `service_accounts` row), the identity the loop acts
+  as when it publishes.
+- **`git_connection_repositories`**: the repositories a connection may use,
+  chosen when attaching: `git_connection_id`, `repo_id`,
+  `repo_full_name`. Telflo refuses any repository not listed, even when
+  the installation's token could reach it. Only repositories the attaching
+  person can access on GitHub (through their own token) can be chosen.
+- **`git_user_accounts`**: a person's own GitHub account, connected once
+  per install-wide app: `user_id`, `git_app_id`, `provider_user_id`,
+  `login`, sealed `refresh_token`, `refresh_expires_at`. Owned by the
+  person (row-level security on `user_id`, like `personal_api_tokens`),
+  not by an organization. Access tokens are refreshed per use and kept in
+  memory only.
 - **`git_watched_branches`**: one row per repository and branch any link
   watches; the unit the loop polls. `git_connection_id`, `repo_id` (the
   host's stable id), `repo_full_name`, `branch`, `last_head_sha`, `etag`,
   `pulls_etag`, `next_poll_at`, `lease_owner`, `lease_until`,
   `failure_count`, `last_error_code`.
 - **`git_links`**: a configuration's connection to a file. Unique per
-  configuration, and unique per (branch, path).
+  configuration, and unique per (organization, branch, path); two
+  organizations may each connect a configuration to the same file.
   `configuration_id`, `git_watched_branch_id`, `path`, `key_path` (null;
   reserved for embedded configs), `state` (`pending_first_merge`,
   `active`, `file_missing`, `invalid_file`, `connection_lost`),
   `last_synced_sha`, `last_synced_blob`, `collector_version` (the pin
-  applied to versions synced from git), `created_by_user_id`, timestamps.
+  for pull request checks and for every version synced from git, changed
+  in Telflo on the connection), `created_by_user_id`, timestamps.
 - **`git_version_commits`**: the commit behind a version synced from git.
   `configuration_version_id` (unique), `commit_sha`, `commit_url`,
-  `author_name`, `author_email`, `committed_at`, `message_title`. The
-  message and author are organization content: never logged or audited.
+  `author_login`, `committed_at`, `message_title`. The message and author
+  are organization content: never logged or audited.
 - **`git_pull_requests`**: pull requests Telflo opened, and pull requests
   it checks. `git_link_id`, `number`, `url`, `head_branch`, `head_sha`,
   `state`, `opened_from_version_id` (null for pull requests opened by hand
-  in the host), `opened_by_user_id`, `check_state` (`queued`, `running`,
-  `passed`, `failed`, `errored`), `check_test_run_id`, `last_checked_sha`.
+  in the host), `opened_by_user_id` (the person, or the service account),
+  `opened_as` (`person`, `app`).
+- **`git_checks`** (phase 2): one Telflo check of one file at one commit.
+  `git_link_id`, `commit_sha`, `blob`, `collector_version`, `state`
+  (`queued`, `running`, `passed`, `failed`, `errored`), the host's check
+  id, the summary counts, and its runs (below, under
+  [Pull request checks](#pull-request-checks)). Visible to every member of
+  the organization. Unique per (link, blob, collector version, tests
+  source), which is what lets a merge reuse a pull request's result.
 - **`collector_group_auto_deploy`**: the switch. Collector groups live in
   the opamp-server, so the switch lives here, keyed by `fleet_id` and
   `group_id`: `enabled`, `changed_by_user_id`, `changed_at`,
@@ -311,11 +380,33 @@ Changes to existing behavior:
 - `configuration_versions` gets no new columns; `git_version_commits` holds
   the commit. A version synced from git is created and published by the
   organization's git sync service account, with label
-  `<short sha> <message title>` (cut to 80 characters).
+  `<short sha> <message title>` (cut to 80 characters). The service
+  account can do this because a connected configuration is always already
+  published, so visible to every member (connecting publishes in the
+  member's own request; see
+  [How it works for a user](#how-it-works-for-a-user)).
+- **Which version a synced version copies its tests and rules from.** When
+  the merged file is exactly the YAML of a Telflo pull request's draft
+  (`opened_from_version_id`, if it still exists), from that draft, so tests
+  written alongside the change carry over. Otherwise, from the latest
+  **published** version, never from someone's unpublished draft.
+- **"Latest version" in this design always means the latest published
+  version**: for the difference shown on connect, the file Telflo adds for
+  a missing file, and the "nothing changed, publish nothing" rule.
 - Publishing a version of a configuration with an `active` or
   `pending_first_merge` link is refused, from every surface, with 409
   `configuration_git_managed`. Only the git sync loop publishes it.
-- Secrets (`private_key`, `webhook_secret`, GitLab tokens) are sealed with
+- **New audit events**: connection attached and removed; configuration
+  connected, re-pointed and disconnected; pull request opened; the
+  auto-deploy switch changed; each auto-deploy (or the reason it was
+  skipped). Group assignments are not audited today, so auto-deploys need
+  these events to leave a trail.
+- **Organization deletion is a soft delete**, so nothing cascades. Deleting
+  an organization marks its connections `removed`, deletes their sealed
+  secrets, and stops its watched branches; the loop skips organizations
+  marked deleted.
+- Secrets (`private_key`, `webhook_secret`, people's GitHub refresh
+  tokens, GitLab tokens) are sealed with
   AES-256-GCM under a new key ring, `TELFLO_GIT_ENCRYPTION_KEY` and
   `TELFLO_GIT_PREVIOUS_ENCRYPTION_KEYS`, the same scheme as
   `modules/quick-deploy/sealed-values.ts`, with associated data binding
@@ -391,9 +482,9 @@ push is processed on its own, so each merge becomes one version. With
 polling, several merges inside one poll interval become one version, the
 file's state at the newest head, labeled with the newest commit that
 touched it. Git keeps the full history either way. When the file's text
-equals the configuration's latest version (for example the merge of a pull
-request whose draft was already identical), nothing new is published; the
-link records the commit as synced.
+equals the configuration's latest published version (for example, when
+the pull request that added a missing file is merged unchanged), nothing
+new is published; the link records the commit as synced.
 
 **Webhooks are only a nudge.** A verified delivery sets the matching
 watched branch's `next_poll_at` to now (or queues `check_pull_request`). The
@@ -420,10 +511,11 @@ sequenceDiagram
   User->>Web: edit, save draft, run tests
   User->>Web: Open pull request
   Web->>API: POST …/versions/:n/pull-request
-  API->>DB: draft is the caller's, link is active
+  API->>DB: caller can see the draft, link is active
+  API->>DB: a person: their connected GitHub account (else 409 github_account_not_connected)
   API->>GH: headOf(main), fileAt(head, path)
-  API->>GH: createBranch(telflo/<config>-<id>, head)
-  API->>GH: commitFile(branch, path, draft YAML, base blob, message, author = user)
+  API->>GH: createBranch(telflo/<config>-<id>, head) as the person, or as the app for a service account
+  API->>GH: commitFile(branch, path, draft YAML, base blob, message)
   API->>GH: openPullRequest(branch → main, title, body with Telflo link)
   API->>DB: git_pull_requests (opened_from_version_id = draft)
   API-->>Web: pull request URL
@@ -431,17 +523,33 @@ sequenceDiagram
   GH--)API: merge → the sync loop publishes a new version
 ```
 
-- Any member who can see the draft can open its pull request. The commit's
-  author is the person (name and email from their Telflo account); the
-  committer is the app.
+- Any member who can see the draft can open its pull request, as any
+  member who can see a draft can publish it today. (Every member can see
+  every draft of a published configuration, and a connected configuration
+  is always published.)
+- **Who the pull request is from** follows decision 7:
+  - **A person** (a browser session, a personal API token, or an agent
+    signed in as them, such as the MCP server with their personal token):
+    Telflo uses their connected GitHub account's user access token, so
+    the branch, the commit and the pull request are theirs on GitHub, with
+    GitHub's own author identity and email privacy. If they have not
+    connected GitHub, the editor asks them to, and the API, CLI and MCP
+    answer 409 `github_account_not_connected` with the link to connect.
+    If their GitHub account cannot push to the repository, GitHub's
+    refusal is shown.
+  - **A service account**: the installation's token, so the app is the
+    author. The body says the pull request was opened automatically and
+    names the service account.
 - The branch name is `telflo/<configuration slug>-<short draft id>`. The
   title is the draft's label, or `Update <configuration name>`. The body
-  links back to the draft in Telflo and says who opened it.
+  links back to the draft in Telflo. No Telflo email address goes into a
+  commit or a pull request.
 - If the file changed on the base branch since the draft was made, the pull
   request is still opened; GitHub shows any conflict, and the team resolves
   it there.
 - **Update pull request** commits the draft's current YAML to the same
-  branch. If the pull request was closed or merged, it opens a new one.
+  branch, as whoever asks for the update. If the pull request was closed
+  or merged, it opens a new one.
 - When the merge is synced, the draft gets a "merged as version N" marker
   in the editor. The new version is created from the merged file, which may
   differ from the draft if reviewers changed it.
@@ -462,7 +570,7 @@ sequenceDiagram
   Loop->>GH: postCheck(head sha, "Telflo / <path>", queued)
   Loop->>GH: fileAt(PR head, path)
   Loop->>Chk: validate with the link's collector version
-  Loop->>Chk: test run on the file, with the latest version's saved tests
+  Loop->>Chk: one check run per saved test definition (org-visible, not a version)
   Chk-->>Loop: results
   Loop->>GH: postCheck(passed or failed, summary, details URL)
   Note over Web: details URL shows validation errors and each test's result
@@ -471,18 +579,34 @@ sequenceDiagram
 - One check per linked file the pull request touches, named
   `Telflo / <path>`.
 - Validation uses the existing validator with organization variables filled
-  in. Tests use the existing test-run queue with the raw YAML
-  (`POST /test-runs` already accepts raw YAML and saved rules), with the
-  tests saved on the configuration's latest version.
+  in, at the link's collector version.
+- **Which tests.** For a pull request Telflo opened from a draft whose YAML
+  is still the pull request's file, that draft's test suites and
+  validation rules. Otherwise, those of the latest published version.
+- **A check is not a version.** No Telflo version is created per pull
+  request commit, so the version history keeps matching git's main
+  branch. Today's test runs can't do this as they are: a raw-YAML run
+  can't use saved rules (`useSavedRules` needs a version,
+  `packages/contracts/src/public-api/test-runs.ts:115`), it is visible
+  only to the person who queued it (migration
+  `1700000000040_yaml_test_runs.js`), and a saved test suite holds several
+  definitions, each with its own input, pipeline and duration. So phase 2
+  adds **check runs**: test runs owned by a `git_checks` row, one per saved
+  test definition, carrying the YAML at the commit, a copy of that
+  definition's input and rules, visible to every member of the
+  organization, and dispatched by the existing test-run dispatcher.
 - A configuration with no saved tests gets a check that passes on
   validation alone and says so.
 - The check's summary names counts and test names only; the details live
   on a Telflo page behind sign-in. No config text goes into the check.
-- Check results are stored per (link, head commit, blob). When the merged
-  file's blob equals a checked one, auto-deploy reuses the result instead
-  of running again.
-- Checks count against the existing validation and test-run limits. A
-  check waiting on a busy tester shows "queued" in GitHub.
+- Check results are stored per (link, blob, collector version, tests
+  source). When the merged file matches a checked one, the merge reuses
+  the result instead of running again.
+- **Limits.** Today's limits are per person (validation: 60 a minute,
+  2 waiting; test runs: 20 a minute, 50 waiting), and the git sync service
+  account would hit them for the whole organization. Check runs get their
+  own per-organization limits, and wait in Telflo's queue (shown as
+  "queued" in GitHub) instead of being refused.
 
 ## Auto-deploy
 
@@ -500,25 +624,39 @@ sequenceDiagram
   warning.
 - Single collectors pinned to a version are never moved.
 - A first import on connect never auto-deploys.
+- **A retired collector version** (one the catalog no longer offers)
+  fails validation without asking the validator, so auto-deploy would stop
+  for good. The connection then shows "collector version retired: choose a
+  newer one", and the group shows `skipped_checks_failed` with that
+  reason, until someone changes the connection's collector version.
 
 ## Connecting and disconnecting
 
 - **Connect a configuration**: covered in
-  [How it works for a user](#how-it-works-for-a-user). Connecting needs a
-  member who can see the configuration; it picks from repositories the
-  organization's connection can see.
+  [How it works for a user](#how-it-works-for-a-user). Any member who can
+  see the configuration can connect it; they pick from the repositories
+  the organization's connection may use. Connecting only adds the
+  requirement of review in git, so it needs no admin.
+- **Re-point and disconnect are admin-only.** Disconnecting would let a
+  member publish directly, skipping review in git, and re-pointing could
+  move a link to an unprotected branch. Both are audited.
 - **Disconnect**: the link is removed, the configuration goes back to
   normal Telflo publishing, versions and their commit records stay.
 - **The file is renamed or deleted in git**: the link becomes
   `file_missing`. Telflo deletes nothing and deploys nothing; the
-  configuration shows the problem, and a member re-points or disconnects
+  configuration shows the problem, and an admin re-points or disconnects
   it.
 - **The app is uninstalled or loses access**: the connection becomes
   `removed` or `suspended`, its links `connection_lost`. Collectors keep
   running what they run. Reinstalling restores the links.
-- **The organization is deleted**: its connections, links and sealed
-  secrets go with it; the app installation stays on GitHub until removed
-  there.
+- **The organization is deleted** (a soft delete): its connections are
+  marked `removed`, their sealed secrets deleted and their branches no
+  longer watched. The app installation stays on GitHub until removed
+  there, and other Telflo organizations attached to it are unaffected.
+- **A person deletes their Telflo account, or disconnects GitHub** in
+  their account settings: their `git_user_accounts` rows and sealed
+  tokens are deleted. Pull requests they opened stay open on GitHub under
+  their name.
 
 ## Surfaces: API, CLI, MCP, web
 
@@ -526,19 +664,29 @@ sequenceDiagram
 
 - `git/apps` (product admin, self-hosted): start the GitHub App manifest
   flow, finish it, read the app's status.
-- `git/connections`: list, start an installation, finish it, remove.
+- `git/connections` (admin): list, attach an installation (new or
+  existing), choose its repositories, remove.
 - `git/connections/:id/repositories`: repositories and branches to pick
   from.
-- `configurations/:id/git-link`: GET, PUT (connect or re-point), DELETE.
+- `configurations/:id/git-link`: GET; PUT to connect (any member) or
+  re-point (admin); DELETE (admin); PATCH the collector version (any
+  member).
+- `/api/v1/account/git-accounts` (the person's own, not per
+  organization): connect a GitHub account through the app's user
+  authorization, list, disconnect.
 - `configurations/:id/versions/:n/pull-request`: POST (open or update),
   GET (state, check state).
 - `fleets/:fleetId/groups/:groupId/auto-deploy`: GET, PUT.
 
 **Public API** (`/api/public/v1/…`, `tf_` tokens): the same link,
 pull-request and auto-deploy operations, in the OpenAPI document;
-`GET …/versions/:n` gains a `git` object (commit id, URL, author) for
-versions synced from git; publish returns 409 `configuration_git_managed`
-for a connected configuration.
+`GET …/versions/:n` gains a `git` object (commit id, URL, author's login)
+for versions synced from git; publish returns 409
+`configuration_git_managed` for a connected configuration. A personal
+token opens pull requests as its person (409
+`github_account_not_connected` until they connect GitHub); a service
+account's token opens them as the app. Connecting a GitHub account needs a
+browser, so it is never done through a token.
 
 **Webhook receiver**: `POST /api/public/v1/git/webhooks/:provider`, on the
 public surface (no CSRF; no token), signature-checked by the plug-in,
@@ -564,6 +712,9 @@ pull request.
 - Organization settings → **Git**: connect GitHub, see the connection's
   status and repositories; for product admins on a self-hosted install,
   create the install's GitHub App.
+- Account settings → **GitHub account**: connect or disconnect the
+  person's own GitHub account. The editor offers the same the first time
+  they open a pull request.
 - Configuration page: the git badge and status; **Connect to git**;
   **Open pull request** / **Update pull request** in place of Publish;
   open pull requests with their check state.
@@ -580,6 +731,14 @@ pull request.
 | Change detection | Webhooks, with polling every 5 min as a safety net | Polling every 60 s; webhooks if the admin gives a public URL the host can reach |
 | Outbound access | api.github.com | The host's API URL. The HTTP client honors `HTTPS_PROXY`/`NO_PROXY` (undici's environment proxy agent), since Node's fetch does not by default |
 
+The API has no "hosted" mode today, and this design adds none. The
+difference is settings: when `TELFLO_GIT_GITHUB_APP_ID`,
+`TELFLO_GIT_GITHUB_APP_PRIVATE_KEY` and `TELFLO_GIT_GITHUB_WEBHOOK_SECRET`
+(names indicative) are set, the install uses that app and offers no
+manifest flow; otherwise a product admin creates one.
+`TELFLO_GIT_POLL_INTERVAL_SECONDS` defaults to 60; the hosted Telflo sets
+300.
+
 ## Security
 
 Follow `docs/conventions/security.md` throughout; the points specific to
@@ -588,8 +747,10 @@ this feature:
 - **Least privilege on GitHub.** App permissions: metadata read, contents
   read and write, pull requests read and write, checks read and write. No
   administration, no workflows. Installed on selected repositories.
-  Installation tokens are fetched per use and kept in memory only, never
-  stored.
+  Installation tokens and people's access tokens are fetched per use and
+  kept in memory only, never stored; only people's refresh tokens are
+  stored, sealed. A person's token can do no more than both the app and
+  that person may do on GitHub.
 - **Secrets sealed at rest** under their own key ring (above). Never in a
   log line, error message, audit row, check summary or URL.
 - **Config text stays private**: file contents, commit messages, author
@@ -601,17 +762,28 @@ this feature:
 - **Tenancy**: every link, branch and pull request row is scoped by
   `organization_id` under row-level security. The loop claims work in a
   narrow non-person context, then does each organization's work inside
-  that organization's context as its git sync service account. An
-  installation can only be attached to the organization whose admin
-  completed it, verified with the GitHub user's own token during the
-  install callback.
+  that organization's context as its git sync service account.
+- **Shared installations** (decision 8): the installation id in GitHub's
+  install callback is never trusted on its own. Attaching an installation
+  to an organization requires that organization's admin, signed in with
+  their own GitHub account, to have access to that installation
+  (`GET /user/installations`), and each repository chosen must be one
+  they can access (`GET /user/installations/:id/repositories`). Every host
+  call checks the repository against the connection's chosen list, since
+  the installation's token reaches more than that.
 - **Repository URLs** come only from the host's API for the connection,
-  never typed in, so the API cannot be pointed at arbitrary hosts
-  (server-side request forgery). A GitHub Enterprise or GitLab
-  self-managed base URL is set by a product admin and checked against the
-  same allowlist rules as the file store's endpoint.
-- **Who can do what**: admins connect hosts and flip auto-deploy; members
-  link configurations and open pull requests; the git sync service account
+  never typed in. The only host address anyone types is a GitHub
+  Enterprise Server or GitLab self-managed base URL, set by a product admin
+  on a self-hosted install (the hosted Telflo offers none). It is checked
+  for form only (an `https` scheme, a host, an optional port, nothing
+  else), as the operator's own setting; private addresses are allowed,
+  since such servers are usually on private networks. There is no
+  allowlist to reuse: the file store's endpoint check is a syntax check
+  of an environment variable.
+- **Who can do what**: admins attach hosts, re-point and disconnect
+  links, and flip auto-deploy; members connect configurations, change a
+  connection's collector version and open pull requests; product admins
+  create a self-hosted install's GitHub App; the git sync service account
   is the only identity that publishes a connected configuration.
 
 ## Failure handling
@@ -625,24 +797,57 @@ this feature:
 | Invalid file on main | Link `invalid_file`; no version | Badge names the commit; next good commit clears it |
 | Merge fails validation or tests | Version published (history matches git), not auto-deployed | Warning on the version and on auto-deploy groups |
 | Auto-deploy refused (variables undefined) | Group stays put | Group shows the reason |
-| Push refused (branch protection, signed commits) | No pull request | The host's reason, shown on Open pull request |
+| Push refused (branch protection, signed commits, no write access) | No pull request | The host's reason, shown on Open pull request |
+| Person has no GitHub account connected | No pull request | A prompt to connect (web); 409 `github_account_not_connected` with the link (API, CLI, MCP) |
+| Person's GitHub authorization expired or revoked | No pull request | The same prompt to reconnect |
+| Collector version retired | Checks fail without running; no auto-deploy | "Collector version retired: choose a newer one" on the connection |
 | API replica dies mid-sync | Lease expires; another replica redoes it idempotently | Nothing |
 
 ## Phasing
 
 1. **Phase 1: GitHub sync and pull requests.** GitHub App (hosted and
-   self-hosted manifest flow, GitHub Enterprise Server), connections,
-   links, the sync loop (polling and webhooks), versions with commit
-   records, publish refused for connected configs, Open/Update pull
+   self-hosted manifest flow, GitHub Enterprise Server), connections
+   (shared installations with chosen repositories), people's GitHub
+   accounts, links, the sync loop (polling and webhooks), versions with
+   commit records, publish refused for connected configs, Open/Update pull
    request from the editor, API, CLI and MCP, the auto-deploy switch gated
-   on validation.
-2. **Phase 2: pull request checks.** The Telflo check with validation and
-   saved tests on every pull request; auto-deploy gated on tests too.
+   on validation, and the new audit events.
+2. **Phase 2: pull request checks.** Check runs, the Telflo check with
+   validation and saved tests on every pull request, per-organization
+   check limits; auto-deploy gated on tests too.
 3. **Phase 3: GitLab** (gitlab.com and self-managed) as the second
    plug-in.
 4. **Later**: embedded configs (key path), tests in git, assignments in
    git, staged rollouts, more hosts, a read-only plain-git plug-in, a CI
    action.
+
+## Calls made after review
+
+An engineer reviewed this design against the code before it was handed
+over. These calls were made by the designer, not by the product owner, and
+are worth a second look:
+
+1. **Connecting publishes in the member's own request**, so the git sync
+   service account only ever publishes configurations that are already
+   visible to it. A never-published configuration can be connected to an
+   existing file (the import is its first publish) but not to a missing
+   one.
+2. **"Latest version" means the latest published version** everywhere in
+   this design. A synced version copies tests and rules from the Telflo
+   pull request's draft when the merged file is that draft's YAML, and
+   from the latest published version otherwise.
+3. **The collector version of a connected configuration is a setting of
+   the connection**, changed in Telflo, not a line in the file and not
+   part of a draft.
+4. **Re-pointing and disconnecting are admin-only**; connecting is open
+   to members. Any member who can see a draft can open its pull request,
+   as any member can publish it today.
+5. **Pull request checks create no Telflo versions.** Phase 2 adds check
+   runs, visible to the organization, with per-organization limits.
+6. **Auto-deploys and the switch get new audit events**, since group
+   assignments are not audited today.
+7. **No "hosted" mode**: settings decide whether the GitHub App comes from
+   the environment or from the manifest flow, and the poll interval.
 
 ## Open questions
 
