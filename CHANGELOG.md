@@ -5,6 +5,17 @@ Every release, newest first, in the
 release's images, Helm chart and Compose install are on its
 [GitHub release](https://github.com/telflo/telflo/releases).
 
+## Unreleased
+
+### Security
+
+- The opamp-server is 0.3.3 (was 0.3.2), in the Helm chart, the Compose
+  install and the development stack. It is built with Go 1.27.5 and
+  `golang.org/x/net` 0.65.0, which fix the vulnerabilities govulncheck
+  reports in 0.3.2's build, two of them in its HTTP/2 server
+  (GO-2026-7037, -7038, -7039, -7049, -7051, -7052). No schema or API
+  change.
+
 ## 0.2.8 - 2026-12-13
 
 ### Added

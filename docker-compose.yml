@@ -427,7 +427,7 @@ services:
   # owner), then exits. A no-op when the schema is current. serve refuses a
   # schema that isn't exactly current, so it waits for this to succeed.
   opamp-migrate:
-    image: ghcr.io/telflo/opamp-server:0.3.2@sha256:677dd128bff6872dc92df2ab533d92fa21464490a5a58fb6d589b3f369a8d3ad
+    image: ghcr.io/telflo/opamp-server:0.3.3@sha256:3488f360e91e20c7c1b0967e3c0aea6eae2f1be209a747cbd333936ac8de0c7a
     command: ["migrate", "up"]
     environment:
       OPAMP_MIGRATION_DATABASE_URL: postgresql://telflo_opamp_server_owner:telflo-opamp-owner-local@db:5432/telflo_opamp_server
@@ -461,7 +461,7 @@ services:
   # Compose 2.6.0 ignores a secret's uid, gid and mode, so it is committed
   # world-readable (0644); a production file must be readable by uid 65532.
   opamp-server:
-    image: ghcr.io/telflo/opamp-server:0.3.2@sha256:677dd128bff6872dc92df2ab533d92fa21464490a5a58fb6d589b3f369a8d3ad
+    image: ghcr.io/telflo/opamp-server:0.3.3@sha256:3488f360e91e20c7c1b0967e3c0aea6eae2f1be209a747cbd333936ac8de0c7a
     command: ["serve"]
     # SIGTERM keeps the listeners open 5 s while /ready answers 503
     # (OPAMP_SHUTDOWN_DRAIN_SECONDS), gives requests in flight 10 s
