@@ -73,6 +73,9 @@ spec:
       port: 80
       targetPort: http
       protocol: TCP
+      {{- if not (kindIs "invalid" $svc.nodePort) }}
+      nodePort: {{ int $svc.nodePort }}
+      {{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment

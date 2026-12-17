@@ -208,6 +208,15 @@ run_case "guard: loadBalancerSourceRanges without a LoadBalancer" refused \
 run_case "guard: externalTrafficPolicy with a ClusterIP gateway" refused \
   "gateway.service.externalTrafficPolicy needs gateway.service.type LoadBalancer or NodePort" "" \
   "${D[@]}" --set-string gateway.service.type=ClusterIP --set-string gateway.service.externalTrafficPolicy=Local
+run_case "guard: nodePort with a ClusterIP gateway" refused \
+  "gateway.service.nodePort needs gateway.service.type NodePort or LoadBalancer" "" \
+  "${D[@]}" --set-string gateway.service.type=ClusterIP --set gateway.service.nodePort=30080
+node_port_schema() {
+  schema_refused /gateway/service/nodePort "maximum" "${D[@]}" --set-string gateway.service.type=NodePort --set gateway.service.nodePort=65536 &&
+    schema_refused /gateway/service/nodePort "minimum" "${D[@]}" --set-string gateway.service.type=NodePort --set gateway.service.nodePort=0 &&
+    schema_refused /gateway/service/nodePort "got string" "${D[@]}" --set-string gateway.service.type=NodePort --set-string gateway.service.nodePort=30080
+}
+run_case "gateway.service.nodePort: an integer from 1 to 65535 or null, by the schema" node_port_schema
 # A null type is a LoadBalancer (gateway.yaml's default), for the guards as
 # for the Service: source ranges with it render. (An empty one never reaches
 # the templates: the schema's enum refuses it.)

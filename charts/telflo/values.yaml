@@ -229,6 +229,9 @@ gateway:
     externalTrafficPolicy: ""
     # Only for type LoadBalancer: the client CIDRs allowed in.
     loadBalancerSourceRanges: []
+    # Only for type NodePort or LoadBalancer: the node port, for a load
+    # balancer made outside the cluster; null lets Kubernetes pick.
+    nodePort: null
   # Routes the gateway sends to another Service in this namespace, ahead of
   # the platform's own: each {path, match: exact | prefix, service, port}.
   # A path that would shadow the platform's is refused. Empty by default.

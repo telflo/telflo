@@ -526,6 +526,9 @@ the platform's Postgres image, compared as the two charts render them. */}}
 {{- if and $svc.externalTrafficPolicy (eq $svcType "ClusterIP") }}
 {{- fail "gateway.service.externalTrafficPolicy needs gateway.service.type LoadBalancer or NodePort" }}
 {{- end }}
+{{- if and (not (kindIs "invalid" $svc.nodePort)) (eq $svcType "ClusterIP") }}
+{{- fail "gateway.service.nodePort needs gateway.service.type NodePort or LoadBalancer" }}
+{{- end }}
 
 {{- /*
 gateway.extraRoutes. The schema's checks repeated (a render with
