@@ -7,6 +7,14 @@ release's images, Helm chart and Compose install are on its
 
 ## 0.2.9 - 2026-12-16
 
+### Added
+
+- The Helm chart's `gateway.service.nodePort`: the gateway Service's node
+  port, for type NodePort or LoadBalancer, so a load balancer made outside
+  the cluster (by Terraform, say) can target a known port. Null, the
+  default, lets Kubernetes pick one, as before; with type ClusterIP the
+  chart refuses it.
+
 ### Security
 
 - The opamp-server is 0.3.3 (was 0.3.2), in the Helm chart, the Compose

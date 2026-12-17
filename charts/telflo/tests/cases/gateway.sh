@@ -139,6 +139,24 @@ gw_service_null_type() { # a null type is LoadBalancer, never Kubernetes' Cluste
   eq "$f" "$GW_SVC.spec.type" '"LoadBalancer"'
 }
 run_case "gateway Service: a null gateway.service.type is LoadBalancer, not an empty type (ClusterIP)" gw_service_null_type
+# gateway.service.nodePort: unset, Kubernetes picks the node port; set, a
+# load balancer made outside the cluster can target a known one.
+gw_node_port_default() { no_path "$L" "$GW_SVC.spec.ports[http].nodePort"; }
+run_case "gateway Service: no nodePort by default" gw_node_port_default
+gw_node_port() { # <type>
+  next_file
+  render_flat "$f" "${D[@]}" --set-string "gateway.service.type=$1" --set gateway.service.nodePort=30080 || return 1
+  eq "$f" "$GW_SVC.spec.type" "\"$1\"" && eq "$f" "$GW_SVC.spec.ports[http].nodePort" 30080 &&
+    eq "$f" "$GW_SVC.spec.ports[http].port" 80
+}
+run_case "gateway Service: gateway.service.nodePort with type NodePort" gw_node_port NodePort
+run_case "gateway Service: gateway.service.nodePort with type LoadBalancer" gw_node_port LoadBalancer
+gw_node_port_null_type() { # a null type is a LoadBalancer, so a node port renders
+  next_file
+  render_flat "$f" "${D[@]}" --set gateway.service.type=null --set gateway.service.nodePort=30080 || return 1
+  eq "$f" "$GW_SVC.spec.ports[http].nodePort" 30080
+}
+run_case "gateway Service: gateway.service.nodePort with a null type (a LoadBalancer)" gw_node_port_null_type
 gw_full_values() {
   local F; F="$(listing full)"
   eq "$F" "$GW_D.spec.replicas" 2 && eq "$L" "$GW_D.spec.replicas" 1 &&

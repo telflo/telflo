@@ -106,7 +106,8 @@ always a Secret's name. The shape:
   for the bucket).
 - **`web.posthog`**: the analytics key and host (empty: no analytics).
 - **`gateway.service`**: `type`, `annotations`, `externalTrafficPolicy`,
-  `loadBalancerSourceRanges`.
+  `loadBalancerSourceRanges`, and `nodePort` (for a load balancer made
+  outside the cluster; null lets Kubernetes pick).
 - **`gateway.extraRoutes`**: paths the gateway sends to another Service in
   the namespace, ahead of the platform's own (below). Empty by default.
 - **`postgres`**: `storageClassName`, `size`.
