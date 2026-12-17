@@ -5,7 +5,7 @@ Every release, newest first, in the
 release's images, Helm chart and Compose install are on its
 [GitHub release](https://github.com/telflo/telflo/releases).
 
-## Unreleased
+## 0.2.9 - 2026-12-16
 
 ### Security
 
