@@ -61,7 +61,7 @@ it out to your whole fleet from one place.
 
 Run Telflo on your own machine. It needs Docker with Compose v2, at least
 4 GB of memory and 10 GB of free disk. Put your own email address, your
-team's name and this machine's IP address at the end.
+team's name and the machine's IP address at the end.
 
 ```sh
 curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh -s -- --email you@example.com --organization "My team" --agent-url http://YOUR_IP:51234

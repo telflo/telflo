@@ -183,9 +183,9 @@ main() {
   fi
   [ -n "$public_url" ] || { public_url="http://localhost:$http_port"; setup_args="$setup_args --public-url $(quote "$public_url")"; }
   [ -n "$agent_url" ] ||
-    usage_error "--agent-url is required: the address collectors use to reach this machine, such as http://192.168.1.20:$agent_port (find this machine's IP with 'hostname -I' on Linux, 'ipconfig getifaddr en0' on macOS). http://localhost:$agent_port reaches only collectors installed directly on this machine, never one in Docker or Kubernetes"
+    usage_error "--agent-url is required: the address collectors use to reach this machine, such as http://192.168.1.20:$agent_port (find the machine's IP with 'hostname -I' on Linux, 'ipconfig getifaddr en0' on macOS). http://localhost:$agent_port reaches only collectors installed directly on this machine, never one in Docker or Kubernetes"
   case "$agent_url" in
-    *YOUR_IP*) usage_error "replace YOUR_IP in --agent-url with this machine's IP address (find it with 'hostname -I' on Linux, 'ipconfig getifaddr en0' on macOS)" ;;
+    *YOUR_IP*) usage_error "replace YOUR_IP in --agent-url with the machine's IP address (find it with 'hostname -I' on Linux, 'ipconfig getifaddr en0' on macOS)" ;;
   esac
   # Where setup.sh publishes the agent endpoint: --agent-bind, else 0.0.0.0
   # for an http URL to another host than this machine's own, else --bind.

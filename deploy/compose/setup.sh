@@ -35,7 +35,7 @@
 # reach it; /opamp/api/v1 is appended, for the opamp-server's
 # OPAMP_SERVER_URL and the API's TELFLO_OPAMP_AGENT_PUBLIC_URL, and an http
 # one lets collectors connect without TLS. It must be an address the
-# collectors reach: this machine's IP address for collectors in Docker, in
+# collectors reach: the machine's IP address for collectors in Docker, in
 # Kubernetes or on other machines; localhost only for collectors installed
 # directly on this machine. YOUR_IP (the README's placeholder) is refused.
 # The ports default to 8080 (the gateway) and 51234 (the agent endpoint).
@@ -191,7 +191,7 @@ public_origin="$origin"
 public_scheme="$origin_scheme"
 public_host="$origin_host"
 case "$agent_url" in
-  *YOUR_IP*) refuse_usage "replace YOUR_IP in --agent-url with this machine's IP address, as your collectors reach it" ;;
+  *YOUR_IP*) refuse_usage "replace YOUR_IP in --agent-url with the machine's IP address, as your collectors reach it" ;;
 esac
 origin_of --agent-url "$agent_url"
 agent_origin="$origin"
