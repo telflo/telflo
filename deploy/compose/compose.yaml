@@ -21,9 +21,11 @@
 # gateway (the one origin browsers reach), and, under the profile mailpit
 # (setup.sh --mailpit), Mailpit, for trying Telflo without a mail relay.
 #
-# Only two ports are published, both on TELFLO_BIND_ADDRESS (127.0.0.1
-# unless setup.sh --bind said otherwise): the gateway (plain http, put your
-# own TLS in front) and the agent endpoint. Mailpit's inbox is on
+# Only two ports are published: the gateway (plain http, put your own TLS
+# in front) on TELFLO_BIND_ADDRESS (127.0.0.1 unless setup.sh --bind said
+# otherwise), and the agent endpoint on TELFLO_AGENT_BIND_ADDRESS (setup.sh
+# --agent-bind, or the address it works out from --agent-url; an .env from
+# before it, which has none, gives TELFLO_BIND_ADDRESS). Mailpit's inbox is on
 # 127.0.0.1 only. The opamp-server's management API, the database and the
 # internal services are never published.
 #
@@ -200,7 +202,7 @@ services:
       OPAMP_SERVER_URL: "${OPAMP_SERVER_URL:?run ./setup.sh first}"
     secrets: [opamp_encryption_key]
     ports:
-      - "${TELFLO_BIND_ADDRESS:?run ./setup.sh first}:${TELFLO_AGENT_PORT:?run ./setup.sh first}:51234"
+      - "${TELFLO_AGENT_BIND_ADDRESS:-${TELFLO_BIND_ADDRESS:?run ./setup.sh first}}:${TELFLO_AGENT_PORT:?run ./setup.sh first}:51234"
     depends_on:
       opamp-migrate: { condition: service_completed_successfully }
     healthcheck:

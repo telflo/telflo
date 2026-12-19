@@ -97,7 +97,7 @@ cli_row="| [\`@telflo/cli\`](https://www.npmjs.com/package/@telflo/cli/v/1.2.3) 
 mcp_row="| [\`@telflo/mcp\`](https://www.npmjs.com/package/@telflo/mcp/v/0.4.5) | \`0.4.5\` | \`$I2\` |"
 check "the npm packages: each name, version and integrity, from the record" 'has "$cli_row" && has "$mcp_row"'
 check "how to install them from npm" "has 'npm install -g @telflo/cli' && has 'npx -y @telflo/mcp'"
-check "the one-command install, install.sh at the tag" "has '\`curl -fsSL https://github.com/telflo/telflo/releases/download/v$V/install.sh | sh\`'"
+check "the one-command install, install.sh at the tag" "has '\`curl -fsSL https://github.com/telflo/telflo/releases/download/v$V/install.sh | sh -s -- --agent-url http://YOUR_IP:51234\`'"
 check "no date or time in the notes" "! printf '%s\n' \"\$out\" | grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}|[0-9]{2}:[0-9]{2}:[0-9]{2}'"
 run --oci "$oci" --chart "$package" --version "$V" --npm "$npm"
 check "deterministic: a second run writes the same bytes" "[ \"\$out\" = \"\$first\" ]"

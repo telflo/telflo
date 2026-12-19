@@ -3,7 +3,7 @@
 # folder this script is in (the unpacked release):
 #
 #   ./setup.sh --public-url <url> --agent-url <url> [--http-port <port>]
-#              [--agent-port <port>] [--bind <address>]
+#              [--agent-port <port>] [--bind <address>] [--agent-bind <address>]
 #              (--mailpit [--mailpit-port <port>] | --smtp-host <host> --smtp-port <port>
 #               --mail-from <address> [--smtp-tls starttls|implicit|none]
 #               [--smtp-username <name> --smtp-password-file <file>])
@@ -34,10 +34,17 @@
 # API's own rule). --agent-url is the agent endpoint's origin as collectors
 # reach it; /opamp/api/v1 is appended, for the opamp-server's
 # OPAMP_SERVER_URL and the API's TELFLO_OPAMP_AGENT_PUBLIC_URL, and an http
-# one lets collectors connect without TLS. The ports default to 8080 (the
-# gateway) and 51234 (the agent endpoint), published on --bind (an IPv4
-# address, 127.0.0.1 by default; 0.0.0.0 only when your TLS proxy is on
-# another machine).
+# one lets collectors connect without TLS. It must be an address the
+# collectors reach: this machine's IP address for collectors in Docker, in
+# Kubernetes or on other machines; localhost only for collectors installed
+# directly on this machine. YOUR_IP (the README's placeholder) is refused.
+# The ports default to 8080 (the gateway) and 51234 (the agent endpoint).
+# The gateway is published on --bind (an IPv4 address, 127.0.0.1 by
+# default; 0.0.0.0 only when your TLS proxy is on another machine), the
+# agent endpoint on --agent-bind: by default 0.0.0.0 when --agent-url is
+# http to a host other than this machine's loopback or
+# host.docker.internal (collectors connect to the port directly), else
+# --bind's address.
 #
 # Mail: exactly one of --mailpit (Mailpit, for trying Telflo only: the API
 # sends to it in cleartext, and its inbox is on 127.0.0.1, port 8025 or
@@ -57,7 +64,7 @@ export LC_ALL=C
 usage() {
   cat <<'EOF'
 usage: ./setup.sh --public-url <url> --agent-url <url> [--http-port <port>]
-                  [--agent-port <port>] [--bind <address>]
+                  [--agent-port <port>] [--bind <address>] [--agent-bind <address>]
                   (--mailpit [--mailpit-port <port>] | --smtp-host <host> --smtp-port <port>
                    --mail-from <address> [--smtp-tls starttls|implicit|none]
                    [--smtp-username <name> --smtp-password-file <file>])
@@ -98,7 +105,7 @@ MAIL_FROM_RE='^[A-Za-z0-9._%+-]+@[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$'
 USERNAME_RE='^[!-&(-~]([ !-&(-~]*[!-&(-~])?$'
 
 # ---- arguments ---------------------------------------------------------------------------
-public_url="" agent_url="" http_port="" agent_port="" bind=""
+public_url="" agent_url="" http_port="" agent_port="" bind="" agent_bind=""
 mailpit="" mailpit_port="" smtp_host="" smtp_port="" mail_from="" smtp_tls="" smtp_username="" smtp_password_file=""
 seen=" "
 while [ "$#" -gt 0 ]; do
@@ -109,8 +116,8 @@ while [ "$#" -gt 0 ]; do
       case "$seen" in *" $option "*) refuse_usage "$option given twice" ;; esac
       seen="$seen$option "
       mailpit=1; shift; continue ;;
-    --public-url | --agent-url | --http-port | --agent-port | --mailpit-port | --bind | --smtp-host | \
-      --smtp-port | --mail-from | --smtp-tls | --smtp-username | --smtp-password-file) ;;
+    --public-url | --agent-url | --http-port | --agent-port | --mailpit-port | --bind | --agent-bind | \
+      --smtp-host | --smtp-port | --mail-from | --smtp-tls | --smtp-username | --smtp-password-file) ;;
     # Never echoed whole: a mistyped option may carry a value (a password
     # given as --smtp-password=...), so only the part before any = is shown,
     # and a word that isn't an option not at all.
@@ -129,6 +136,7 @@ while [ "$#" -gt 0 ]; do
     --agent-port) agent_port="$value" ;;
     --mailpit-port) mailpit_port="$value" ;;
     --bind) bind="$value" ;;
+    --agent-bind) agent_bind="$value" ;;
     --smtp-host) smtp_host="$value" ;;
     --smtp-port) smtp_port="$value" ;;
     --mail-from) mail_from="$value" ;;
@@ -152,12 +160,16 @@ port_ok "$agent_port" || refuse_usage "--agent-port must be a port from 1 to 655
 if [ -n "$mailpit_port" ]; then
   port_ok "$mailpit_port" || refuse_usage "--mailpit-port must be a port from 1 to 65535"
 fi
-if [[ "$bind" =~ $IPV4_RE ]]; then
+ipv4_ok() {
+  [[ "$1" =~ $IPV4_RE ]] || return 1
+  local part
   for part in "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}"; do
-    [ "$((10#$part))" -le 255 ] || refuse_usage "--bind must be an IPv4 address such as 127.0.0.1"
+    [ "$((10#$part))" -le 255 ] || return 1
   done
-else
-  refuse_usage "--bind must be an IPv4 address such as 127.0.0.1"
+}
+ipv4_ok "$bind" || refuse_usage "--bind must be an IPv4 address such as 127.0.0.1"
+if [ -n "$agent_bind" ]; then
+  ipv4_ok "$agent_bind" || refuse_usage "--agent-bind must be an IPv4 address such as 0.0.0.0"
 fi
 
 # origin_of <option> <url>: the origin without a final /, its scheme in
@@ -178,9 +190,26 @@ origin_of --public-url "$public_url"
 public_origin="$origin"
 public_scheme="$origin_scheme"
 public_host="$origin_host"
+case "$agent_url" in
+  *YOUR_IP*) refuse_usage "replace YOUR_IP in --agent-url with this machine's IP address, as your collectors reach it" ;;
+esac
 origin_of --agent-url "$agent_url"
 agent_origin="$origin"
 agent_scheme="$origin_scheme"
+# agent_local: the agent URL names this machine's loopback (only collectors
+# installed directly on it reach that), or Docker Desktop's name for it.
+agent_local=""
+case "$origin_host" in
+  localhost | 127.0.0.1 | "[::1]") agent_local=loopback ;;
+  host.docker.internal) agent_local=docker ;;
+esac
+if [ -z "$agent_bind" ]; then
+  if [ "$agent_scheme" = http ] && [ -z "$agent_local" ]; then
+    agent_bind=0.0.0.0
+  else
+    agent_bind="$bind"
+  fi
+fi
 
 # Mail: --mailpit, or a relay's options, never both and never neither.
 relay_given=""
@@ -323,9 +352,12 @@ add_line "# new install's secrets can't read this one's data (the opamp-server's
 add_line "# encryption key in secrets/ above all: without it the collectors'"
 add_line "# enrollment tokens it stores can't be read again)."
 add_line ""
-add_line "# Where it listens: the gateway (plain http; your TLS goes in front) and the"
-add_line "# agent endpoint, both on TELFLO_BIND_ADDRESS."
+add_line "# Where it listens: the gateway (plain http; your TLS goes in front) on"
+add_line "# TELFLO_BIND_ADDRESS, and the agent endpoint on TELFLO_AGENT_BIND_ADDRESS"
+add_line "# (0.0.0.0: every address of this machine, for collectors that connect to"
+add_line "# it directly)."
 add_line "TELFLO_BIND_ADDRESS=$bind"
+add_line "TELFLO_AGENT_BIND_ADDRESS=$agent_bind"
 add_line "TELFLO_HTTP_PORT=$http_port"
 add_line "TELFLO_AGENT_PORT=$agent_port"
 add_line ""
@@ -493,6 +525,12 @@ echo "setup: wrote .env (mode 0600) and secrets/ (mode 0700) with new secrets."
 echo "setup: back up .env and secrets/ together, somewhere safe: the install's data can't be read without them."
 if [ -n "$mailpit" ]; then
   echo "setup: mail goes to Mailpit, for trying Telflo only: its inbox is http://127.0.0.1:$mailpit_port, on this machine only."
+fi
+if [ "$agent_local" = loopback ]; then
+  echo "setup: --agent-url is this machine's loopback: only collectors installed directly on this machine reach it, never one in Docker or Kubernetes (docs/compose.md#connecting-collectors)."
+fi
+if [ "$agent_bind" = 0.0.0.0 ]; then
+  echo "setup: the agent endpoint listens on every address of this machine, in plain http: keep it on a network you trust."
 fi
 echo
 echo "Next, in this folder:"

@@ -19,9 +19,10 @@
 #     name (telflo-compose-<x>) in the Quick start names that version;
 #   - the texts the smoke replaces, each written exactly once in the Quick
 #     start (prose and commands alike): the download address, the email
-#     you@example.com, the organization "My team" (with its quotes), and
-#     the ports 8080, 51234 and 8025; all but 8025 (Mailpit's inbox, which
-#     the reader opens in a browser) inside a command.
+#     you@example.com, the organization "My team" (with its quotes), the
+#     agent URL http://YOUR_IP:51234, and the ports 8080, 51234 and 8025;
+#     all but 8025 (Mailpit's inbox, which the reader opens in a browser)
+#     inside a command.
 #
 # Offline and quick: it only reads the tree's files. Each problem is a line
 # naming it. Exit 0 the Quick start is sound, 1 a problem, 2 usage. bash 3.2
@@ -131,6 +132,7 @@ check_once() { # <text> <in a command too: yes|no>
 [ -z "$address" ] || check_once "$address" yes
 check_once "you@example.com" yes
 check_once '"My team"' yes
+check_once "http://YOUR_IP:51234" yes
 check_once 8080 yes
 check_once 51234 yes
 check_once 8025 no

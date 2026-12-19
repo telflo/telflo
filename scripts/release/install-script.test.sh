@@ -6,14 +6,16 @@
 # scripts/release/steps.sh release-files stamps the release's:
 #   - unstamped, it needs --version (exit 2); usage errors exit 2 (an
 #     unknown option, --email without --organization, a bad version or
-#     port, an --from that isn't https:// or file:///);
-#   - by default: the archive checked and unpacked into
-#     ./telflo-compose-<version>, setup.sh given --public-url
-#     http://localhost:8080 --agent-url http://localhost:51234 --mailpit,
-#     docker compose up -d, no bootstrap; its temporary folder removed;
+#     port, an --from that isn't https:// or file:///, no --agent-url, an
+#     --agent-url still holding YOUR_IP);
+#   - by default (but the required --agent-url): the archive checked and
+#     unpacked into ./telflo-compose-<version>, setup.sh given --agent-url
+#     as given, --public-url http://localhost:8080 and --mailpit, docker
+#     compose up -d, no bootstrap, the agent URL said; its temporary folder
+#     removed;
 #   - setup.sh's options passed on as they are (values with spaces and
-#     quotes kept), the default URLs following --http-port and
-#     --agent-port, no --mailpit with --smtp-host; --dir; --email and
+#     quotes kept), the default public URL following --http-port, no
+#     --mailpit with --smtp-host; --dir; --email and
 #     --organization run the bootstrap with exactly those; a relative
 #     --smtp-password-file made the current folder's (setup.sh runs in the
 #     install's);
@@ -21,7 +23,9 @@
 #   - refused (exit 1) and nothing left: an archive that doesn't match
 #     SHA256SUMS, an existing folder (left as it was), a project with
 #     containers or volumes already, a port it publishes in use (a stand-in
-#     curl answers the probes; Mailpit's only with --mailpit), Docker
+#     curl answers the probes; Mailpit's only with --mailpit; the agent's
+#     when it's published on 127.0.0.1 or 0.0.0.0: 0.0.0.0 for an http
+#     agent URL to another host, else --bind's address), Docker
 #     unreachable, setup.sh refusing (the folder removed, nothing started);
 #   - a service that stops (exit 1): the folder kept, the project started.
 # Each case runs under sh, and under dash too when it's installed.
@@ -117,6 +121,7 @@ exec "$REAL_CURL" "\$@"
 EOF
 chmod 0755 "$tmp/bin/curl"
 
+AGENT_URL=http://192.168.1.20:51234
 shells="sh"
 if command -v dash >/dev/null 2>&1; then shells="sh dash"; fi
 
@@ -154,34 +159,45 @@ for shell in $shells; do
   }
   run_case "$shell: usage errors exit 2 before anything is done" usage_errors
 
-  defaults() {
+  agent_url_required() {
     fresh; inst "$shell" --from "file://$rel"
+    rc_is 2 && said "--agent-url is required" && said "hostname -I" && nothing_made || return 1
+    fresh; inst "$shell" --from "file://$rel" --agent-url http://YOUR_IP:51234
+    rc_is 2 && said "replace YOUR_IP in --agent-url" && nothing_made
+  }
+  run_case "$shell: no --agent-url, or YOUR_IP left in it: exit 2 before anything is done" agent_url_required
+
+  defaults() {
+    fresh; inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL"
     local d="$c/cwd/telflo-compose-$V"
     rc_is 0 && [ -f "$d/compose.yaml" ] && [ -f "$d/.env" ] &&
-      setup_args_are --public-url http://localhost:8080 --agent-url http://localhost:51234 --mailpit &&
+      setup_args_are --agent-url "$AGENT_URL" --public-url http://localhost:8080 --mailpit &&
       grep -qx 'compose up -d' "$c/log/docker.log" && [ ! -e "$c/log/exec.args" ] &&
       said "telflo-compose-$V.tar.gz: OK" && said "Telflo:   http://localhost:8080" && said "Mailpit:  http://127.0.0.1:8025" &&
+      said "Agent:    $AGENT_URL" &&
       said "telflo-admin bootstrap --email you@example.com" && no_work_left
   }
-  run_case "$shell: by default, checked, unpacked into ./telflo-compose-$V, setup.sh for localhost with Mailpit, started (exit 0)" defaults
+  run_case "$shell: by default, checked, unpacked into ./telflo-compose-$V, setup.sh for localhost with Mailpit and the agent URL, started (exit 0)" defaults
 
   passed_on() {
     fresh; printf 'x\n' >"$c/relay-password"
     inst "$shell" --from "file://$rel/" --dir "$c/cwd/my install" --http-port 9090 --agent-port 9091 --bind 0.0.0.0 \
+      --agent-url http://192.168.1.20:9091 \
       --smtp-host smtp.example.com --smtp-port 587 --mail-from "Telflo <it's@example.com>" --smtp-tls starttls \
       --smtp-username relay --smtp-password-file "$c/relay-password" --email admin@example.com --organization "Jo's team"
     rc_is 0 && [ -f "$c/cwd/my install/compose.yaml" ] &&
-      setup_args_are --http-port 9090 --agent-port 9091 --bind 0.0.0.0 --smtp-host smtp.example.com --smtp-port 587 \
+      setup_args_are --http-port 9090 --agent-port 9091 --bind 0.0.0.0 --agent-url http://192.168.1.20:9091 \
+        --smtp-host smtp.example.com --smtp-port 587 \
         --mail-from "Telflo <it's@example.com>" --smtp-tls starttls --smtp-username relay --smtp-password-file "$c/relay-password" \
-        --public-url http://localhost:9090 --agent-url http://localhost:9091 &&
+        --public-url http://localhost:9090 &&
       printf '%s\n' -T api telflo-admin bootstrap --email admin@example.com --organization "Jo's team" | cmp -s - "$c/log/exec.args" &&
       said "reset-password#token=" && ! said "Mailpit:" && no_work_left
   }
-  run_case "$shell: setup.sh's options passed on as given, URLs from the ports, a relay (no --mailpit), --dir, the bootstrap (exit 0)" passed_on
+  run_case "$shell: setup.sh's options passed on as given, the public URL from its port, a relay (no --mailpit), --dir, the bootstrap (exit 0)" passed_on
 
   relative_password_file() {
     fresh; printf 'x\n' >"$c/cwd/relay-password"
-    inst "$shell" --from "file://$rel" --smtp-host smtp.example.com --smtp-port 587 --mail-from t@example.com \
+    inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL" --smtp-host smtp.example.com --smtp-port 587 --mail-from t@example.com \
       --smtp-username relay --smtp-password-file relay-password
     rc_is 0 && grep -qxF "$(cd "$c/cwd" && pwd)/relay-password" "$c/log/setup.args"
   }
@@ -189,60 +205,66 @@ for shell in $shells; do
 
   piped() {
     fresh
-    (cd "$c/cwd" && env PATH="$tmp/bin:$PATH" FAKE_LOG="$c/log" "$shell" -s -- --from "file://$rel" --public-url http://127.0.0.1:8080 <"$stamped") >"$c/out" 2>&1
+    (cd "$c/cwd" && env PATH="$tmp/bin:$PATH" FAKE_LOG="$c/log" "$shell" -s -- --from "file://$rel" --public-url http://127.0.0.1:8080 --agent-url "$AGENT_URL" <"$stamped") >"$c/out" 2>&1
     echo $? >"$c/rc"
     rc_is 0 && [ -f "$c/cwd/telflo-compose-$V/.env" ] &&
-      setup_args_are --public-url http://127.0.0.1:8080 --agent-url http://localhost:51234 --mailpit
+      setup_args_are --public-url http://127.0.0.1:8080 --agent-url "$AGENT_URL" --mailpit
   }
   run_case "$shell: piped into '$shell -s --', as the one-liner runs it (exit 0)" piped
 
   mismatch() {
-    fresh; inst "$shell" --from "file://$bad"
+    fresh; inst "$shell" --from "file://$bad" --agent-url "$AGENT_URL"
     rc_is 1 && said "doesn't match SHA256SUMS" && nothing_made
   }
   run_case "$shell: an archive that doesn't match SHA256SUMS: refused, nothing unpacked or started (exit 1)" mismatch
 
   existing_dir() {
     fresh; mkdir "$c/cwd/telflo-compose-$V" && printf 'mine\n' >"$c/cwd/telflo-compose-$V/keep"
-    inst "$shell" --from "file://$rel"
+    inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL"
     rc_is 1 && said "exists already" && [ "$(cat "$c/cwd/telflo-compose-$V/keep")" = mine ] &&
       [ "$(ls -A "$c/cwd/telflo-compose-$V")" = keep ] && [ ! -e "$c/log/setup.args" ] && no_work_left
   }
   run_case "$shell: an existing folder: refused, left as it was (exit 1)" existing_dir
 
   existing_project() {
-    fresh; FAKE_EXISTING=1 inst "$shell" --from "file://$rel"
+    fresh; FAKE_EXISTING=1 inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL"
     rc_is 1 && said "Telflo is installed here" && said "docs/compose.md#upgrading" && nothing_made
   }
   run_case "$shell: a project with containers or volumes already: refused, nothing made (exit 1)" existing_project
 
   busy_ports() {
-    fresh; FAKE_BUSY_PORTS=8025 inst "$shell" --from "file://$rel"
+    fresh; FAKE_BUSY_PORTS=8025 inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL"
     rc_is 1 && said "port 8025 (Mailpit's inbox) is in use" && said "--mailpit-port" && nothing_made || return 1
-    fresh; FAKE_BUSY_PORTS=8080 inst "$shell" --from "file://$rel"
+    fresh; FAKE_BUSY_PORTS=8080 inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL"
     rc_is 1 && said "port 8080 is in use" && said "--http-port" && nothing_made || return 1
-    fresh; FAKE_BUSY_PORTS=9091 inst "$shell" --from "file://$rel" --agent-port 9091
+    fresh; FAKE_BUSY_PORTS=9091 inst "$shell" --from "file://$rel" --agent-url http://192.168.1.20:9091 --agent-port 9091
     rc_is 1 && said "port 9091 is in use" && nothing_made || return 1
+    # The agent endpoint on --bind's other address (a loopback agent URL): not probed.
+    fresh; FAKE_BUSY_PORTS=51234 inst "$shell" --from "file://$rel" --agent-url http://localhost:51234 --bind 10.0.0.7
+    rc_is 0 || return 1
+    # The same --bind with an http agent URL to another host: published on 0.0.0.0, so probed.
+    fresh; FAKE_BUSY_PORTS=51234 inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL" --bind 10.0.0.7
+    rc_is 1 && said "port 51234 is in use" && nothing_made || return 1
     # With a relay there's no Mailpit: its port isn't asked about.
-    fresh; FAKE_BUSY_PORTS=8025 inst "$shell" --from "file://$rel" --smtp-host smtp.example.com --smtp-port 587 --mail-from t@example.com --smtp-tls none
+    fresh; FAKE_BUSY_PORTS=8025 inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL" --smtp-host smtp.example.com --smtp-port 587 --mail-from t@example.com --smtp-tls none
     rc_is 0
   }
   run_case "$shell: a port in use (the gateway's, the agent's, Mailpit's): refused before downloading, naming the option (exit 1)" busy_ports
 
   no_docker() {
-    fresh; FAKE_NO_DOCKER=1 inst "$shell" --from "file://$rel"
+    fresh; FAKE_NO_DOCKER=1 inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL"
     rc_is 1 && said "can't reach Docker" && nothing_made
   }
   run_case "$shell: Docker unreachable: refused (exit 1)" no_docker
 
   setup_refuses() {
-    fresh; FAKE_SETUP_EXIT=1 inst "$shell" --from "file://$rel"
+    fresh; FAKE_SETUP_EXIT=1 inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL"
     rc_is 1 && said "setup.sh refused" && [ -z "$(ls -A "$c/cwd")" ] && [ ! -e "$c/log/up" ]
   }
   run_case "$shell: setup.sh refusing: the folder removed, nothing started (exit 1)" setup_refuses
 
   service_stops() {
-    fresh; FAKE_MIGRATE_EXIT=1 inst "$shell" --from "file://$rel"
+    fresh; FAKE_MIGRATE_EXIT=1 inst "$shell" --from "file://$rel" --agent-url "$AGENT_URL"
     rc_is 1 && said "migrate: exited (exit 1)" && said "a service stopped" &&
       [ -f "$c/cwd/telflo-compose-$V/.env" ] && [ -e "$c/log/up" ] && no_work_left
   }

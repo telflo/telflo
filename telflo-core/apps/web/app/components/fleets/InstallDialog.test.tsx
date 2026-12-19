@@ -23,6 +23,7 @@ import {
 import * as apiClient from "~/lib/api-client.js";
 import { ApiError } from "~/lib/api-client.js";
 import * as download from "~/lib/download.js";
+import { loopbackEndpointWords } from "./LoopbackEndpointWarning.js";
 import { formatDateTime } from "~/lib/format.js";
 import { MASKED_TOKEN, quickDeployCommands, quickDeployPreview } from "~/lib/install.js";
 import { useUserStore } from "~/lib/stores/user-store.js";
@@ -331,6 +332,26 @@ describe("InstallDialog's reads", () => {
       "Linux with your own otelcol-contrib (arm64)",
     ]);
     for (const { label, description } of Object.values(INSTALL_METHOD_LABELS)) expect(`${label} ${description}`).not.toMatch(/deploy/i);
+  });
+
+  it("warns when the agent URL is the server's loopback: a container can't reach it, a Linux install only on that machine; nothing otherwise", async () => {
+    const loopback = "http://localhost:51234/opamp/api/v1";
+    api.facts = () => installFacts({ endpoint: loopback });
+    serve();
+    const user = await renderDialog();
+    await loaded();
+    expect(within(dialog()).getByRole("note")).toHaveTextContent(loopbackEndpointWords(loopback, "container"));
+    await chooseMethod(user, "Linux All In One (amd64)");
+    expect(within(dialog()).getByRole("note")).toHaveTextContent(loopbackEndpointWords(loopback, "linux"));
+  });
+
+  it("shows no loopback warning for an agent URL collectors reach", async () => {
+    serve();
+    const user = await renderDialog();
+    await loaded();
+    expect(within(dialog()).queryByRole("note")).toBeNull();
+    await chooseMethod(user, "Linux All In One (amd64)");
+    expect(within(dialog()).queryByRole("note")).toBeNull();
   });
 });
 

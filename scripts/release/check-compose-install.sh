@@ -26,7 +26,10 @@
 #     opamp-server at the PIN's;
 #     Mailpit by digest, under the profile mailpit only, and no other
 #     profile); only the gateway's and the agent endpoint's ports are
-#     published, on TELFLO_BIND_ADDRESS (setup.sh's --bind), and Mailpit's on
+#     published, the gateway's on TELFLO_BIND_ADDRESS (setup.sh's --bind),
+#     the agent endpoint's on TELFLO_AGENT_BIND_ADDRESS (--agent-bind, or
+#     --bind's for an https agent URL; TELFLO_BIND_ADDRESS when .env has no
+#     TELFLO_AGENT_BIND_ADDRESS, as one from before it), and Mailpit's on
 #     127.0.0.1 only, at setup.sh's --mailpit-port; no service on the host's network; the three secrets
 #     the services read from files (the opamp-server's key, the tester's,
 #     the evaluator's) mounted from secrets/ and never in an environment;
@@ -77,6 +80,9 @@ postgres/telflo-bootstrap.sql:charts/telflo/files/telflo-bootstrap.sql"
 # setup.sh's --bind and ports for the check's copies: an address no machine
 # routes (TEST-NET-1), so a port published elsewhere shows.
 BIND=192.0.2.10
+# The mailpit form's --agent-bind: another such address, so the agent
+# endpoint's port shows if it follows --bind instead.
+AGENT_BIND=192.0.2.11
 HTTP_PORT=18080
 AGENT_PORT=18081
 MAILPIT_PORT=18082
@@ -241,14 +247,15 @@ install_copy() {
   fi
 }
 
-# check_install <form> <mailpit: yes|no> [<TELFLO_IMAGE_REGISTRY>]: the copy
+# check_install <form> <mailpit: yes|no> <agent bind> [<TELFLO_IMAGE_REGISTRY>]: the copy
 # <form>'s Compose reading, every rule, with TELFLO_IMAGE_REGISTRY unset; or,
 # given a value (empty or not), its images only, with TELFLO_IMAGE_REGISTRY
 # set to it: the Telflo images under the value (the public registry when it
 # is empty), every other image as unset.
 check_install() {
-  local form="$1" mailpit="$2" json_status=0 found label="$1 form" registry="$TELFLO_COMPOSE_IMAGE_DEFAULT" scope=all
+  local form="$1" mailpit="$2" agent_bind="$3" json_status=0 found label="$1 form" registry="$TELFLO_COMPOSE_IMAGE_DEFAULT" scope=all
   local registry_setting=""
+  shift
   if [ "$#" -ge 3 ]; then
     registry_setting="TELFLO_IMAGE_REGISTRY=$3"
     scope=images
@@ -262,7 +269,7 @@ check_install() {
   found="$(compose_config "$work/$form" -f "$work/$form/compose.yaml" 2>"$work/$form.err" |
     python3 -I -c '
 import json, os, re, sys
-(form, mailpit, version, postgres, nginx, opamp, bind, http_port, agent_port, mailpit_port, project, registry, scope) = sys.argv[1:14]
+(form, mailpit, version, postgres, nginx, opamp, bind, agent_bind, http_port, agent_port, mailpit_port, project, registry, scope) = sys.argv[1:15]
 try:
     config = json.load(sys.stdin)
     services = config["services"]
@@ -303,7 +310,7 @@ for name, service in sorted(services.items()):
     if service.get("network_mode"):
         out.append(name + " has network_mode " + repr(service.get("network_mode")))
     ports = service.get("ports") or []
-    expected = {"gateway": (bind, http_port, 80), "opamp-server": (bind, agent_port, 51234),
+    expected = {"gateway": (bind, http_port, 80), "opamp-server": (agent_bind, agent_port, 51234),
                 "mailpit": ("127.0.0.1", mailpit_port, 8025)}.get(name)
     if expected is None:
         if ports:
@@ -315,7 +322,8 @@ for name, service in sorted(services.items()):
     port = ports[0]
     host_ip, published, target = expected
     if (port.get("host_ip") or "0.0.0.0") != host_ip:
-        where = "TELFLO_BIND_ADDRESS (setup.sh --bind)" if host_ip == bind else "127.0.0.1 only"
+        where = {"gateway": "TELFLO_BIND_ADDRESS (setup.sh --bind)",
+                 "opamp-server": "TELFLO_AGENT_BIND_ADDRESS (" + host_ip + ")"}.get(name, "127.0.0.1 only")
         out.append(name + "'"'"'s port is published on " + repr(port.get("host_ip") or "0.0.0.0") + ", not on " + where)
     if port.get("target") != target:
         out.append(name + "'"'"'s published port goes to " + repr(port.get("target")) + ", not " + str(target))
@@ -378,7 +386,7 @@ if mailpit == "no" and "mailpit" in services:
     out.append("mailpit is started without --mailpit")
 for line in out:
     print(line)
-' "$form" "$mailpit" "$version" "$postgres_image" "$nginx_image" "$opamp_image" "$BIND" "$HTTP_PORT" "$AGENT_PORT" \
+' "$form" "$mailpit" "$version" "$postgres_image" "$nginx_image" "$opamp_image" "$BIND" "$agent_bind" "$HTTP_PORT" "$AGENT_PORT" \
     "$MAILPIT_PORT" "$work/$form" "$registry" "$scope")" ||
     json_status=$?
   if [ "$json_status" != 0 ]; then
@@ -395,15 +403,21 @@ for line in out:
 password_file="$work/relay-password"
 (umask 077 && openssl rand -hex 16 >"$password_file") || fatal "couldn't make the relay form's password file"
 install_copy mailpit --public-url http://localhost:$HTTP_PORT --agent-url http://localhost:$AGENT_PORT \
-  --http-port "$HTTP_PORT" --agent-port "$AGENT_PORT" --bind "$BIND" --mailpit --mailpit-port "$MAILPIT_PORT"
-check_install mailpit yes
-check_install mailpit yes ""
-check_install mailpit yes "$MIRROR"
+  --http-port "$HTTP_PORT" --agent-port "$AGENT_PORT" --bind "$BIND" --agent-bind "$AGENT_BIND" --mailpit --mailpit-port "$MAILPIT_PORT"
+check_install mailpit yes "$AGENT_BIND"
+check_install mailpit yes "$AGENT_BIND" ""
+check_install mailpit yes "$AGENT_BIND" "$MIRROR"
+# An .env from before TELFLO_AGENT_BIND_ADDRESS: the agent endpoint on TELFLO_BIND_ADDRESS.
+install_copy legacy --public-url http://localhost:$HTTP_PORT --agent-url http://localhost:$AGENT_PORT \
+  --http-port "$HTTP_PORT" --agent-port "$AGENT_PORT" --bind "$BIND" --agent-bind "$AGENT_BIND" --mailpit --mailpit-port "$MAILPIT_PORT"
+grep -v '^TELFLO_AGENT_BIND_ADDRESS=' "$work/legacy/.env" >"$work/legacy/.env.old" && mv "$work/legacy/.env.old" "$work/legacy/.env" ||
+  fatal "couldn't take TELFLO_AGENT_BIND_ADDRESS out of the legacy form's .env"
+check_install legacy yes "$BIND"
 install_copy relay --public-url https://telflo.example.com --agent-url https://opamp.example.com \
   --http-port "$HTTP_PORT" --agent-port "$AGENT_PORT" --bind "$BIND" \
   --smtp-host smtp.example.com --smtp-port 587 --mail-from telflo@example.com \
   --smtp-username telflo --smtp-password-file "$password_file"
-check_install relay no
+check_install relay no "$BIND"
 
 # Without .env: Compose refuses the file, naming a variable it requires.
 install_copy bare
@@ -489,4 +503,4 @@ if [ "$problems" -ne 0 ]; then
   echo "check-compose-install: FAIL ($problems problem(s))" >&2
   exit 1
 fi
-echo "check-compose-install: OK: the four copies equal their sources; compose.yaml (name telflo, no build, the Telflo images at $version by tag under \${TELFLO_IMAGE_REGISTRY:-$TELFLO_COMPOSE_IMAGE_DEFAULT} (unset, empty and a mirror's), Postgres, nginx and the opamp-server at their pins, Mailpit by digest under its profile, the two ports on TELFLO_BIND_ADDRESS and Mailpit's on 127.0.0.1 at --mailpit-port's) as text and as Compose reads it with setup.sh's .env in both mail forms; setup.sh's list holds the ${dev_count:-?} development secrets' sha256"
+echo "check-compose-install: OK: the four copies equal their sources; compose.yaml (name telflo, no build, the Telflo images at $version by tag under \${TELFLO_IMAGE_REGISTRY:-$TELFLO_COMPOSE_IMAGE_DEFAULT} (unset, empty and a mirror's), Postgres, nginx and the opamp-server at their pins, Mailpit by digest under its profile, the gateway's port on TELFLO_BIND_ADDRESS, the agent endpoint's on TELFLO_AGENT_BIND_ADDRESS (or TELFLO_BIND_ADDRESS without it) and Mailpit's on 127.0.0.1 at --mailpit-port's) as text and as Compose reads it with setup.sh's .env in both mail forms; setup.sh's list holds the ${dev_count:-?} development secrets' sha256"

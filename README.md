@@ -60,12 +60,17 @@ it out to your whole fleet from one place.
 ## Quick start
 
 Run Telflo on your own machine. It needs Docker with Compose v2, at least
-4 GB of memory and 10 GB of free disk. Put your own email address and
-your team's name at the end.
+4 GB of memory and 10 GB of free disk. Put your own email address, your
+team's name and this machine's IP address at the end.
 
 ```sh
-curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh -s -- --email you@example.com --organization "My team"
+curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh -s -- --email you@example.com --organization "My team" --agent-url http://YOUR_IP:51234
 ```
+
+`YOUR_IP` is the address your collectors use to reach Telflo (on Linux,
+the first address `hostname -I` prints; on macOS, `ipconfig getifaddr en0`).
+Use `localhost` only if every collector runs directly on this machine,
+not in Docker or Kubernetes.
 
 It downloads the latest release, checks it, starts Telflo and makes you
 the first admin. Open the link it prints to set your password and sign
@@ -74,12 +79,6 @@ first config. Email lands in Mailpit at `http://127.0.0.1:8025`. To stop
 Telflo and delete its data, run `docker compose down -v` in the
 `telflo-compose-<version>` folder it made. The script's options, and how
 to read it before it runs, are in [docs/compose.md](docs/compose.md#in-one-command).
-
-The quick start's agent URL, `http://localhost:51234`, reaches only
-collectors running directly on this machine. For a collector in a
-container (a fleet's Docker install) on Docker Desktop, add
-`--agent-url http://host.docker.internal:51234` to the command
-([Connecting collectors](docs/compose.md#connecting-collectors)).
 
 <details>
 <summary>Run the steps by hand instead</summary>
@@ -93,8 +92,8 @@ cleanly.
 # Download the release and unpack it.
 curl -fsSL https://github.com/telflo/telflo/releases/download/v0.2.9/telflo-compose-0.2.9.tar.gz | tar -xzf - && cd telflo-compose-0.2.9
 
-# Write the settings and new secrets for this machine, with email kept in Mailpit.
-./setup.sh --public-url http://localhost:8080 --agent-url http://localhost:51234 --mailpit
+# Write the settings and new secrets for this machine (YOUR_IP as above), with email kept in Mailpit.
+./setup.sh --public-url http://localhost:8080 --agent-url http://YOUR_IP:51234 --mailpit
 
 # Start Telflo. The first start downloads a few GB of images.
 docker compose up -d

@@ -51,6 +51,7 @@ import {
   type IncludedEnvVar,
 } from "~/lib/install.js";
 import { DialogErrorAlert } from "./DialogErrorAlert.js";
+import { LoopbackEndpointWarning } from "./LoopbackEndpointWarning.js";
 import type { EnvVarChoice, EnvVarChoices } from "./EnvVarInputs.js";
 import { GroupDialog } from "./GroupDialog.js";
 import {
@@ -891,26 +892,30 @@ function InstallSession({
     }
     if (linux === null) {
       return (
-        <InstallContainerSection
-          mounts={factsState.facts.mounts}
-          mountsReadable={factsState.facts.mountsReadable}
-          displayName={displayName}
-          onDisplayName={onDisplayName}
-          displayNameProblem={shownProblem("displayName")}
-          env={envProps}
-          preview={preview}
-          command={command}
-          revealed={bearer !== null}
-          revealing={revealing}
-          revealError={revealError}
-          noDefaultToken={noDefaultToken}
-          onReveal={revealAndCopy}
-          onTokensTab={close}
-        />
+        <div className="grid gap-4">
+          <LoopbackEndpointWarning endpoint={factsState.facts.endpoint} target="container" />
+          <InstallContainerSection
+            mounts={factsState.facts.mounts}
+            mountsReadable={factsState.facts.mountsReadable}
+            displayName={displayName}
+            onDisplayName={onDisplayName}
+            displayNameProblem={shownProblem("displayName")}
+            env={envProps}
+            preview={preview}
+            command={command}
+            revealed={bearer !== null}
+            revealing={revealing}
+            revealError={revealError}
+            noDefaultToken={noDefaultToken}
+            onReveal={revealAndCopy}
+            onTokensTab={close}
+          />
+        </div>
       );
     }
     return (
       <div className="grid gap-4">
+        <LoopbackEndpointWarning endpoint={factsState.facts.endpoint} target="linux" />
         <InstallLinuxSection
           method={linux.method}
           rootPath={rootPath}

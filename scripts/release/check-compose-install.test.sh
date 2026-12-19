@@ -17,7 +17,9 @@
 #   opamp-server off the PIN, an unknown service, Mailpit without its digest
 #   or its profile, another service with a profile, Mailpit's port on the
 #   bind address or 0.0.0.0, Mailpit's port not --mailpit-port's (compose.yaml
-#   not reading TELFLO_MAILPIT_PORT, setup.sh not writing it), the gateway's port on a literal address, a
+#   not reading TELFLO_MAILPIT_PORT, setup.sh not writing it), the gateway's port on a literal address,
+#   the agent endpoint's port on TELFLO_BIND_ADDRESS (not TELFLO_AGENT_BIND_ADDRESS), setup.sh
+#   not writing TELFLO_AGENT_BIND_ADDRESS (the legacy form's fallback still read), a
 #   second opamp-server port, the database's port, the host's network,
 #   every setting optional (Compose reads it without .env), setup.sh not
 #   executable, COMPOSE_PROFILES
@@ -159,6 +161,12 @@ run_case "setup.sh not writing --mailpit-port fails" broken "mailpit's port is p
   deploy/compose/setup.sh sed 's/^  add_line "TELFLO_MAILPIT_PORT=\$mailpit_port"$/  add_line "TELFLO_MAILPIT_PORT=8025"/'
 run_case "the gateway's port on a literal address fails" broken "gateway's port is published on '127.0.0.1', not on TELFLO_BIND_ADDRESS" deploy/compose/compose.yaml \
   sed 's#"${TELFLO_BIND_ADDRESS:?run ./setup.sh first}:${TELFLO_HTTP_PORT#"127.0.0.1:${TELFLO_HTTP_PORT#'
+# shellcheck disable=SC2016 # the sed expression's $ is literal text
+run_case "the agent endpoint's port on TELFLO_BIND_ADDRESS fails" broken "opamp-server's port is published on '192.0.2.10', not on TELFLO_AGENT_BIND_ADDRESS (192.0.2.11)" \
+  deploy/compose/compose.yaml sed 's#${TELFLO_AGENT_BIND_ADDRESS:-${TELFLO_BIND_ADDRESS:?run ./setup.sh first}}#${TELFLO_BIND_ADDRESS:?run ./setup.sh first}#'
+# shellcheck disable=SC2016 # the sed expression's $ is literal text
+run_case "setup.sh not writing --agent-bind fails" broken "opamp-server's port is published on '192.0.2.10', not on TELFLO_AGENT_BIND_ADDRESS (192.0.2.11)" \
+  deploy/compose/setup.sh sed '/^add_line "TELFLO_AGENT_BIND_ADDRESS=\$agent_bind"$/d'
 run_case "the management port published too fails" broken "opamp-server publishes 2 ports, not one" deploy/compose/compose.yaml \
   in_service opamp-server 'if ($0 == "    ports:") { print; print "      - \"127.0.0.1:51235:51235\""; next }'
 run_case "the database's port published fails" broken "db publishes a port" deploy/compose/compose.yaml \
