@@ -8,7 +8,7 @@
 # documented as such; deploy/compose/setup.sh holds only the sha256 of each
 # development secret, to refuse them in a real install; .env.example's line is
 # the development default; check-gateway-logs.sh passes a made-up user to curl.
-deploy/compose/setup.sh:generic-api-key:71
+deploy/compose/setup.sh:generic-api-key:78
 docker-compose.yml:generic-api-key:202
 scripts/check-gateway-logs.sh:curl-auth-user:526
 telflo-core/.env.example:generic-api-key:320
