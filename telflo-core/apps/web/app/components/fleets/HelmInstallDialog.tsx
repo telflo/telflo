@@ -36,6 +36,7 @@ import { useOpeningKey } from "~/lib/hooks/use-opening-key.js";
 import { envValueProblem, type IncludedEnvVar } from "~/lib/install.js";
 import { gatewayAddress, kubernetesGroupRows, kubernetesRowKey, kubernetesRowName, type KubernetesGroupRow } from "~/lib/kubernetes-groups.js";
 import { DialogErrorAlert } from "./DialogErrorAlert.js";
+import { LoopbackEndpointWarning } from "./LoopbackEndpointWarning.js";
 import { EnvVarInputs, type EnvVarChoice, type EnvVarChoices } from "./EnvVarInputs.js";
 import {
   ASSIGN_REFUSALS,
@@ -599,6 +600,7 @@ function HelmInstallSession({
         ) : (
           <>
             <HelmInstallFactsList facts={factsState.facts} />
+            <LoopbackEndpointWarning endpoint={factsState.facts.endpoint} target="helm" />
             <EnvVarInputs
               names={envNames}
               choices={env}

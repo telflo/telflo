@@ -1,8 +1,7 @@
 #!/bin/sh
 # install.sh: the Compose install in one command, from a release.
 #
-#   curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh
-#   curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh -s -- [options]
+#   curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh -s -- --agent-url <url> [options]
 #
 # It does the README's Quick start, steps 1 to 5, on this machine: it
 # downloads the release's Compose archive and SHA256SUMS, checks the archive
@@ -13,12 +12,14 @@
 # --email and --organization it then makes the first admin
 # (telflo-admin bootstrap) and prints the set-password link.
 #
-# By default it's an install for trying Telflo: http://localhost:8080 for
-# the browser, http://localhost:51234 for collectors, and Mailpit holding
-# the email. setup.sh's options are passed on as they are, for anything
-# else (docs/compose.md#installing):
+# --agent-url is required: the address collectors use to reach this
+# machine, such as http://192.168.1.20:51234 (http://localhost:51234 only
+# when every collector is installed directly on this machine). Otherwise
+# it's an install for trying Telflo: http://localhost:8080 for the
+# browser, and Mailpit holding the email. setup.sh's options are passed on
+# as they are, for anything else (docs/compose.md#installing):
 #   --public-url <url> --agent-url <url> --http-port <port> --agent-port <port>
-#   --bind <address> --mailpit --mailpit-port <port> --smtp-host <host>
+#   --bind <address> --agent-bind <address> --mailpit --mailpit-port <port> --smtp-host <host>
 #   --smtp-port <port> --mail-from <address> --smtp-tls <mode>
 #   --smtp-username <name> --smtp-password-file <file>
 # Its own options:
@@ -67,11 +68,13 @@ docker compose and waits until every service is up.
   --from <url>            where the archive and SHA256SUMS are (https:// or file:///)
   --email <address> --organization <name>
                           make the first admin once it's up, and print its set-password link
+  --agent-url <url>       required: the address collectors use to reach this machine,
+                          such as http://192.168.1.20:51234 (localhost only when every
+                          collector is installed directly on this machine)
 
-setup.sh's options, passed on (default: --public-url http://localhost:8080
---agent-url http://localhost:51234 --mailpit):
-  --public-url <url> --agent-url <url> --http-port <port> --agent-port <port>
-  --bind <address> --mailpit --mailpit-port <port> --smtp-host <host> --smtp-port <port>
+setup.sh's options, passed on (default: --public-url http://localhost:8080 --mailpit):
+  --public-url <url> --http-port <port> --agent-port <port> --bind <address>
+  --agent-bind <address> --mailpit --mailpit-port <port> --smtp-host <host> --smtp-port <port>
   --mail-from <address> --smtp-tls starttls|implicit|none --smtp-username <name>
   --smtp-password-file <file>
 
@@ -132,14 +135,14 @@ service_problems() {
 
 main() {
   version="$TELFLO_VERSION" dir="" from="" email="" organization=""
-  public_url="" agent_url="" http_port=8080 agent_port=51234 mailpit_port=8025 mail="" bind=127.0.0.1
+  public_url="" agent_url="" http_port=8080 agent_port=51234 mailpit_port=8025 mail="" bind=127.0.0.1 agent_bind=""
   setup_args=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       -h | --help) help; exit 0 ;;
       --mailpit) mail=mailpit; setup_args="$setup_args --mailpit"; shift ;;
       --dir | --version | --from | --email | --organization | --public-url | --agent-url | --http-port | \
-        --agent-port | --bind | --mailpit-port | --smtp-host | --smtp-port | --mail-from | --smtp-tls | \
+        --agent-port | --bind | --agent-bind | --mailpit-port | --smtp-host | --smtp-port | --mail-from | --smtp-tls | \
         --smtp-username | --smtp-password-file)
         [ "$#" -ge 2 ] && [ -n "$2" ] || usage_error "$1 needs a value"
         case "$1" in
@@ -157,6 +160,7 @@ main() {
               --agent-port) agent_port="$2" ;;
               --mailpit-port) mailpit_port="$2" ;;
               --bind) bind="$2" ;;
+              --agent-bind) agent_bind="$2" ;;
               --smtp-host) mail=smtp ;;
               # setup.sh runs in the install's folder: a relative path is the current folder's.
               --smtp-password-file) case "$2" in /*) ;; *) value="$(pwd)/$2" ;; esac ;;
@@ -178,7 +182,20 @@ main() {
     [ -n "$email" ] && [ -n "$organization" ] || usage_error "--email and --organization go together"
   fi
   [ -n "$public_url" ] || { public_url="http://localhost:$http_port"; setup_args="$setup_args --public-url $(quote "$public_url")"; }
-  [ -n "$agent_url" ] || { agent_url="http://localhost:$agent_port"; setup_args="$setup_args --agent-url $(quote "$agent_url")"; }
+  [ -n "$agent_url" ] ||
+    usage_error "--agent-url is required: the address collectors use to reach this machine, such as http://192.168.1.20:$agent_port (find the machine's IP with 'hostname -I' on Linux, 'ipconfig getifaddr en0' on macOS). http://localhost:$agent_port reaches only collectors installed directly on this machine, never one in Docker or Kubernetes"
+  case "$agent_url" in
+    *YOUR_IP*) usage_error "replace YOUR_IP in --agent-url with the machine's IP address (find it with 'hostname -I' on Linux, 'ipconfig getifaddr en0' on macOS)" ;;
+  esac
+  # Where setup.sh publishes the agent endpoint: --agent-bind, else 0.0.0.0
+  # for an http URL to another host than this machine's own, else --bind.
+  if [ -z "$agent_bind" ]; then
+    case "$agent_url" in
+      https://* | http://localhost | http://localhost[:/]* | http://127.0.0.1 | http://127.0.0.1[:/]* | \
+        http://\[::1\]* | http://host.docker.internal | http://host.docker.internal[:/]*) agent_bind="$bind" ;;
+      *) agent_bind=0.0.0.0 ;;
+    esac
+  fi
   [ -n "$mail" ] || { mail=mailpit; setup_args="$setup_args --mailpit"; }
   [ -n "$from" ] || from="https://github.com/telflo/telflo/releases/download/v$version"
   case "$from" in
@@ -208,10 +225,14 @@ main() {
     [ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$project" 2>/dev/null </dev/null)" ]; then
     die "the Compose project $project has containers or volumes already: Telflo is installed here. To upgrade it, see https://github.com/telflo/telflo/blob/main/docs/compose.md#upgrading"
   fi
-  # The ports Compose will publish (on 127.0.0.1 or every address; another --bind address isn't probed).
+  # The ports Compose will publish (on 127.0.0.1 or every address; another address isn't probed).
   case "$bind" in
     127.0.0.1 | 0.0.0.0)
       if port_busy "$http_port"; then die "port $http_port is in use on this machine: give --http-port <a free port>"; fi
+      ;;
+  esac
+  case "$agent_bind" in
+    127.0.0.1 | 0.0.0.0)
       if port_busy "$agent_port"; then die "port $agent_port is in use on this machine: give --agent-port <a free port>"; fi
       ;;
   esac
@@ -285,6 +306,7 @@ main() {
 
   step "Telflo $version is running"
   say "  Telflo:   $public_url"
+  say "  Agent:    $agent_url (what collectors connect to)"
   [ "$mail" != mailpit ] || say "  Mailpit:  http://127.0.0.1:$mailpit_port (the email Telflo sends)"
   say "  Folder:   $dir"
   say ""

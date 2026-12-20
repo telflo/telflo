@@ -110,7 +110,7 @@ for i in 0 1; do
 done
 printf '\n```sh\nnpm install -g @telflo/cli\nnpx -y @telflo/mcp\n```\n'
 printf '\n## Install\n\n'
-printf -- '- One command, with `install.sh` below: `curl -fsSL %s/releases/download/%s/install.sh | sh` (the Quick start'"'"'s steps 1 to 5)\n' "$REPOSITORY_URL" "$tag"
+printf -- '- One command, with `install.sh` below: `curl -fsSL %s/releases/download/%s/install.sh | sh -s -- --agent-url http://YOUR_IP:51234` (`YOUR_IP` this machine'"'"'s IP address, as collectors reach it; the Quick start'"'"'s steps 1 to 5)\n' "$REPOSITORY_URL" "$tag"
 printf -- '- [Quick start](%s/blob/%s/README.md#quick-start): Docker Compose on one machine, from `telflo-compose-%s.tar.gz` below\n' "$REPOSITORY_URL" "$tag" "$version"
 printf -- '- [Kubernetes](%s/blob/%s/docs/kubernetes.md): the Helm chart, with `create-secrets.sh` below\n' "$REPOSITORY_URL" "$tag"
 printf -- '- [Docker Compose](%s/blob/%s/docs/compose.md): a real mail relay, upgrades and backups\n' "$REPOSITORY_URL" "$tag"

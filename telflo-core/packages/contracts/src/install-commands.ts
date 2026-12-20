@@ -34,6 +34,22 @@ export const OPAMP_VOLUME = "telflo-opamp:/app/opamp";
  */
 export const DOCKER_HOST_MAPPING = "--add-host=host.docker.internal:host-gateway";
 
+/**
+ * Whether the agent endpoint is the server machine's own loopback
+ * (`localhost`, `127.0.0.0/8`, `[::1]`): a collector in a container or a
+ * Kubernetes pod, or on another machine, can't reach it, even when it runs on
+ * the same machine. An endpoint that isn't a URL never is.
+ */
+export function endpointIsLoopback(endpoint: string): boolean {
+  let hostname: string;
+  try {
+    hostname = new URL(endpoint).hostname;
+  } catch {
+    return false;
+  }
+  return hostname === "localhost" || hostname === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname);
+}
+
 /** Whether the agent endpoint names host.docker.internal; an endpoint that isn't a URL never does. */
 function usesDockerHost(endpoint: string): boolean {
   try {

@@ -25,7 +25,11 @@
 #     hosts refused); https makes TELFLO_COOKIE_SECURE true, http false;
 #   - the agent URL: an origin, /opamp/api/v1 appended to both
 #     OPAMP_SERVER_URL and TELFLO_OPAMP_AGENT_PUBLIC_URL; http turns
-#     TELFLO_OPAMP_ALLOW_INSECURE_CONNECTIONS on, https doesn't;
+#     TELFLO_OPAMP_ALLOW_INSECURE_CONNECTIONS on, https doesn't; YOUR_IP
+#     refused (exit 2, nothing written); TELFLO_AGENT_BIND_ADDRESS
+#     --agent-bind's, else 0.0.0.0 for http to another host than the
+#     loopback or host.docker.internal, else --bind's; a loopback agent URL
+#     and an agent endpoint on 0.0.0.0 each said;
 #   - the site settings are the open source's defaults;
 #   - --mailpit writes Mailpit's mail settings and COMPOSE_PROFILES=mailpit;
 #     a relay writes its own, no profile, its password from the file;
@@ -302,6 +306,36 @@ ports_bind() {
     is TELFLO_HTTP_PORT 8080 && is TELFLO_AGENT_PORT 51234 && is TELFLO_BIND_ADDRESS 127.0.0.1
 }
 run_case "the ports and the bind address: given, or 8080, 51234 and 127.0.0.1" ports_bind
+agent_bind_follows_url() {
+  local url
+  for url in http://192.168.1.5:51234 http://telflo-vm:51234; do
+    fresh && setup --public-url http://localhost:8080 --agent-url "$url" --mailpit && rc_is 0 &&
+      is TELFLO_BIND_ADDRESS 127.0.0.1 && is TELFLO_AGENT_BIND_ADDRESS 0.0.0.0 &&
+      said "the agent endpoint listens on every address" && ! said "this machine's loopback" || return 1
+  done
+}
+run_case "an http agent URL to another host: the agent endpoint on 0.0.0.0, the gateway still 127.0.0.1" agent_bind_follows_url
+agent_bind_local() {
+  local url
+  for url in http://localhost:51234 http://127.0.0.1:51234 "http://[::1]:51234" http://host.docker.internal:51234 \
+    https://opamp.example.com; do
+    fresh && setup --public-url http://localhost:8080 --agent-url "$url" --mailpit --bind 10.0.0.7 && rc_is 0 &&
+      is TELFLO_AGENT_BIND_ADDRESS 10.0.0.7 && ! said "the agent endpoint listens on every address" || return 1
+  done
+}
+run_case "a loopback, host.docker.internal or https agent URL: the agent endpoint on --bind's address" agent_bind_local
+agent_loopback_said() {
+  fresh && setup "${MAILPIT[@]}" && rc_is 0 && said "this machine's loopback: only collectors installed directly" &&
+    fresh && setup --public-url http://localhost:8080 --agent-url http://host.docker.internal:51234 --mailpit && rc_is 0 &&
+    ! said "this machine's loopback"
+}
+run_case "a loopback agent URL is said to reach only this machine's own collectors" agent_loopback_said
+agent_bind_given() {
+  fresh && setup --public-url http://localhost:8080 --agent-url http://192.168.1.5:51234 --mailpit --agent-bind 192.168.1.5 &&
+    rc_is 0 && is TELFLO_AGENT_BIND_ADDRESS 192.168.1.5 && is TELFLO_BIND_ADDRESS 127.0.0.1 &&
+    fresh && setup "${MAILPIT[@]}" --agent-bind 0.0.0.0 && rc_is 0 && is TELFLO_AGENT_BIND_ADDRESS 0.0.0.0
+}
+run_case "--agent-bind wins" agent_bind_given
 
 echo "# the site and the mail"
 site() {
@@ -481,6 +515,10 @@ run_case "--mailpit-port the same as --agent-port" usage_case "--mailpit-port (8
 run_case "Mailpit's default port 8025 as --http-port" usage_case "--mailpit-port (8025 unless given) must differ" "${URLS[@]}" \
   --mailpit --http-port 8025
 run_case "a bind address that isn't IPv4" usage_case "--bind must be an IPv4 address" "${URLS[@]}" --mailpit --bind localhost
+run_case "an agent bind address that isn't IPv4" usage_case "--agent-bind must be an IPv4 address" "${URLS[@]}" --mailpit \
+  --agent-bind 300.0.0.1
+run_case "YOUR_IP left in the agent URL" usage_case "replace YOUR_IP in --agent-url" --public-url http://localhost:8080 \
+  --agent-url http://YOUR_IP:51234 --mailpit
 run_case "an agent URL with a path" usage_case "--agent-url must be an origin" --public-url https://telflo.example.com \
   --agent-url https://opamp.example.com/opamp/api/v1 --mailpit
 run_case "a public URL that isn't http(s)" usage_case "--public-url must be an origin" --public-url ftp://telflo.example.com \

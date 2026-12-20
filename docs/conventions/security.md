@@ -2055,8 +2055,13 @@ only names what must stay true).
   refuses to run when `.env` or `secrets/` exists (it never overwrites, so
   never makes new secrets over an existing database), and refuses an http
   `--public-url` on any host but `localhost`, `127.0.0.1` or `[::1]`.
-- **Ports:** only the gateway and the agent endpoint are published, both on
-  `TELFLO_BIND_ADDRESS` (127.0.0.1 unless `--bind` says otherwise).
+- **Ports:** only the gateway and the agent endpoint are published: the
+  gateway on `TELFLO_BIND_ADDRESS` (127.0.0.1 unless `--bind` says
+  otherwise), the agent endpoint on `TELFLO_AGENT_BIND_ADDRESS`
+  (`--agent-bind`; by default 0.0.0.0 for an http `--agent-url` to
+  another host than the loopback or `host.docker.internal`, since
+  collectors connect to it directly, else the bind address). The gateway
+  stays on the bind address either way.
   Mailpit, only under its profile (`setup.sh --mailpit`), is published on
   127.0.0.1 alone, never on the bind address. The opamp-server's
   management API and the database are never published.

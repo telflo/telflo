@@ -68,10 +68,10 @@ curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh 
   --email you@example.com --organization "My team"
 ```
 
-Every `setup.sh` option below is passed on as it is. Without them it
+`--agent-url` is required ([Connecting collectors](#connecting-collectors)).
+Every other `setup.sh` option below is passed on as it is. Without them it
 installs for trying Telflo: `--public-url http://localhost:8080
---agent-url http://localhost:51234 --mailpit` (the URLs follow
-`--http-port` and `--agent-port`). Its own options are `--dir`, `--email`,
+--mailpit` (the URL follows `--http-port`). Its own options are `--dir`, `--email`,
 `--organization`, `--version` (another release) and `--from` (another
 address for the archive and `SHA256SUMS`, `https://` or `file:///`).
 
@@ -114,7 +114,7 @@ Then run `setup.sh` in its folder:
 
 ```text
 ./setup.sh --public-url <url> --agent-url <url> [--http-port <port>]
-           [--agent-port <port>] [--bind <address>]
+           [--agent-port <port>] [--bind <address>] [--agent-bind <address>]
            (--mailpit [--mailpit-port <port>] | --smtp-host <host> --smtp-port <port>
             --mail-from <address> [--smtp-tls starttls|implicit|none]
             [--smtp-username <name> --smtp-password-file <file>])
@@ -126,13 +126,14 @@ Then run `setup.sh` in its folder:
   `localhost`, `127.0.0.1` or `[::1]`: anywhere else, the session cookies
   are Secure and need https.
 - **`--agent-url`** is the agent endpoint's origin as collectors reach it:
-  `https://opamp.example.com`. `/opamp/api/v1` is appended for the
-  opamp-server's `OPAMP_SERVER_URL` and the API's
+  `https://opamp.example.com`, or `http://<this machine's IP>:51234`
+  ([Connecting collectors](#connecting-collectors)). `/opamp/api/v1` is
+  appended for the opamp-server's `OPAMP_SERVER_URL` and the API's
   `TELFLO_OPAMP_AGENT_PUBLIC_URL`; an `http` one lets collectors connect
   without TLS.
-- **`--http-port`, `--agent-port` and `--bind`** say where the gateway
-  and the agent endpoint are published ([The ports and the bind
-  address](#the-ports-and-the-bind-address)).
+- **`--http-port`, `--agent-port`, `--bind` and `--agent-bind`** say
+  where the gateway and the agent endpoint are published ([The ports and
+  the bind address](#the-ports-and-the-bind-address)).
 - **The mail:** `--mailpit` (with `--mailpit-port` to move its inbox) for
   trying Telflo, or your relay's `--smtp-*` and `--mail-from` options
   ([Mail](#mail)).
@@ -161,15 +162,24 @@ The bootstrap prints a link to set the password, once, as its last line
 
 ## The ports and the bind address
 
-Two ports are published, both on the bind address, and with `--mailpit`
-a third, Mailpit's, on 127.0.0.1 only:
+Two ports are published, the gateway's on the bind address and the
+agent endpoint's on the agent bind address, and with `--mailpit` a third,
+Mailpit's, on 127.0.0.1 only:
 
 | `.env` | Default | `setup.sh` | What it serves |
 |---|---|---|---|
 | `TELFLO_HTTP_PORT` | 8080 | `--http-port` | the gateway: every page and the API, plain http |
 | `TELFLO_AGENT_PORT` | 51234 | `--agent-port` | the opamp-server's agent endpoint, plain http |
-| `TELFLO_BIND_ADDRESS` | 127.0.0.1 | `--bind` | the address both are published on |
+| `TELFLO_BIND_ADDRESS` | 127.0.0.1 | `--bind` | the address the gateway is published on |
+| `TELFLO_AGENT_BIND_ADDRESS` | from `--agent-url` (below) | `--agent-bind` | the address the agent endpoint is published on |
 | `TELFLO_MAILPIT_PORT` | 8025 | `--mailpit-port` (with `--mailpit` only) | Mailpit's inbox, always on 127.0.0.1 only |
+
+The agent bind address is `0.0.0.0` (every address of the machine) when
+`--agent-url` is `http` to a host other than `localhost`, `127.0.0.1`,
+`[::1]` or `host.docker.internal`: collectors then connect to the port
+directly. Otherwise it is the bind address. An `.env` without
+`TELFLO_AGENT_BIND_ADDRESS` (one written before it) publishes both on
+`TELFLO_BIND_ADDRESS`.
 
 The three ports must differ. The database, the opamp-server's management
 API and the internal services are never published. Keep the bind address
@@ -177,7 +187,8 @@ API and the internal services are never published. Keep the bind address
 `0.0.0.0` (or one of the machine's addresses) only when the proxy or
 load balancer is on another machine, and then let only that proxy reach
 the two ports (a firewall rule or a security group): they serve plain
-http.
+http. An agent endpoint on `0.0.0.0` in plain http belongs on a network
+you trust.
 
 ## TLS in front
 
@@ -259,7 +270,7 @@ Keep it mode 0600.
 
 | Lines | What they set |
 |---|---|
-| `TELFLO_BIND_ADDRESS`, `TELFLO_HTTP_PORT`, `TELFLO_AGENT_PORT` | [the ports](#the-ports-and-the-bind-address) |
+| `TELFLO_BIND_ADDRESS`, `TELFLO_AGENT_BIND_ADDRESS`, `TELFLO_HTTP_PORT`, `TELFLO_AGENT_PORT` | [the ports](#the-ports-and-the-bind-address) |
 | `TELFLO_PUBLIC_WEB_URL`, `TELFLO_PUBLIC_API_URL`, `TELFLO_COOKIE_SECURE`, `TELFLO_TRUST_PROXY_HOPS` | [the public addresses](configuration.md#the-public-addresses) |
 | `OPAMP_SERVER_URL`, `TELFLO_OPAMP_AGENT_PUBLIC_URL`, `TELFLO_OPAMP_ALLOW_INSECURE_CONNECTIONS` | [the agent endpoint](configuration.md#the-opamp-server) |
 | `COMPOSE_PROFILES`, `TELFLO_MAILPIT_PORT`, `TELFLO_MAIL_*`, `TELFLO_SMTP_*` | [mail](configuration.md#mail) |
@@ -395,10 +406,26 @@ These steps are documented, not yet tested end to end by a smoke.
 A collector polls the agent endpoint at `--agent-url`, the address the
 API also writes into every install command. It must be one your
 collectors reach: through your TLS proxy (`https://opamp.example.com`), or
-this machine's own address on your network with `--bind` set to match.
-`localhost` reaches only collectors running directly on this machine,
-never one in a container. Then create a fleet under **Fleet** in the web
-app and use its install command.
+`http://<this machine's IP>:51234` (the agent endpoint is then published
+on every address, [above](#the-ports-and-the-bind-address)). `localhost`
+reaches only collectors installed directly on this machine: never one in
+Docker or Kubernetes, even on this machine. Then create a fleet under
+**Fleet** in the web app and use its install command.
+
+To check that a collector's machine reaches it, run there
+`curl -sS -o /dev/null -w '%{http_code}\n' http://<address>:51234/opamp/api/v1`:
+any status code is reachable, `000` isn't. From a Kubernetes cluster,
+run it in a pod:
+`kubectl run nettest --rm -it --restart=Never --image=curlimages/curl -- curl -sS -o /dev/null -w '%{http_code}\n' http://<address>:51234/opamp/api/v1`.
+
+**Changing the address after setup.** `setup.sh` won't run again, so edit
+`.env`: `OPAMP_SERVER_URL` and `TELFLO_OPAMP_AGENT_PUBLIC_URL` to the new
+URL with `/opamp/api/v1` on the end, and `TELFLO_AGENT_BIND_ADDRESS`
+(`0.0.0.0` for an `http` URL to this machine's IP). Then
+`docker compose up -d`. Install commands and Quick Deploy links made
+before carry the old URL: make new ones, and install again every
+collector installed with it (for Helm, `helm upgrade --install` with the
+new values replaces the release's pods).
 
 ## Connecting to the database
 

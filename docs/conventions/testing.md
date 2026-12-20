@@ -1300,8 +1300,9 @@ that the smoke couldn't run fails there first.
 [--project <name>] [--http-port <p>] [--agent-port <p>] [--mailpit-port
 <p>]` runs the release's `install.sh` (stamped with the archive's
 version) as the README's one-liner runs it, piped into `sh -s --`, with
-`--from file://` a copy of the archive and `SHA256SUMS`, the ports, and
-`--email` and `--organization` of the run's own. Then: its exit 0, its
+`--from file://` a copy of the archive and `SHA256SUMS`, the ports,
+`--agent-url http://localhost:<agent port>`, and `--email` and
+`--organization` of the run's own. Then: its exit 0, its
 fixed lines and one set-password link for the public URL (kept in
 `secrets/`, never shown); every service up; the modes of `.env` and
 `secrets/`; the link's token sets the password and the account signs in

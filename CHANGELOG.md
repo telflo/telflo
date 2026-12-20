@@ -5,6 +5,29 @@ Every release, newest first, in the
 release's images, Helm chart and Compose install are on its
 [GitHub release](https://github.com/telflo/telflo/releases).
 
+## 0.2.10 - Unreleased
+
+### Changed
+
+- **`install.sh` needs `--agent-url`**, the address collectors use to
+  reach the machine, such as `http://192.168.1.20:51234`. It used to
+  default to `http://localhost:51234`, which no collector in Docker or
+  Kubernetes can reach, even on the same machine: such a collector ran
+  but never connected. The README's Quick start writes
+  `--agent-url http://YOUR_IP:51234`, and `install.sh` and `setup.sh`
+  refuse `YOUR_IP` left in it.
+- The Compose install publishes the agent endpoint on its own address,
+  `TELFLO_AGENT_BIND_ADDRESS` (`setup.sh --agent-bind`): by default
+  `0.0.0.0` for an `http` agent URL to another host than the loopback or
+  `host.docker.internal`, else `TELFLO_BIND_ADDRESS`, as before. The
+  gateway stays on `TELFLO_BIND_ADDRESS`, so `http://localhost:8080` keeps
+  working while collectors connect from the network. An `.env` written
+  before it has no `TELFLO_AGENT_BIND_ADDRESS` and keeps both ports on
+  `TELFLO_BIND_ADDRESS`.
+- `setup.sh` says when the agent URL is the loopback (only collectors
+  installed directly on the machine reach it), and when the agent
+  endpoint listens on every address in plain http.
+
 ## 0.2.9 - 2026-12-16
 
 ### Added

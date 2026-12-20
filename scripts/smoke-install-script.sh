@@ -10,7 +10,9 @@
 # TELFLO_VERSION with the archive's version). It's piped into `sh -s --`
 # with --from file://<work>/release (a copy of --archive and --sums; curl
 # reads it as it would the web), --dir <work>/run/telflo, the three ports,
-# and --email and --organization of the run's own, so it makes the first
+# --agent-url http://localhost:<agent-port> (required; the loopback keeps
+# the agent endpoint on 127.0.0.1), and --email and --organization of the
+# run's own, so it makes the first
 # admin; COMPOSE_PROJECT_NAME is --project (default smoke-install-script;
 # never a project that isn't a throwaway), every other TELFLO_*, OPAMP_*,
 # AWS_* and COMPOSE_* variable of the caller's unset. Its output goes to a
@@ -19,7 +21,8 @@
 #
 # Then: install.sh exited 0 and printed one set-password link, for
 # http://localhost:<http-port>, and its fixed lines (the archive checked,
-# every service up, where Telflo and Mailpit are); every service is up (a
+# every service up, where Telflo, the agent endpoint and Mailpit are);
+# every service is up (a
 # healthcheck's healthy, a one-shot exited 0, any other running); .env 0600
 # and secrets/ 0700; the link's token sets the password (POST
 # /api/v1/auth/password-resets) and the account signs in (GET
@@ -270,13 +273,13 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # run_install <output file> [install.sh options...]: install.sh piped into `sh -s --`, as the one-liner runs it,
-# from the run's folder, with the release's address and the run's ports; its exit status into $install_status.
+# from the run's folder, with the release's address, the run's ports and its agent URL; its exit status into $install_status.
 run_install() {
   local out=$1
   shift
   install_status=0
   (cd "$RUN_DIR" && umask 022 && sh -s -- --from "file://$RELEASE_DIR" --http-port "$HTTP_PORT" --agent-port "$AGENT_PORT" \
-    --mailpit-port "$MAILPIT_PORT" "$@" <"$WORK/install.sh") >"$out" 2>&1 || install_status=$?
+    --agent-url "http://localhost:$AGENT_PORT" --mailpit-port "$MAILPIT_PORT" "$@" <"$WORK/install.sh") >"$out" 2>&1 || install_status=$?
 }
 
 # =====================================================================================================================
@@ -286,7 +289,7 @@ run_install "$SECRETS_DIR/install.out" --dir "$INSTALL" --email "$ADMIN_EMAIL" -
 grep -vE 'token=|reset-password' "$SECRETS_DIR/install.out" >"$OUTPUTS/install.filtered.out" || true
 [ "$install_status" = 0 ] || fail "install.sh exited $install_status (its output, the link's lines left out: $OUTPUTS/install.filtered.out)"
 for line in "$ARCHIVE_NAME: OK (SHA256SUMS)" "Unpacked into $INSTALL" "Every service is up." \
-  "==> Telflo $VERSION is running" "  Telflo:   $GATEWAY_URL" "  Mailpit:  http://127.0.0.1:$MAILPIT_PORT (the email Telflo sends)" \
+  "==> Telflo $VERSION is running" "  Telflo:   $GATEWAY_URL" "  Agent:    http://localhost:$AGENT_PORT (what collectors connect to)" "  Mailpit:  http://127.0.0.1:$MAILPIT_PORT (the email Telflo sends)" \
   "  Folder:   $INSTALL" "Created the account $ADMIN_EMAIL and made it the first product admin."; do
   grep -qxF -- "$line" "$OUTPUTS/install.filtered.out" || fail "its output has no line '$line' ($OUTPUTS/install.filtered.out)"
 done

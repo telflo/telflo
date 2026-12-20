@@ -70,6 +70,7 @@ import {
   helmValuesWarning,
   PUBLIC_INSTALL_LINKS_OFF_WORDS,
 } from "./HelmInstallDialog.js";
+import { loopbackEndpointWords } from "./LoopbackEndpointWarning.js";
 import { QUICK_DEPLOY_TITLE } from "./QuickDeployScreen.js";
 
 /*
@@ -246,6 +247,22 @@ describe("HelmInstallDialog's reads and Group select", () => {
     expect(calls.revealEnrollmentToken).not.toHaveBeenCalled();
     expect(calls.createQuickDeployLink).not.toHaveBeenCalled();
     expect(within(dialog()).getAllByRole("button").map((each) => each.textContent)).toEqual(["Cancel", "Download values.yaml", "Quick Deploy", "Close"]);
+  });
+
+  it("warns under the release and namespace when the agent URL is the server's loopback, which pods can't reach; nothing otherwise", async () => {
+    const loopback = "http://127.0.0.1:51234/opamp/api/v1";
+    api.facts = () => ({ ...agentHelmFacts(), endpoint: loopback });
+    serve();
+    await renderDialog();
+    await loaded();
+    expect(within(dialog()).getByRole("note")).toHaveTextContent(loopbackEndpointWords(loopback, "helm"));
+  });
+
+  it("shows no loopback warning for an agent URL the cluster reaches", async () => {
+    serve();
+    await renderDialog();
+    await loaded();
+    expect(within(dialog()).queryByRole("note")).toBeNull();
   });
 
   it("lists the Agent, the Cluster, then the gateways, each without a Helm install disabled with its reason", async () => {

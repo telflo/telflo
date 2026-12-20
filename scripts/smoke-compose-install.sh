@@ -15,8 +15,9 @@
 #                         --sums; curl reads it as it would the web)
 #   you@example.com       the run's own address
 #   "My team"             the run's own organization
-#   http://localhost:8080 and http://localhost:51234
-#                         the same with --http-port and --agent-port
+#   http://localhost:8080 and http://YOUR_IP:51234
+#                         http://localhost with --http-port and
+#                         --agent-port
 # and TELFLO_HTTP_PORT, TELFLO_AGENT_PORT and TELFLO_MAILPIT_PORT exported
 # as those ports and --mailpit-port (the shell's environment beats .env in
 # Compose), COMPOSE_PROJECT_NAME as --project (default smoke-compose-install;
@@ -101,7 +102,7 @@ ADDRESS_PREFIX=https://github.com/telflo/telflo/releases/download/v
 EXAMPLE_EMAIL=you@example.com
 EXAMPLE_ORGANIZATION='"My team"'
 EXAMPLE_PUBLIC_URL=http://localhost:8080
-EXAMPLE_AGENT_URL=http://localhost:51234
+EXAMPLE_AGENT_URL=http://YOUR_IP:51234
 HEALTH_POLLS=120
 HEALTH_INTERVAL=5
 

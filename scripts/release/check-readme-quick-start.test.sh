@@ -13,6 +13,7 @@
 #   a Chart.yaml whose version can't be read; each text the smoke replaces
 #   written twice (the address, you@example.com, "My team", 8080, 51234,
 #   8025) or written only outside a command (all but 8025), and missing;
+#   the agent URL at localhost instead of http://YOUR_IP:51234;
 #   any argument (exit 2).
 #
 # Run: scripts/release/check-readme-quick-start.test.sh
@@ -76,7 +77,7 @@ receivers: {}
 
 ```sh
 # Write the settings.
-./setup.sh --public-url http://localhost:8080 --agent-url http://localhost:51234 --mailpit
+./setup.sh --public-url http://localhost:8080 --agent-url http://YOUR_IP:51234 --mailpit
 # Make the first admin.
 docker compose exec -T api telflo-admin bootstrap --email you@example.com --organization "My team"
 ```
@@ -115,7 +116,7 @@ listing() {
   local want got
   want="release=$ADDRESS
 curl -fsSL -O \"\$release/telflo-compose-0.1.0.tar.gz\" -O \"\$release/SHA256SUMS\"
-./setup.sh --public-url http://localhost:8080 --agent-url http://localhost:51234 --mailpit
+./setup.sh --public-url http://localhost:8080 --agent-url http://YOUR_IP:51234 --mailpit
 docker compose exec -T api telflo-admin bootstrap --email you@example.com --organization \"My team\""
   got="$(bash -c '. "$1/scripts/release/quick-start.sh" && telflo_quick_start_commands "$1/README.md"' _ "$c")" &&
     [ "$got" = "$want" ]
@@ -200,6 +201,8 @@ prose_only() { # <text> <sed expression moving it out of its command>
 run_case "you@example.com in the prose only fails" prose_only "you@example.com" 's/--email you@example\.com/--email someone@example.org/; s/^Open Mailpit/Mail you@example.com. Open Mailpit/'
 run_case "8080 in the prose only fails" prose_only 8080 's|localhost:8080|localhost:9090|; s/^Open Mailpit/Port 8080. Open Mailpit/'
 missing_text() { fresh && edit 's/http:\/\/127\.0\.0\.1:8025/Mailpit/' && fails_saying "the Quick start writes 8025 0 time(s), not once"; }
+localhost_agent() { fresh && edit 's|http://YOUR_IP:51234|http://localhost:51234|' && fails_saying "the Quick start writes http://YOUR_IP:51234 0 time(s), not once"; }
+run_case "the agent URL at localhost, not YOUR_IP, fails" localhost_agent
 run_case "8025 nowhere in the Quick start fails" missing_text
 
 echo "# usage"

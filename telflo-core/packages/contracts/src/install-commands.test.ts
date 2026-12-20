@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { containerCommand, containerPreview, DOCKER_HOST_MAPPING, OPAMP_VOLUME, type ContainerCommandParts } from "./install-commands.js";
+import { containerCommand, containerPreview, DOCKER_HOST_MAPPING, endpointIsLoopback, OPAMP_VOLUME, type ContainerCommandParts } from "./install-commands.js";
 import { INSTALL_MASKED_TOKEN } from "./install.js";
 
 /*
@@ -69,6 +69,35 @@ describe("containerCommand", () => {
     expect(() => containerCommand({ ...base, env: [{ name: "A-B", value: "x" }] })).toThrow("isn't a shell name");
     expect(() => containerCommand({ ...base, env: [{ name: "OPAMP_TOKEN", value: "x" }] })).toThrow("sets itself");
     expect(() => containerCommand({ ...base, env: [{ name: "A", value: "x" }, { name: "A", value: "y" }] })).toThrow("given twice");
+  });
+});
+
+describe("endpointIsLoopback", () => {
+  it("is true for localhost, 127.0.0.0/8 and [::1], with or without a port or path", () => {
+    for (const endpoint of [
+      "http://localhost:51234/opamp/api/v1",
+      "http://LOCALHOST:51234",
+      "http://127.0.0.1:51234/opamp/api/v1",
+      "https://127.1.2.3/opamp/api/v1",
+      "http://[::1]:51234/opamp/api/v1",
+    ]) {
+      expect(endpointIsLoopback(endpoint)).toBe(true);
+    }
+  });
+
+  it("is false for any other host, host.docker.internal included, and for what isn't a URL", () => {
+    for (const endpoint of [
+      "http://10.211.55.89:51234/opamp/api/v1",
+      "https://opamp.example.com/opamp/api/v1",
+      "http://host.docker.internal:51234/opamp/api/v1",
+      "http://localhost.example.com:51234",
+      "http://127.0.0.1.example.com:51234",
+      "http://0.0.0.0:51234",
+      "not a url",
+      "",
+    ]) {
+      expect(endpointIsLoopback(endpoint)).toBe(false);
+    }
   });
 });
 
