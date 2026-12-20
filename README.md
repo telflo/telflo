@@ -57,6 +57,10 @@ it out to your whole fleet from one place.
   collector supports. Telemetry goes straight from your collectors to your
   backends, never through Telflo.
 
+## Walk Throughs
+
+- [Your First Collector in Telflo](docs/your_first_collector/README.md)
+
 ## Quick start
 
 Run Telflo on your own machine. It needs Docker with Compose v2, at least
