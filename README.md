@@ -59,7 +59,12 @@ it out to your whole fleet from one place.
 
 ## Walk Throughs
 
-- [Your First Collector in Telflo](docs/your_first_collector/README.md)
+- [Your First Collector in Telflo, on One Machine](docs/your_first_collector_single_instance/README.md):
+  Telflo and a collector in Kubernetes (k3s) on the same machine, over plain
+  `http`. The quickest way to try Telflo.
+- [Deploy Telflo and a collector on different machines over https](docs/your_first_collector_multiple_instances/README.md): Telflo
+  on one server and a collector in Kubernetes (k3s) on another, over `https`
+  with your own certificate authority.
 
 ## Quick start
 

@@ -1,45 +1,36 @@
-# Your First Collector in Telflo
+# Your First Collector in Telflo, on One Machine
 
-In this walkthrough you'll deploy Telflo and a collector that Telflo manages.
-You'll start with two Ubuntu 26.04 VMs: one runs Telflo, the other runs a
-small Kubernetes cluster with an agent collector.
+In this walkthrough you'll deploy Telflo and a collector that Telflo manages,
+both on one Ubuntu 26.04 machine: Telflo runs in Docker Compose, and the
+collector runs in a small Kubernetes cluster (k3s) beside it.
 
 ## What you'll build
 
 ```mermaid
 flowchart LR
-    subgraph S1["Server_01: control plane"]
+    subgraph M["Your machine"]
         T["Telflo<br/>(Docker Compose)"]
+        subgraph K["Kubernetes (k3s)"]
+            C["Agent collector"]
+        end
+        C -- " Connects to Telflo " --> T
     end
-    subgraph S2["Server_02: Kubernetes (k3s)"]
-        C["Agent collector"]
-    end
-    C -- " Connects to Telflo " --> T
 ```
 
-> [!NOTE]
-> Server_02 must be able to reach Server_01 over the network. Write down
-> Server_01's IP address now: you'll need it when you install Telflo.
+The machine needs at least 8 GB of memory and 20 GB of free disk: Telflo
+takes 4 GB and 10 GB of that, and k3s the rest.
 
-## Prerequisite: TLS
-
-Telflo serves plain `http` unless you put TLS in front of it, and it allows
-plain `http` sign-in only from Server_01 itself. To use Telflo from other
-machines over `https`, first
-[set up TLS with your own certificate authority](setup_tls.md). It changes
-the commands in Step 3 and Step 7.
+Everything stays on this machine, so this walkthrough uses plain `http`: you
+open Telflo at `http://localhost:8080`, and the collector connects to it at
+`http://YOUR_IP:51234`.
 
 ---
 
-## Step 1: Prepare Server_01
+## Step 1: Prepare the machine
 
-- **Role:** Control plane: runs Telflo
-- **Ubuntu install:** Full install, with a GUI
-- **Dependencies:** Docker Engine, Docker Compose v2
-
-> [!TIP]
-> Already installed? If `docker compose version` prints a v2 version, skip
-> ahead.
+- **Ubuntu install:** Full install, with a GUI (you'll use its browser)
+- **Dependencies:** Docker Engine and Docker Compose v2 (for Telflo), k3s (a
+  small Kubernetes distribution) and Helm (for the collector)
 
 <details>
 <summary><b>Install Docker Engine and Compose v2</b></summary>
@@ -47,8 +38,6 @@ the commands in Step 3 and Step 7.
 <br>
 
 <dl><dd>
-
-Run these commands in a bash shell on Server_01.
 
 **1. Add Docker's repository**
 
@@ -83,26 +72,12 @@ to apply it everywhere.
 
 </details>
 
----
-
-## Step 2: Prepare Server_02
-
-- **Role:** Kubernetes cluster with an agent collector
-- **Ubuntu install:** Minimized server, no GUI
-- **Dependencies:** k3s (a small Kubernetes distribution), Helm
-
-> [!TIP]
-> Already installed? If `kubectl get nodes` lists a `Ready` node and
-> `helm version` prints a version, skip ahead.
-
 <details>
 <summary><b>Install k3s and Helm</b></summary>
 
 <br>
 
 <dl><dd>
-
-Run these commands in a bash shell on Server_02.
 
 **1. Install k3s**
 
@@ -134,29 +109,36 @@ helm version
 
 ---
 
-## Step 3: Quick Deploy Telflo
+> Write down the machine's IP address now: you'll need it when you install
+> Telflo. On Ubuntu, it's the first address `hostname -I` prints.
 
-Copy the Quick Start command below (can also be found on the README.md)
+## Step 2: Quick Deploy Telflo
+
+
+Copy the Quick Start command below (it's also in the main README):
 
 ```sh
+# Install Telflo; you reach it at http://localhost:8080, collectors at http://YOUR_IP:51234
 curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh -s -- --email you@example.com --organization "My team" --agent-url http://YOUR_IP:51234
 ```
 
-Paste the command in a Server_01 terminal. Replace the organization name, admin email, YOUR_IP (the ip of the VM), and press enter. 
-This will download and install the telflo package using Docker Compose. 
+Paste the command in a terminal. Replace the organization name, admin
+email and YOUR_IP (the machine's IP address), and press enter. This will
+download and install the telflo package using Docker Compose.
 
-When it has finished installing, you will see a URL allowing you to set the admin pasword. 
+When it has finished installing, you will see a URL allowing you to set the
+admin password.
 
 ![The install output, with the link to set the admin password highlighted](first_admin_with_border.png)
 
-Copy the URL, and paste it into a browser on Server_01. You will be prompted for the admin password. 
-Set it, and then login using the admin email and admin password. You will be logged into the app
-and your organization (lower left) is selected. 
+Copy the URL, and paste it into the machine's browser. You will be prompted
+for the admin password. Set it, and then login using the admin email and
+admin password. You will be logged into the app and your organization
+(lower left) is selected.
 
 ![Create Basic Config](first_login.png)
 
-
-## Step 4: Deploy a Configuration
+## Step 3: Deploy a Configuration
 
 Now we need to create a configuration and deploy it. We'll start with a very simple Configuration.
 Click the "+ New configuration" button to create a Blank Configuration and name it "Basic Config". 
@@ -197,16 +179,16 @@ The UI should look like this
 
 Now click "Save" and "Publish". Once published, the Configuration is ready to deploy to a fleet of machines.
 
-## Step 5: Create a Fleet
+## Step 4: Create a Fleet
 
 On the left menu bar, click "Fleet" to open the fleet management screen. No fleet exits so 
 we will get the default screen.
 
 ![First Fleet](first_fleet.png)
 
-## Step 6: Configure the Fleet
+## Step 5: Configure the Fleet
 
-Click the "+ New Fleet" button and choose "Kubernetes (Helm)" (Server_02 will run k3s deployments). 
+Click the "+ New Fleet" button and choose "Kubernetes (Helm)" (the collector will run in k3s). 
 Name the fleet "first_fleet" and click "Create Fleet". You should see the fleet overview page. There
 are no collectors deployed yet. 
 
@@ -221,7 +203,7 @@ The fleet now has a configuration assigned and is ready to deploy.
 
 ![Install With Helm](install_with_helm.png)
 
-## Step 7: Deploy a Collector
+## Step 6: Deploy a Collector
 
 Click the "Install" button to open the "Install Dialog." Ensure the "Agent" group is selected. 
 
@@ -232,5 +214,23 @@ the quick deploy commands.
 
 ![Quick Deploy Copy](quick_deploy_copy.png)
 
-Navigate to a terminal in the Server_02 VM. 
+Paste the command into a terminal on the machine and press enter. It
+downloads the fleet's values file from Telflo at `http://localhost:8080`,
+then installs the collector into k3s with Helm.
 
+Check that the collector is running:
+
+```bash
+# The collector's pod: its STATUS should be Running
+kubectl get pods -n telflo-collectors
+```
+
+Within a minute, the collector shows up in Telflo, on the fleet's
+"Collectors" tab.
+
+> [!TIP]
+> The pod is running but the collector never shows up in Telflo? Check its
+> log with `kubectl logs -n telflo-collectors <pod name>`. A `connection
+> refused` to `localhost` or `127.0.0.1` means Telflo was installed with a
+> `localhost` agent URL: uninstall it (Step 2) and install it again with
+> the machine's IP address.

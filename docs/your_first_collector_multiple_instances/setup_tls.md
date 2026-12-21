@@ -26,6 +26,9 @@ nginx serves two addresses, both on Server_01's IP:
   Quick Deploy downloads
 - `https://SERVER_01_IP:4443`: the agent endpoint the collectors connect to
 
+You'll set it up before Telflo is installed. When you're done, go back to
+[the walkthrough](README.md) and start at Step 1.
+
 ---
 
 ## Part 1: On Server_01
@@ -95,7 +98,8 @@ The last command prints `telflo.crt: OK`.
 **3. Install nginx and give it the certificate**
 
 ```bash
-# Install nginx (it starts right away)
+# Refresh the list of packages, then install nginx (it starts right away)
+sudo apt-get update
 sudo apt-get install -y nginx
 
 # Copy Telflo's certificate and key where nginx reads them; only root may read the key
@@ -147,8 +151,8 @@ sudo systemctl reload nginx
 `nginx -t` prints `test is successful`.
 
 Port 8080 is the Telflo web app and port 51234 is its agent endpoint. Both
-come up when you install Telflo in Step 3, so until then nginx answers
-`502 Bad Gateway`.
+come up when you install Telflo (the walkthrough's Step 3), so until then
+nginx answers `502 Bad Gateway`.
 
 Two lines matter:
 
@@ -222,7 +226,8 @@ Ubuntu's desktop install has no SSH server, so `scp` is refused until
 you add one. On Server_01:
 
 ```bash
-# Install the SSH server and start it now and at every boot
+# Refresh the list of packages, install the SSH server, and start it now and at every boot
+sudo apt-get update
 sudo apt-get install -y openssh-server
 sudo systemctl enable --now ssh
 ```
@@ -250,97 +255,7 @@ sudo update-ca-certificates
 It prints `1 added`. `0 added` means the file isn't in
 `/usr/local/share/ca-certificates/`: copy it again.
 
-**6. Hand the trust to the collector**
-
-The collector runs in a container, and a container doesn't see Server_02's
-list of trusted authorities: it has its own. This values file mounts
-Server_02's list, now with your CA in it, into the collector:
-
-```bash
-# A Helm values file for the collector
-cat > ~/telflo-ca-values.yaml <<'EOF'
-volumes:
-  # Server_02's trusted authorities, mounted read-only over the container's own
-  - hostPath: /etc/ssl/certs/ca-certificates.crt
-    hostPathType: File
-    mountPath: /etc/ssl/certs/ca-certificates.crt
-    readOnly: true
-EOF
-```
-
-The list also holds the public authorities, so the collector can still reach
-backends with public certificates.
-
----
-
-## Part 3: What changes in the walkthrough
-
-**Step 3: install Telflo with the `https` addresses.**
-
-If Telflo is already installed on Server_01 (for example, the plain `http`
-install), uninstall it first. The install command refuses to run over an
-existing install.
-
-```bash
-# The folder the install made (it printed it at the end: "Folder: ...")
-cd ~/telflo-compose-*
-
-# Stop Telflo and delete its containers and its data (-v)
-docker compose down -v
-
-# Delete the folder, with its .env and secrets/
-cd .. && rm -rf telflo-compose-*
-```
-
-> [!WARNING]
-> This deletes everything in Telflo: accounts, configurations and fleets.
-> Collectors installed from it stop connecting: uninstall them too
-> (`helm uninstall telflo-node -n telflo-collectors` on Server_02).
-
-Then install it with this command, with Server_01's IP address in both
-places:
-
-```sh
-# Install Telflo; people reach it at https://YOUR_IP, collectors at https://YOUR_IP:4443
-curl -fsSL https://github.com/telflo/telflo/releases/latest/download/install.sh | sh -s -- --email you@example.com --organization "My team" --public-url https://YOUR_IP --agent-url https://YOUR_IP:4443
-```
-
-When it finishes, tell Telflo that nginx is in front of it, in the folder
-the install made:
-
-```bash
-cd telflo-compose-*   # from the folder you ran the install in
-
-# Count two proxies in front of Telflo: nginx and Telflo's own gateway
-sed -i 's/^TELFLO_TRUST_PROXY_HOPS=.*/TELFLO_TRUST_PROXY_HOPS=2/' .env
-
-# Restart what the change affects
-docker compose up -d
-```
-
-Telflo counts the proxies in front of it to find each visitor's address.
-nginx is the second one, after Telflo's own gateway.
-
-The link to set the admin password now starts with `https://`. Open it in
-the browser where you imported the CA.
-
-**Step 7: add the values file to the Quick Deploy command.** Paste the
-Quick Deploy command into a text editor first, and add one line after its
-`-f 'telflo-node-values.yaml' \` line:
-
-```sh
-  -f 'telflo-node-values.yaml' \
-  -f ~/telflo-ca-values.yaml \
-```
-
-Then run the whole command on Server_02, from any folder.
-
-> [!WARNING]
-> If you set up volume mounts for the fleet in Telflo, add them to
-> `telflo-ca-values.yaml` too. Helm replaces the whole `volumes` list with
-> the last file's.
-
-**Check from Server_02** that it trusts Telflo:
+**6. Check that Server_02 trusts Telflo**
 
 ```bash
 TELFLO_IP=192.168.1.20   # replace with Server_01's IP address
@@ -352,8 +267,11 @@ curl -sS -o /dev/null -w '%{http_code}\n' "https://$TELFLO_IP/"
 curl -sS -o /dev/null -w '%{http_code}\n' "https://$TELFLO_IP:4443/opamp/api/v1"
 ```
 
-Any HTTP status code, such as `200` or `404`, means it worked. An `SSL
-certificate problem` means step 5 didn't take.
+Any HTTP status code means it worked: `502` is expected until Telflo is
+installed, since nginx can't reach it yet. An `SSL certificate problem`
+means step 5 didn't take.
+
+TLS is set up. Go back to [the walkthrough](README.md) and start at Step 1.
 
 ---
 
@@ -366,6 +284,10 @@ certificate problem` means step 5 didn't take.
 - **Server_01's IP address changes:** make a new certificate for it (step 2),
   copy it to nginx as in step 3, and change Telflo's addresses (see
   [Connecting collectors](../compose.md#connecting-collectors)).
-- **More collector machines** each need steps 5 and 6.
+- **More collector machines** each need step 5: trust the CA once on each
+  machine. The volume that hands it to the collector (the walkthrough's Step
+  6) is kept with the fleet's group, so it needs no change. A collector in
+  another group (the Cluster, or a gateway) needs the same volume on its
+  group.
 - **Keep `ca.key` safe.** Anyone with it can make certificates your machines
   trust.
