@@ -7,7 +7,8 @@ import type { ComponentType, OTelEdge, OTelNode, OTelNodeData } from "./types.js
  * records its own.
  */
 
-const INSTANCE_SUFFIX = / \(\d+\)$/;
+/** The " (name)" a label ends with: any instance name, not only a number. No palette label has brackets of its own. */
+export const INSTANCE_SUFFIX = / \(.*\)$/;
 const GROUP_CHILD_X_OFFSET = 50;
 const GROUP_CHILD_X_STRIDE = 230;
 const GROUP_CHILD_Y = 50;

@@ -198,6 +198,33 @@ describe("instance names for copies", () => {
     expect(copy?.data.key).toBe("processors.batch/5");
   });
 
+  it("replaces the original's instance name in the label, whatever it is", () => {
+    for (const instanceName of ["4", "prod", "team/eu", "a (b)", "x)", "(y"]) {
+      const original = makeNode({
+        id: "a",
+        data: { label: `Batch (${instanceName})`, instanceName, key: `processors.batch/${instanceName}` },
+      });
+      const expected = instanceName === "4" ? "Batch (5)" : "Batch (2)";
+      expect(buildDuplicateNode(original, [original]).data.label).toBe(expected);
+      expect(buildDuplicateNodes([original], [original])[0]?.data.label).toBe(expected);
+    }
+  });
+
+  it("numbers named copies of one type in turn, a type off the palette too", () => {
+    const prod = makeNode({ id: "a", data: { label: "Batch (prod)", instanceName: "prod" } });
+    const dev = makeNode({ id: "b", data: { label: "Batch (dev)", instanceName: "dev" } });
+    // The parser labels a type it has no palette entry for with the type, uppercased.
+    const custom = makeNode({ id: "c", data: { label: "MYPROC (edge)", componentSubType: "myproc", instanceName: "edge" } });
+
+    const copies = buildDuplicateNodes([prod, dev, custom], [prod, dev, custom]);
+
+    expect(copies.map((c) => [c.data.label, c.data.key])).toEqual([
+      ["Batch (2)", "processors.batch/2"],
+      ["Batch (3)", "processors.batch/3"],
+      ["MYPROC (2)", "processors.myproc/2"],
+    ]);
+  });
+
   it("places an ungrouped copy beside its original", () => {
     const original = { ...makeNode({ id: "node_0", type: "connector", data: { componentType: "connector", componentSubType: "forward" } }), position: { x: 10, y: 20 } };
     const copy = buildDuplicateNode(original, [original]);
