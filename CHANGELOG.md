@@ -5,6 +5,15 @@ Every release, newest first, in the
 release's images, Helm chart and Compose install are on its
 [GitHub release](https://github.com/telflo/telflo/releases).
 
+## Unreleased
+
+### Fixed
+
+- Duplicating a component with a name other than a number, such as
+  `otlp/edge`, labelled the copy "OTLP (edge) (2)" on the canvas, and the
+  label changed to "OTLP (2)" after a reload. The copy is labelled
+  "OTLP (2)" from the start.
+
 ## 0.2.10 - 2026-12-19
 
 ### Changed

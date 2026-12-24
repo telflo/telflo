@@ -605,6 +605,43 @@ describe("every change writes the text through the text edits, and takes one ent
     expect(store().duplicateNode(groupOf("traces").id)).toBeNull();
   });
 
+  it("labels copies and renames of named components as a fresh parse of the text does", () => {
+    /** Each component's label on the canvas, then in a parse of the text: `key = label`, one line for each pair. */
+    const labels = (graph: Graph) =>
+      [...new Set(graph.nodes.filter((n) => n.type !== "pipelineGroup").map((n) => `${componentKey(n.data)} = ${n.data.label}`))].sort();
+    const expectLabelsAsParsed = () => {
+      const parsed = parse(store().text);
+      if (!parsed.ok) throw new Error(parsed.reason);
+      expect(labels(store().graph)).toEqual(labels(parsed.graph));
+    };
+    open(STARTER.replaceAll(/\bbatch\b/g, "batch/prod"));
+    const original = nodeOf("processors.batch/prod", "traces");
+    expect(original.data.label).toBe("Batch (prod)");
+    expectLabelsAsParsed();
+
+    const copy = store().duplicateNode(original.id, original.parentId)!;
+    expect(copy.data.label).toBe("Batch (2)");
+    expectLabelsAsParsed();
+
+    // A typed name can hold brackets and spaces: the whole old name goes.
+    for (const name of ["a (b)", "x)", "team/eu"]) {
+      pause();
+      expect(store().renameInstance(copy.id, name)).toBe(true);
+      expect(store().graph.nodes.find((n) => n.id === copy.id)!.data.label).toBe(`Batch (${name})`);
+      expectLabelsAsParsed();
+    }
+
+    // The copy is batch/team/eu now, so 2 is free again.
+    pause();
+    expect(store().duplicateNode(copy.id, copy.parentId)!.data.label).toBe("Batch (2)");
+    expectLabelsAsParsed();
+
+    pause();
+    store().setSelection([nodeOf("processors.batch/prod", "traces").id, copy.id]);
+    expect(store().duplicateSelectedNodes().map((n) => n.data.label)).toEqual(["Batch (3)", "Batch (4)"]);
+    expectLabelsAsParsed();
+  });
+
   it("links a component into another pipeline: one entry in the text, and the pipeline names it", () => {
     open(STARTER.replace("    logs:\n      receivers: [otlp]\n      processors: [batch]\n      exporters: [otlp]\n", "    logs:\n      receivers: [otlp]\n      exporters: [otlp]\n"));
     const before = store();
