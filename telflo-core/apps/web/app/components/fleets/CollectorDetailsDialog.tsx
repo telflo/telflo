@@ -27,6 +27,7 @@ import { LIVENESS_DOT_CLASSES, LIVENESS_LABELS, LIVENESS_MEANINGS, StatusDot } f
 import { CollectorTokenRow, type TokensRead } from "./CollectorTokenRow.js";
 import { collectorAddress, servedForm, VERSION_MEANINGS } from "./CollectorsTable.js";
 import { DRIFT_MEANINGS } from "./ConfigurationSyncCell.js";
+import { RetryConfigurationButton } from "./RetryConfigurationButton.js";
 import { PublishedVersionLink } from "./PublishedVersionLink.js";
 import { NO_PINNED_WORDS, VariableGroupLink } from "./VariableGroupLink.js";
 
@@ -197,6 +198,8 @@ function CollectorDetailsSession({
   const { revalidate } = useRevalidator();
   const read = useOpeningReads(open, FLEET_READ_TIMEOUT_MS);
   const [refreshed, setRefreshed] = useState<Collector | null>(null);
+  // Moved by a retry: the collector is read again.
+  const [reload, setReload] = useState(0);
   const [tokens, setTokens] = useState<TokensRead>({ state: "loading" });
   const [history, setHistory] = useState<ErrorHistoryRead>({ state: "loading" });
   const collectorId = row?.id ?? null;
@@ -217,6 +220,7 @@ function CollectorDetailsSession({
     [read, organizationId, fleetId],
   );
 
+  // The collector's own read: once per opening, and again after a retry.
   useEffect(() => {
     if (!open || collectorId === null) return;
     void read((signal) => getCollector(organizationId, fleetId, collectorId, { signal })).then((answer) => {
@@ -239,6 +243,11 @@ function CollectorDetailsSession({
       }
       // Any other failure keeps the row's data.
     });
+    // As the opening reads below: the session is keyed by the opening, and a retry moves `reload`.
+  }, [open, reload]);
+
+  useEffect(() => {
+    if (!open || collectorId === null) return;
     void read((signal) => getEnrollmentTokens(organizationId, fleetId, { signal })).then((answer) => {
       if (answer === null) return;
       setTokens(answer.ok ? { state: "read", tokens: answer.value.tokens } : { state: "failed" });
@@ -280,6 +289,9 @@ function CollectorDetailsSession({
         {shown !== null && (
           <CollectorDetailsBody
             collector={shown}
+            organizationId={organizationId}
+            fleetId={fleetId}
+            onRetried={() => setReload((count) => count + 1)}
             groups={groups}
             fleetType={fleetType}
             tokens={tokens}
@@ -300,6 +312,10 @@ function CollectorDetailsSession({
 
 interface CollectorDetailsBodyProps {
   collector: Collector;
+  organizationId: string;
+  fleetId: string;
+  /** After a retry: the session reads the collector again. */
+  onRetried: () => void;
   groups: CollectorGroup[] | null;
   fleetType: FleetType;
   tokens: TokensRead;
@@ -311,6 +327,9 @@ interface CollectorDetailsBodyProps {
 
 function CollectorDetailsBody({
   collector,
+  organizationId,
+  fleetId,
+  onRetried,
   groups,
   fleetType,
   tokens,
@@ -360,6 +379,16 @@ function CollectorDetailsBody({
             {COLLECTOR_CONFIGURATION_LABELS[collector.drift]}
           </span>
           <p className="mt-0.5 text-xs text-muted-foreground">{configurationMeaning(collector.drift)}</p>
+          {(collector.drift === "rolledBack" || collector.drift === "failed") && (
+            <div className="mt-2">
+              <RetryConfigurationButton
+                organizationId={organizationId}
+                fleetId={fleetId}
+                collectorId={collector.id}
+                onRetried={onRetried}
+              />
+            </div>
+          )}
         </DetailRow>
         <DetailRow label="Token">
           <CollectorTokenRow tokenId={collector.enrollmentTokenId} tokens={tokens} now={now} />

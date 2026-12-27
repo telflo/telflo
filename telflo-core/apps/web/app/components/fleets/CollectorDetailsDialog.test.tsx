@@ -903,3 +903,40 @@ describe("CollectorDetailsDialog on a Kubernetes-supervisor fleet", () => {
     expect(rowValue("Group")).toHaveTextContent(/^Default$/);
   });
 });
+
+describe("CollectorDetailsDialog's Retry configuration", () => {
+  const RETRY = { name: "Retry configuration" };
+
+  it.each(["rolledBack", "failed"] as const)("shows the button in the Configuration row when the collector is %s", async (drift) => {
+    renderDetails(collector({ drift }));
+    await settled();
+    expect(within(rowValue("Configuration")).getByRole("button", RETRY)).toBeEnabled();
+  });
+
+  it.each(["inSync", "pending", "drifted", "unassigned"] as const)("has no button when the collector is %s", async (drift) => {
+    renderDetails(collector({ drift }));
+    await settled();
+    expect(screen.queryByRole("button", RETRY)).toBeNull();
+  });
+
+  it("reads the collector again after a retry and shows what the server answers", async () => {
+    const retry = vi.spyOn(apiClient, "retryCollector").mockResolvedValue({ version: 3 });
+    const success = vi.spyOn(toast, "success");
+    renderDetails(collector({ drift: "rolledBack" }));
+    await settled();
+    expect(rowValue("Configuration")).toHaveTextContent("Rolled back");
+    expect(api.getCollector).toHaveBeenCalledTimes(1);
+    openedRow = collector({ drift: "drifted" });
+
+    await userEvent.setup().click(screen.getByRole("button", RETRY));
+
+    await waitFor(() => expect(rowValue("Configuration")).toHaveTextContent("Drifted"));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(success).toHaveBeenCalledTimes(1);
+    expect(api.getCollector).toHaveBeenCalledTimes(2);
+    // Only the collector is read again, not the tokens or the error history.
+    expect(api.getEnrollmentTokens).toHaveBeenCalledTimes(1);
+    expect(api.getCollectorErrors).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", RETRY)).toBeNull();
+  });
+});
