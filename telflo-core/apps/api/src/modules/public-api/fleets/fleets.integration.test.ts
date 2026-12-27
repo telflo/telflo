@@ -360,6 +360,8 @@ describe("the public fleets, groups and install routes", () => {
       expect({ label: created.label, type: created.type }).toEqual({ label: "edge prod", type: "server" });
       // [7.5] Its Location is the fleet's own GET.
       expect(response.headers.location).toBe(`${P}/fleets/${created.id}`);
+      // The fleet's configRollback never leaves through the public reply.
+      expect(Object.keys(created).sort()).toEqual(["id", "label", "tokenExpiresAt", "tokenId", "type"]);
       const expiresAt = Date.parse(created.tokenExpiresAt!);
       expect(expiresAt >= before + 180 * 86_400_000 && expiresAt <= Date.now() + 180 * 86_400_000).toBe(true);
       const listed = await opamp.client.listEnrollmentTokens(org.id, created.id);

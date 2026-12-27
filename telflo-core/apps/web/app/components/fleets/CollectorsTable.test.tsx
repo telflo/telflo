@@ -246,7 +246,7 @@ describe("CollectorsTable's columns", () => {
         "nothing assigned: no pin, and no published version on its group; it keeps running what it has: its own file, or the last published version it was sent.",
       );
       expect(UNASSIGNED_COLLECTOR_MEANING).not.toBe(DRIFT_MEANINGS.unassigned);
-      expect(Object.keys(COLLECTOR_CONFIGURATION_LABELS)).toEqual(["inSync", "pending", "failed", "drifted", "unassigned"]);
+      expect(Object.keys(COLLECTOR_CONFIGURATION_LABELS)).toEqual(["inSync", "pending", "rolledBack", "failed", "drifted", "unassigned"]);
     });
   });
 

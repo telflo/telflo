@@ -524,6 +524,7 @@ export function toFleet(fleet: Opamp.Fleet): Fleet {
     label: fleet.label,
     type: fleet.type,
     status: fleet.status,
+    configRollback: fleet.configRollback,
     createdBy: toActor(fleet.createdBy),
     createdAt: fleet.createdAt,
     updatedAt: fleet.updatedAt,
@@ -542,6 +543,7 @@ export function toFleetDetail(fleet: Opamp.FleetDetail): FleetDetail {
       offline: summary.offline,
       inSync: summary.inSync,
       pending: summary.pending,
+      rolledBack: summary.rolledBack,
       failed: summary.failed,
       drifted: summary.drifted,
       unassigned: summary.unassigned,
@@ -640,11 +642,8 @@ function toCollector(collector: Opamp.CollectorInstance, versionOf: VersionOf): 
     enrollmentTokenId: collector.enrollmentTokenId,
     lastSeenAt: collector.lastSeenAt,
     liveness: collector.liveness,
-    // The opamp-server's `sync` (0.2.4) is the platform contract's `drift`,
-    // same values. The contract doesn't know `rolledBack` yet (the task that
-    // adds it to COLLECTOR_DRIFTS replaces this line with a plain
-    // pass-through): until then a rolled back collector reads as failed.
-    drift: collector.sync === "rolledBack" ? "failed" : collector.sync,
+    // The opamp-server's `sync` is the platform contract's `drift`, same values.
+    drift: collector.sync,
     createdAt: collector.createdAt,
     updatedAt: collector.updatedAt,
   };

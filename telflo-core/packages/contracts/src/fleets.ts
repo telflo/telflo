@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FleetConfigRollbackSchema } from "./config-rollback.js";
 
 /*
  * The platform's fleet routes, under
@@ -208,6 +209,7 @@ export const FleetSummarySchema = z
     offline: z.number().int().min(0),
     inSync: z.number().int().min(0),
     pending: z.number().int().min(0),
+    rolledBack: z.number().int().min(0),
     failed: z.number().int().min(0),
     drifted: z.number().int().min(0),
     unassigned: z.number().int().min(0),
@@ -221,6 +223,7 @@ const fleetFields = {
   label: z.string(),
   type: FleetTypeSchema,
   status: FleetStatusSchema,
+  configRollback: FleetConfigRollbackSchema,
   createdBy: FleetActorSchema.nullable(),
   createdAt: instant,
   updatedAt: instant,
@@ -425,7 +428,7 @@ export const COLLECTOR_PIN_MAXIMUM_COLLECTORS = 500;
 export const COLLECTOR_SORTS = ["created", "lastSeen", "name"] as const;
 export const COLLECTOR_SORT_ORDERS = ["asc", "desc"] as const;
 export const COLLECTOR_LIVENESSES = ["online", "warning", "unknown", "offline"] as const;
-export const COLLECTOR_DRIFTS = ["inSync", "pending", "failed", "drifted", "unassigned"] as const;
+export const COLLECTOR_DRIFTS = ["inSync", "pending", "rolledBack", "failed", "drifted", "unassigned"] as const;
 
 /** The number of code points of `value`: what openapi.yaml's lengths count. */
 function codePointLength(value: string): number {
@@ -1337,6 +1340,9 @@ export const CollectorSchema = z
 
 export const CollectorResponseSchema = z.object({ collector: CollectorSchema }).strict();
 
+/** A collector's retry: the configuration version the opamp-server offered it again. */
+export const CollectorRetryResponseSchema = z.object({ version: z.number().int().min(1) }).strict();
+
 /** One page of the fleet's collectors. */
 export const CollectorsPageSchema = z.object({ collectors: z.array(CollectorSchema), nextCursor: z.string().nullable() }).strict();
 
@@ -1389,6 +1395,7 @@ export type CollectorResolution = z.infer<typeof CollectorResolutionSchema>;
 export type CollectorServed = z.infer<typeof CollectorServedSchema>;
 export type Collector = z.infer<typeof CollectorSchema>;
 export type CollectorResponse = z.infer<typeof CollectorResponseSchema>;
+export type CollectorRetryResponse = z.infer<typeof CollectorRetryResponseSchema>;
 export type CollectorsPage = z.infer<typeof CollectorsPageSchema>;
 export type PinCollectorsResponse = z.infer<typeof PinCollectorsResponseSchema>;
 export type CollectorError = z.infer<typeof CollectorErrorSchema>;

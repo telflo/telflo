@@ -41,6 +41,7 @@ interface FleetBody {
   label: string;
   type: string;
   status: string;
+  configRollback?: string;
   createdBy: { userId: string; email: string } | null;
   createdAt: string;
   updatedAt: string;
@@ -337,6 +338,7 @@ describe("the fleet routes", () => {
         label: "edge-prod",
         type: "server",
         status: "active",
+        configRollback: "telflo_rollback",
         createdBy: { userId: person.userId, email: person.email },
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
@@ -1124,12 +1126,22 @@ describe("the fleet routes", () => {
         offline: 0,
         inSync: 0,
         pending: 0,
+        rolledBack: 0,
         failed: 0,
         drifted: 0,
         unassigned: 2,
         lastSeenAt: seen.toISOString(),
         rotateToken: null,
       });
+    });
+
+    it("answers the fleet's configRollback in the list and the read, and a rolledBack count of zero with no collector rolled back", async () => {
+      const { organizationId, admin } = await team();
+      const { fleet } = await created(admin, organizationId);
+      const list = await send(admin, "GET", fleetsPath(organizationId));
+      const read = await send(admin, "GET", fleetPath(organizationId, fleet.id));
+      expect(list.json<{ fleets: FleetBody[] }>().fleets[0]).toMatchObject({ configRollback: "telflo_rollback", summary: { rolledBack: 0 } });
+      expect(read.json<{ fleet: FleetBody }>().fleet).toMatchObject({ configRollback: "telflo_rollback", summary: { rolledBack: 0 } });
     });
 
     it.each(["lastSeenAt", "rotateToken"])("answers 503 when the opamp-server's summary lacks %s: the client refuses it", async (field) => {

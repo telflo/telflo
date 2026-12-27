@@ -795,6 +795,21 @@ describe("the collector group, collector and fleet usage routes", () => {
       expect(opamp.fake.snapshotOf(world.organizationId)).toEqual(before);
     });
 
+    it("answers drift rolledBack for a collector whose latest history is rolled_back, and counts it in the fleet's summary", async () => {
+      const world = await aWorld();
+      const fleet = fleetPath(world.organizationId, world.fleetId);
+      await send(world.admin, "PATCH", `${fleet}/groups/${world.group.id}`, { assignedVersionId: world.published.versionId });
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, {
+        served: { kind: "publication", id: world.published.publicationId },
+        effective: { sha256: "a".repeat(64), status: "applied" },
+        latestHistory: "rolled_back",
+      });
+      const read = await send(world.admin, "GET", `${fleet}/collectors/${world.collector.id}`);
+      expect(read.json<{ collector: CollectorBody }>().collector.drift).toBe("rolledBack");
+      const summary = await send(world.admin, "GET", fleet);
+      expect(summary.json<{ fleet: { summary: Record<string, unknown> } }>().fleet.summary).toMatchObject({ rolledBack: 1, failed: 0 });
+    });
+
     it("puts the configuration and version beside each publication id a reply names, null where the platform holds none (an orphan, a deleted configuration)", async () => {
       const world = await aWorld();
       const second = await publishedVersion(world.organizationId, world.contributor.userId, { label: null, versionNumber: 1 });

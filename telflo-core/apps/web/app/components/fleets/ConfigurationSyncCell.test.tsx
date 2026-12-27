@@ -9,11 +9,11 @@ import {
 
 // The Configuration Sync column.
 
-const NONE: DriftCounts = { collectors: 0, inSync: 0, pending: 0, failed: 0, drifted: 0, unassigned: 0 };
+const NONE: DriftCounts = { collectors: 0, inSync: 0, pending: 0, rolledBack: 0, failed: 0, drifted: 0, unassigned: 0 };
 
 function counts(overrides: Partial<DriftCounts>): DriftCounts {
   const merged = { ...NONE, ...overrides };
-  return { ...merged, collectors: merged.inSync + merged.pending + merged.failed + merged.drifted + merged.unassigned };
+  return { ...merged, collectors: merged.inSync + merged.pending + merged.rolledBack + merged.failed + merged.drifted + merged.unassigned };
 }
 
 describe("configurationSyncText", () => {
@@ -33,7 +33,7 @@ describe("configurationSyncText", () => {
 
   it("counts every state in the legend, with what it means", () => {
     expect(configurationSyncLegend(counts({ inSync: 3, failed: 1 }))).toBe(
-      "1 failed (failed to apply its configuration) · 0 drifted (running another configuration) · 0 pending (not running its configuration yet) · 0 unassigned (no configuration assigned) · 3 in sync (running its configuration)",
+      "1 failed (failed to apply its configuration) · 0 rolled back (its latest configuration failed; it went back to the last one that worked) · 0 drifted (running another configuration) · 0 pending (not running its configuration yet) · 0 unassigned (no configuration assigned) · 3 in sync (running its configuration)",
     );
   });
 });
