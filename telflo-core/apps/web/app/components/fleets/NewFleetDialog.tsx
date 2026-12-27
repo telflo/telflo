@@ -1,8 +1,15 @@
 import { Loader2 } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useRevalidator } from "react-router";
 import { toast } from "sonner";
-import { FLEET_LABEL_MAXIMUM_LENGTH, FleetLabelSchema, type Fleet, type FleetErrorCode, type FleetType } from "@telflo/contracts";
+import {
+  CONFIG_ROLLBACK_LABELS,
+  FLEET_LABEL_MAXIMUM_LENGTH, FleetLabelSchema,
+  type Fleet,
+  type FleetConfigRollback,
+  type FleetErrorCode,
+  type FleetType,
+} from "@telflo/contracts";
 import { COPY_THEM_NOW, CreatedFleetTokens, type CreatedTokens } from "~/components/fleets/CreatedFleetTokens.js";
 import { DialogErrorAlert } from "~/components/fleets/DialogErrorAlert.js";
 import { Button } from "~/components/ui/button.js";
@@ -22,12 +29,14 @@ import {
   ApiError,
   createFleet,
   getEnrollmentTokens,
+  getOrganizationSettings,
   isSessionEnded,
   revealEnrollmentToken,
   type FleetCreateOutcome,
 } from "~/lib/api-client.js";
 import { isOrganizationGone, isTermsAcceptanceRequired, useStillCurrent } from "~/lib/configurations.js";
 import {
+  FLEET_READ_TIMEOUT_MS,
   FLEET_WRITE_TIMEOUT_MS,
   fleetFieldProblemsOf,
   fleetRefusalMessage,
@@ -83,6 +92,11 @@ import { randomUuid } from "~/lib/ids.js";
  *   dropped from its state as it closes, and a create's answer arriving after
  *   the switch (201, or a 200 and its reveals) shows nothing and toasts
  *   nothing.
+ * - **The rollback line:** when it opens, the dialog reads the organization's
+ *   settings (10 s hang guard) and shows "Rollback: {label} (your
+ *   organization's setting)" once that succeeds; while it loads or if it
+ *   fails, nothing shows and nothing is said. The create never waits for it
+ *   and never sends `configRollback`: the server reads the setting.
  * No fleet label, and no bearer, goes in an attribute, a toast other than the
  * label's own (masked: the shell is ph-mask), a log, a URL or storage.
  */
@@ -192,8 +206,27 @@ function NewFleetSession({
   const [problems, setProblems] = useState<Partial<Record<FleetField, string>>>({});
   /** Whether any attempt of this session had an unknown outcome: never cleared, so a later `fleet_conflict` closes. */
   const hadUnknownOutcome = useRef(false);
+  /** The organization's rollback mode, once read; null while loading or if the read failed. */
+  const [rollback, setRollback] = useState<FleetConfigRollback | null>(null);
   // Reentry guard: a double Enter lands before the state re-renders.
   const creatingRef = useRef(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const sentIn = organizationId;
+    const guard = abortAfter(FLEET_READ_TIMEOUT_MS);
+    let dropped = false;
+    getOrganizationSettings(sentIn, { signal: guard.signal }).then(
+      (settings) => {
+        if (!dropped && isStillCurrent(sentIn)) setRollback(settings.configRollback);
+      },
+      () => undefined,
+    ).finally(() => guard.clear());
+    return () => {
+      dropped = true;
+      guard.abort();
+    };
+  }, [open, organizationId, isStillCurrent]);
 
   // Closed from outside while the tokens show (an organization switch closes it): the bearers leave the
   // session's state at once, not when the next opening replaces the session.
@@ -461,6 +494,12 @@ function NewFleetSession({
                     </p>
                   )}
                 </div>
+              )}
+
+              {rollback !== null && (
+                <p className="text-xs text-muted-foreground">
+                  Rollback: {CONFIG_ROLLBACK_LABELS[rollback]} (your organization's setting)
+                </p>
               )}
 
               {locked && <DialogErrorAlert error={UNKNOWN_OUTCOME_MESSAGE} />}

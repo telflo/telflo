@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { maskSecret } from "~/components/secrets/SecretCopyBox.js";
 import userEvent from "@testing-library/user-event";
 import { createRoutesStub, useLocation } from "react-router";
@@ -52,6 +52,36 @@ describe("NewKubernetesFleetDialog", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(toast, "success");
+    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
+  });
+
+  it("shows the organization's rollback mode once read, and its create request has no configRollback", async () => {
+    const requests = serveCreates();
+    const { user } = await renderDialog();
+    expect(await screen.findByText("Rollback: Telflo rolls back (your organization's setting)")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Name"), "prod-cluster");
+    await user.click(screen.getByRole("button", { name: "Create fleet" }));
+    expect(await screen.findByRole("dialog", { name: "Fleet created" })).toBeInTheDocument();
+    expect(requests[0]).not.toHaveProperty("configRollback");
+  });
+
+  it("shows no rollback line while the read is pending or after it fails, and still creates", async () => {
+    vi.mocked(apiClient.getOrganizationSettings).mockImplementation(() => new Promise(() => undefined));
+    const requests = serveCreates();
+    const { user } = await renderDialog();
+    expect(screen.queryByText(/^Rollback:/)).toBeNull();
+    await user.type(screen.getByLabelText("Name"), "prod-cluster");
+    await user.click(screen.getByRole("button", { name: "Create fleet" }));
+    expect(await screen.findByRole("dialog", { name: "Fleet created" })).toBeInTheDocument();
+    expect(requests).toHaveLength(1);
+  });
+
+  it("shows no rollback line and no error when the read fails", async () => {
+    vi.mocked(apiClient.getOrganizationSettings).mockRejectedValue(new Error("network"));
+    await renderDialog();
+    await waitFor(() => expect(apiClient.getOrganizationSettings).toHaveBeenCalled());
+    expect(screen.queryByText(/^Rollback:/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("asks only for a name — no configuration, version, or expiry pickers", async () => {
