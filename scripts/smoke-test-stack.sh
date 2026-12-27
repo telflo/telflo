@@ -53,8 +53,8 @@
 # and both read back, the second is published through the gateway, its
 # snapshot found in the opamp-server (the second version's, by its id,
 # holding the YAML saved, by its SHA-256, for the configuration's collector
-# distribution and the version's collector version), and none found there once
-# the configuration is deleted, a password reset arrives by email and takes
+# distribution and the version's collector version), the configuration is
+# deleted, a password reset arrives by email and takes
 # effect, the web server's loaders reach the
 # API over TELFLO_API_INTERNAL_URL, and with no OIDC provider configured the
 # API lists none and has no Google start endpoint. robots.txt disallows every
@@ -168,10 +168,8 @@
 # it again is refused 403; once the rotate token is revoked, a fresh
 # collector's poll on it is refused 401 by both replicas within 15 polls;
 # then the collectors, the replica, the fleet and the image are removed, and
-# the fleet's configuration is deleted through the gateway, whose
-# after-response delete then removes its published version, no longer in
-# use, from the opamp-server (a run that ends among those steps removes what
-# it made in the EXIT trap).
+# the fleet's configuration is deleted through the gateway (a run that ends
+# among those steps removes what it made in the EXIT trap).
 # The server must hand collectors a URL they reach from the compose network:
 # CI's stack job, and a throwaway stack, start it with
 # OPAMP_SERVER_URL=http://opamp-server:51234/opamp/api/v1; the
@@ -208,7 +206,7 @@
 # (not the create's text); the rotate token is rotated with 120 s of grace
 # and edge-b1 follows it; the old one is revoked, and the token list carries
 # no bearer; once the assignment is cleared the configuration is deleted
-# (204) and its published version leaves the opamp-server; and after the
+# (204); and after the
 # group organization's delete the management API answers its fleets 404
 # organization_not_found. A run that
 # ends among those steps removes its collectors, the fleet (through the
@@ -507,8 +505,8 @@ organization_creation_opened=""
 # version. A run that ends among them removes what it made, by name and id,
 # best effort, before the work directory (which holds the management API's
 # header file and the cookies) goes: the configuration through the gateway,
-# then its published version through the management API, in case the
-# platform's after-response delete didn't.
+# then its published version through the management API (the opamp-server
+# keeps it when the configuration is deleted).
 fleet_id=""
 fleet_containers=""
 replica_container=""
@@ -569,8 +567,8 @@ remove_managed_steps() {
 # ends among them deletes each by id, best effort, through the gateway, once
 # edge-b1's fleet is removed (remove_managed_steps, before), so nothing uses
 # them any more: the variable groups, then the variables, then the
-# configuration, then its published version through the management API, in
-# case the platform's after-response delete didn't.
+# configuration, then its published version through the management API (the
+# opamp-server keeps it when the configuration is deleted).
 variable_ids=""
 variable_group_ids=""
 variable_configuration_id=""
@@ -2234,12 +2232,6 @@ if grep -qx "$configuration_id" <<<"$listed_ids"; then
   fail "the list still includes the deleted configuration $configuration_id: $body"
 fi
 
-# The platform removes a deleted configuration's snapshots after the
-# response, so this asks for up to about 10 s.
-step "the platform removed the deleted configuration's snapshots from the opamp-server"
-stack_smoke publications "$personal_id" "$configuration_id" 0 ||
-  fail "the opamp-server still holds snapshots of the deleted configuration $configuration_id (above)"
-
 # The fleet model: a real collector, the OpAMP supervisor 0.162.0
 # running otelcol-contrib 0.162.0 (docker/smoke-collector, built here under
 # a throwaway tag from the stack's own validator image and removed at the
@@ -2584,16 +2576,12 @@ remove_fleet_steps
 [ -z "$fleet_cleanup_failed" ] || fail "removing the fleet's pieces failed: $fleet_cleanup_failed"
 
 # With the fleet gone its published version is in use no longer, so the
-# platform's after-response delete, which a group's assignment refused (409
-# publication_in_use, logged), now succeeds.
-step "delete the fleet's configuration through the gateway: its published version leaves the opamp-server"
+# platform's delete of the configuration is no longer refused.
+step "delete the fleet's configuration through the gateway"
 status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -b "$JAR" -X DELETE "$CONFIGURATIONS_URL/$fleet_configuration_id" \
   -H 'X-Telflo-CSRF: 1')
 [ "$status" = "204" ] || fail "deleting the fleet's configuration returned HTTP $status"
-stack_smoke publications "$personal_id" "$fleet_configuration_id" 0 ||
-  fail "the opamp-server still holds the published version of the fleet's deleted configuration $fleet_configuration_id (above)"
 fleet_configuration_id=""
-fleet_publication_id=""
 
 step "sign out: DELETE /api/v1/auth/sessions/current"
 status=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X DELETE \
@@ -3265,7 +3253,7 @@ platform PATCH "$GROUP_FLEETS_URL/$managed_fleet_id/groups/$managed_unassigned_g
   fail "clearing \"unassigned-b\"'s variable group and assignment returned HTTP $status: $(reply_code)"
 wait_for_managed_collector edge-b2 60 "(.groupId == \"$managed_unassigned_group_id\") and (.pin == null) and (.pinnedVariableGroupId == null) and (.resolution == null) and (.drift == \"unassigned\")"
 
-step "delete the two variable groups, the two variables (no longer in use) and the configuration: each DELETE answers 204, the lists are empty, and its published version leaves the opamp-server"
+step "delete the two variable groups, the two variables (no longer in use) and the configuration: each DELETE answers 204 and the lists are empty"
 for created_id in "$pin_variable_group_id" "$group_variable_group_id"; do
   platform DELETE "$VARIABLE_GROUPS_URL/$created_id"
   [ "$status" = "204" ] || fail "deleting the variable group $created_id returned HTTP $status: $(reply_code)"
@@ -3285,11 +3273,7 @@ platform GET "$VARIABLE_GROUPS_URL"
 no_store || fail "the variable groups' list, carrying their names and descriptions, isn't Cache-Control: no-store"
 platform DELETE "$GROUP_CONFIGURATIONS_URL/$variable_configuration_id"
 [ "$status" = "204" ] || fail "deleting the variable configuration returned HTTP $status: $(reply_code)"
-variable_deleted_configuration_id=$variable_configuration_id
 variable_configuration_id=""
-stack_smoke publications "$group_id" "$variable_deleted_configuration_id" 0 ||
-  fail "the opamp-server still holds the published version of the variable configuration $variable_deleted_configuration_id after its delete (above)"
-variable_publication_id=""
 
 step "the configuration's delete is refused while the Default group uses its published version: 409 configuration_in_use"
 platform DELETE "$GROUP_CONFIGURATIONS_URL/$managed_configuration_id"
@@ -5381,15 +5365,10 @@ platform PATCH "$GROUP_FLEETS_URL/$managed_fleet_id/groups/$managed_default_grou
 [ "$status" = "200" ] && [ "$(json_field '.group.assignedVersion' "$body")" = "null" ] && [ "$(json_field '.group.assignedPublishedVersionId' "$body")" = "null" ] ||
   fail "clearing the assignment returned HTTP $status: $(head -c 500 <<<"$body")"
 
-step "the configuration, used no longer, is deleted: DELETE .../configurations/:configurationId answers 204, and its published version leaves the opamp-server"
+step "the configuration, used no longer, is deleted: DELETE .../configurations/:configurationId answers 204"
 platform DELETE "$GROUP_CONFIGURATIONS_URL/$managed_configuration_id"
 [ "$status" = "204" ] || fail "deleting the configuration once unassigned returned HTTP $status: $(head -c 500 <<<"$body")"
-managed_deleted_configuration_id=$managed_configuration_id
 managed_configuration_id=""
-# The platform's after-response delete, which the Default group's assignment
-# would have refused, now removes it (as the fleet steps check theirs).
-stack_smoke publications "$group_id" "$managed_deleted_configuration_id" 0 ||
-  fail "the opamp-server still holds the published version of the managed configuration $managed_deleted_configuration_id after its delete (above)"
 
 step "remove edge-b1, edge-b2 and the smoke collector's image"
 managed_cleanup_failed=""
@@ -5501,4 +5480,4 @@ else
   first_account_steps="refused a registration (invite-only), bootstrapped the first account with telflo-admin (its set-password link never printed) and set its password through it, signed in"
 fi
 
-echo "OK: the full stack ($SMOKE_SITE) $first_account_steps, refreshed, created and switched organizations, invited $INVITEE_EMAIL (who joined from the emailed token), created, listed and deleted a configuration, read, saved (over 2 MiB too) and read back its YAML and graph, checked a valid and an invalid text with the collector of its pin, created (over 2 MiB), renamed, selected and read its versions, published one and found its snapshot, with its collector, in the opamp-server and none after the delete, ran a real test of it in the collector tester and read the record back from its output, ran a suite's test configuration of it there, its run carrying its breadcrumb, found the suite copied to version 2, had the OTTL evaluator check a validation pipeline's rules at Save (refusing a broken condition and regex in its words) and after two runs (one passed, one ended validation_failed), read the regex library, saved one of its entries and a Compare-shaped rule and ran them, $product_admin_steps, found the validation pipeline copied to version 2, found the OTTL evaluator healthy and refusing calls without its secret, found the Initial Configuration, signed out and reset the password of $EMAIL through $GATEWAY_URL, lists no OIDC providers, serves robots.txt disallowing every path, and reached the opamp-server through the platform's client, which found the new account's personal organization registered, with each side refused the other's database, and found the group organization registered there, renamed there after its rename and gone after its delete, the account kept in its personal organization; and enrolled a real collector in a fleet through the opamp-server's agent endpoint, which applied the version assigned to its group, left another, with nothing assigned, unassigned through a second replica (sent no configuration), refused a collector naming no group, deleted a group's collector with the group (refused when it named that group again), and refused a revoked token on both replicas; and, through the platform, listed a published configuration's published versions (ids, numbers, labels and dates only), created a fleet (and again, safely; its summary unseen, with one rotate token in no grace), assigned a published version to its Default group, read two real collectors (one applying it, one unassigned; the summary's last seen recent in the fleet's read and the list; the collector list, a collector's read and its error history no-store), pinned the unassigned one to the published version (applied in sync from its pin) and unpinned it, refused to delete the configuration in use, revealed a token (sealed anew), rotated one (the collector following it; the summary in the rotation's grace) and revoked the old one (the summary out of grace), read the token history (every event by the person, newest first, no bearer, paged by its cursor), $install_steps, refused the Kubernetes key on a server fleet's group (its create and a save), made a Kubernetes fleet's Cluster and a gateway (refusing Docker mounts, a gateway named node, a role not the name's, a create without the key, a rename and the Default group's save naming another role there), saved the Default group as the Agent, read the Agent's and the gateway's Helm facts, refused each install on the other fleet type, downloaded a Helm values link's values.yaml (the contracts' file, its token in no log) through the gateway with no session, refused it while the organization's public install links were off (and a link's create), served it again once on (to a client container, its audit row holding that container's address, not the gateway's) and refused it once revoked, and set the group organization's logo (a 2 MiB PNG; over 3 MiB the gateway's 413) and read it back publicly with its headers, $library_steps, $admin_steps, $public_api_steps, $cli_steps, deleted the gateway and the fleet, deleted the configuration once unassigned (its published version leaving the opamp-server), found the fleets and the logo gone with the group organization, and found none of the run's secrets in its logs"
+echo "OK: the full stack ($SMOKE_SITE) $first_account_steps, refreshed, created and switched organizations, invited $INVITEE_EMAIL (who joined from the emailed token), created, listed and deleted a configuration, read, saved (over 2 MiB too) and read back its YAML and graph, checked a valid and an invalid text with the collector of its pin, created (over 2 MiB), renamed, selected and read its versions, published one and found its snapshot, with its collector, in the opamp-server, deleted the configuration, ran a real test of it in the collector tester and read the record back from its output, ran a suite's test configuration of it there, its run carrying its breadcrumb, found the suite copied to version 2, had the OTTL evaluator check a validation pipeline's rules at Save (refusing a broken condition and regex in its words) and after two runs (one passed, one ended validation_failed), read the regex library, saved one of its entries and a Compare-shaped rule and ran them, $product_admin_steps, found the validation pipeline copied to version 2, found the OTTL evaluator healthy and refusing calls without its secret, found the Initial Configuration, signed out and reset the password of $EMAIL through $GATEWAY_URL, lists no OIDC providers, serves robots.txt disallowing every path, and reached the opamp-server through the platform's client, which found the new account's personal organization registered, with each side refused the other's database, and found the group organization registered there, renamed there after its rename and gone after its delete, the account kept in its personal organization; and enrolled a real collector in a fleet through the opamp-server's agent endpoint, which applied the version assigned to its group, left another, with nothing assigned, unassigned through a second replica (sent no configuration), refused a collector naming no group, deleted a group's collector with the group (refused when it named that group again), and refused a revoked token on both replicas; and, through the platform, listed a published configuration's published versions (ids, numbers, labels and dates only), created a fleet (and again, safely; its summary unseen, with one rotate token in no grace), assigned a published version to its Default group, read two real collectors (one applying it, one unassigned; the summary's last seen recent in the fleet's read and the list; the collector list, a collector's read and its error history no-store), pinned the unassigned one to the published version (applied in sync from its pin) and unpinned it, refused to delete the configuration in use, revealed a token (sealed anew), rotated one (the collector following it; the summary in the rotation's grace) and revoked the old one (the summary out of grace), read the token history (every event by the person, newest first, no bearer, paged by its cursor), $install_steps, refused the Kubernetes key on a server fleet's group (its create and a save), made a Kubernetes fleet's Cluster and a gateway (refusing Docker mounts, a gateway named node, a role not the name's, a create without the key, a rename and the Default group's save naming another role there), saved the Default group as the Agent, read the Agent's and the gateway's Helm facts, refused each install on the other fleet type, downloaded a Helm values link's values.yaml (the contracts' file, its token in no log) through the gateway with no session, refused it while the organization's public install links were off (and a link's create), served it again once on (to a client container, its audit row holding that container's address, not the gateway's) and refused it once revoked, and set the group organization's logo (a 2 MiB PNG; over 3 MiB the gateway's 413) and read it back publicly with its headers, $library_steps, $admin_steps, $public_api_steps, $cli_steps, deleted the gateway and the fleet, deleted the configuration once unassigned, found the fleets and the logo gone with the group organization, and found none of the run's secrets in its logs"
