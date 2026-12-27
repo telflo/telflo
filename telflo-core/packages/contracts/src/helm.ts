@@ -19,6 +19,7 @@ import {
   RESERVED_INSTALL_ENV_NAMES,
   shellQuote,
 } from "./install.js";
+import { FleetConfigRollbackSchema } from "./config-rollback.js";
 import { QUICK_DEPLOY_URL_PATTERN } from "./quick-deploy.js";
 import { BEARER_PATTERN } from "./quick-deploy-command.js";
 
@@ -274,6 +275,7 @@ export const HelmInstallFactsSchema = z
       )
       .refine((names) => new Set(names).size === names.length),
     groupId: z.uuid(),
+    configRollback: FleetConfigRollbackSchema,
     helm: z
       .object({
         chartReference: z.string().regex(HELM_CHART_REFERENCE_PATTERN),

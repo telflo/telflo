@@ -432,6 +432,7 @@ describe("the install routes", () => {
         mounts: MOUNTS,
         mountsReadable: true,
         groupId: world.defaultGroupId,
+        configRollback: "telflo_rollback",
       });
       for (const bearer of world.bearers) expect(response.body).not.toContain(bearer);
       expect(operations()).toEqual(["getFleet", "getCollectorGroup"]);
@@ -551,6 +552,7 @@ describe("the install routes", () => {
       allowInsecureConnections: false,
       collector: { distribution: "otelcol-contrib", version: "0.162.0" },
       envVarNames: ["BACKEND_ENDPOINT", "NGINX_ENV", "BACKEND_API_KEY", "ON"],
+      configRollback: "telflo_rollback",
     };
 
     it("answers a Kubernetes group's Helm facts: the Agent before its first save (telflo-collectors, no volumes), the Cluster, a gateway with replicas and volumes, the chart settings, the fleet's fullnameOverride, no-store, no bearer", async () => {
@@ -1049,6 +1051,113 @@ describe("the install routes", () => {
         await oneRead.close();
         await oneWrite.close();
       }
+    });
+  });
+
+  describe("a supervisor_rollback fleet's collector version floors", () => {
+    const LINUX_WORDS = "Supervisor rollback needs collector version 0.157.0 or later.";
+    const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
+    const FLOOR_CODE = "collector_version_below_rollback_floor";
+
+    /** An organization whose new fleets take supervisor_rollback (the organization's setting, as an admin's PATCH leaves it). */
+    const supervisorTeam = async (mode: "supervisor_rollback" | "telflo_rollback" = "supervisor_rollback") => {
+      const { organizationId, person: admin } = await member("admin");
+      await ownerDb.updateTable("organizations").set({ config_rollback_mode: mode }).where("id", "=", organizationId).execute();
+      return { organizationId, admin };
+    };
+
+    /** The opamp-server's published copy of a version, which a group can be assigned there behind the platform's checks. */
+    const publicationOf = async (versionId: string) =>
+      (await ownerDb.selectFrom("configuration_versions").select("publication_id").where("id", "=", versionId).executeTakeFirstOrThrow())
+        .publication_id as string;
+
+    const groupsOf = (organizationId: string, fleetId: string) => `${fleetPath(organizationId, fleetId)}/groups`;
+
+    it("refuses to assign, in a Kubernetes fleet, a version below the image floor: group create and update, a collector's pin and a bulk pin (400, the image words); unpinning is never refused", async () => {
+      const { organizationId, admin } = await supervisorTeam();
+      const fleet = await created(admin, organizationId, "kubernetes-supervisor");
+      const below = await publishedVersion(organizationId, admin.userId, "0.162.0", KUBERNETES_YAML);
+      const groups = groupsOf(organizationId, fleet.fleetId);
+      const collector = opamp.fake.enrollCollector(organizationId, fleet.fleetId, { groupId: fleet.defaultGroupId });
+      const settings = { annotations: kubernetesSettings("gateway") };
+
+      expectRefusal(await send(admin, "POST", groups, { name: "pool", ...settings, assignedVersionId: below.versionId }), 400, FLOOR_CODE, IMAGE_WORDS);
+      expectRefusal(await send(admin, "PATCH", `${groups}/${fleet.defaultGroupId}`, { assignedVersionId: below.versionId }), 400, FLOOR_CODE, IMAGE_WORDS);
+      expectRefusal(
+        await send(admin, "PATCH", `${fleetPath(organizationId, fleet.fleetId)}/collectors/${collector.id}`, { pin: { kind: "version", versionId: below.versionId } }),
+        400,
+        FLOOR_CODE,
+        IMAGE_WORDS,
+      );
+      expectRefusal(
+        await send(admin, "POST", `${fleetPath(organizationId, fleet.fleetId)}/collectors/pin`, { collectorIds: [collector.id], pin: { kind: "version", versionId: below.versionId } }),
+        400,
+        FLOOR_CODE,
+        IMAGE_WORDS,
+      );
+      // Nothing was written.
+      const group = await opamp.client.getCollectorGroup(organizationId, fleet.fleetId, fleet.defaultGroupId);
+      expect(group).toMatchObject({ kind: "found", group: { assignedPublicationId: null } });
+
+      // Unpinning is never refused.
+      expect((await send(admin, "PATCH", `${fleetPath(organizationId, fleet.fleetId)}/collectors/${collector.id}`, { pin: null })).statusCode).toBe(200);
+    });
+
+    it("refuses to assign, in a server fleet, a version below the Linux floor (the Linux words), and takes one at it", async () => {
+      const { organizationId, admin } = await supervisorTeam();
+      const fleet = await created(admin, organizationId);
+      const below = await publishedVersion(organizationId, admin.userId, "0.156.0");
+      const at = await publishedVersion(organizationId, admin.userId, "0.157.0");
+      const groups = groupsOf(organizationId, fleet.fleetId);
+      expectRefusal(await send(admin, "POST", groups, { name: "edge", assignedVersionId: below.versionId }), 400, FLOOR_CODE, LINUX_WORDS);
+      expectRefusal(await send(admin, "PATCH", `${groups}/${fleet.defaultGroupId}`, { assignedVersionId: below.versionId }), 400, FLOOR_CODE, LINUX_WORDS);
+      expect((await send(admin, "PATCH", `${groups}/${fleet.defaultGroupId}`, { assignedVersionId: at.versionId })).statusCode).toBe(200);
+    });
+
+    it("a Helm values link for a Kubernetes group on 0.162.0 is 409 with the image words, though the facts still answer (naming the mode); never a values file", async () => {
+      const { organizationId, admin } = await supervisorTeam();
+      const fleet = await created(admin, organizationId, "kubernetes-supervisor");
+      const below = await publishedVersion(organizationId, admin.userId, "0.162.0", KUBERNETES_YAML);
+      // The group's version set past the platform's check, as a version assigned before the fleet's mode was chosen.
+      expect(
+        (await opamp.client.updateCollectorGroup(organizationId, fleet.fleetId, fleet.defaultGroupId, { assignedPublicationId: await publicationOf(below.versionId) })).kind,
+      ).toBe("updated");
+
+      const facts = await send(admin, "GET", factsPath(organizationId, fleet.fleetId, fleet.defaultGroupId));
+      expect(facts.statusCode).toBe(200);
+      expect(facts.json()).toMatchObject({ configRollback: "supervisor_rollback", collector: { version: "0.162.0" } });
+      calls = [];
+      expectRefusal(
+        await send(admin, "POST", `${groupsOf(organizationId, fleet.fleetId)}/${fleet.defaultGroupId}/quick-deploy-links`, { kind: "helm", env: [] }),
+        409,
+        FLOOR_CODE,
+        IMAGE_WORDS,
+      );
+      expect(await ownerDb.selectFrom("quick_deploy_links").selectAll().execute()).toEqual([]);
+    });
+
+    it("a server fleet's group on 0.162.0 downloads its Linux bundle; one below the Linux floor is 409 with the Linux words", async () => {
+      const { organizationId, admin } = await supervisorTeam();
+      const fleet = await created(admin, organizationId);
+      const ok = await publishedVersion(organizationId, admin.userId, "0.162.0");
+      const below = await publishedVersion(organizationId, admin.userId, "0.156.0");
+      const group = (versionId: string) => opamp.client.updateCollectorGroup(organizationId, fleet.fleetId, fleet.defaultGroupId, { assignedPublicationId: versionId });
+      expect((await group(await publicationOf(ok.versionId))).kind).toBe("updated");
+      const bundle = bundlePath(organizationId, fleet.fleetId, fleet.defaultGroupId);
+      const facts = await send(admin, "GET", factsPath(organizationId, fleet.fleetId, fleet.defaultGroupId));
+      expect(facts.json()).toMatchObject({ configRollback: "supervisor_rollback" });
+      expect((await send(admin, "POST", bundle, allInOne({ env: [] }))).statusCode).toBe(200);
+      expect((await group(await publicationOf(below.versionId))).kind).toBe("updated");
+      expectRefusal(await send(admin, "POST", bundle, allInOne({ env: [] })), 409, FLOOR_CODE, LINUX_WORDS);
+    });
+
+    it("a telflo_rollback fleet is never refused an assignment, whatever the version", async () => {
+      const { organizationId, admin } = await supervisorTeam("telflo_rollback");
+      const fleet = await created(admin, organizationId, "kubernetes-supervisor");
+      const old = await publishedVersion(organizationId, admin.userId, "0.156.0", KUBERNETES_YAML);
+      expect((await send(admin, "PATCH", `${groupsOf(organizationId, fleet.fleetId)}/${fleet.defaultGroupId}`, { assignedVersionId: old.versionId })).statusCode).toBe(200);
+      const group = await opamp.client.getCollectorGroup(organizationId, fleet.fleetId, fleet.defaultGroupId);
+      expect(group).toMatchObject({ kind: "found", group: { assignedPublicationId: await publicationOf(old.versionId) } });
     });
   });
 });

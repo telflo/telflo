@@ -544,6 +544,7 @@ export function installFacts(overrides: Partial<InstallFacts> = {}): InstallFact
     mounts: [NGINX_MOUNT],
     mountsReadable: true,
     groupId: GATEWAYS_GROUP_ID,
+    configRollback: "telflo_rollback",
     ...overrides,
   };
 }
@@ -568,6 +569,7 @@ export function helmInstallFacts(
     collector: { distribution: "otelcol-contrib", version: "0.159.0" },
     envVarNames: ["NGINX_ENV"],
     groupId: GATEWAYS_GROUP_ID,
+    configRollback: "telflo_rollback",
     ...overrides,
     helm: {
       chartReference: DEFAULT_HELM_CHART_REFERENCE,

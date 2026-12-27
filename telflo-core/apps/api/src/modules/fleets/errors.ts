@@ -53,6 +53,25 @@ export function collectorNotFound(): AppError {
   return new AppError("collector_not_found" satisfies FleetErrorCode, "Collector not found", 404);
 }
 
+/** A retry with nothing to retry: the collector's latest configuration is neither rolled back nor failed. */
+export function collectorNotRetryable(): AppError {
+  return new AppError(
+    "collector_not_retryable" satisfies FleetErrorCode,
+    "Nothing to retry: a retry may already be on its way, or publish a new version to try again.",
+    409,
+  );
+}
+
+/** An assignment or a pin of a version below a `supervisor_rollback` fleet's floor; `message` is rollbackFloorProblem's words. */
+export function rollbackFloorRefused(message: string): AppError {
+  return new AppError("collector_version_below_rollback_floor" satisfies FleetErrorCode, message, 400);
+}
+
+/** An install of a version below a `supervisor_rollback` fleet's floor; `message` is rollbackFloorProblem's words. */
+export function rollbackFloorInstallRefused(message: string): AppError {
+  return new AppError("collector_version_below_rollback_floor" satisfies FleetErrorCode, message, 409);
+}
+
 export function collectorGroupNameTaken(): AppError {
   return new AppError(
     "collector_group_name_taken" satisfies FleetErrorCode,

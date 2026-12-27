@@ -3,6 +3,7 @@ import {
   CollectorGroupResponseSchema,
   CollectorGroupsResponseSchema,
   CollectorResponseSchema,
+  CollectorRetryResponseSchema,
   CollectorsPageSchema,
   ConfigurationFleetUsageResponseSchema,
   CreateCollectorGroupRequestSchema,
@@ -639,6 +640,19 @@ export function registerFleetRoutes(
       const { organizationId, fleetId, collectorId } = request.params;
       await service.removeCollector(actorOf(request), organizationId, fleetId, collectorId);
       return reply.status(204).send(null);
+    },
+  );
+
+  typed.post(
+    `${FLEETS_ROUTE}/:fleetId/collectors/:collectorId/retry`,
+    {
+      preHandler,
+      schema: { params: CollectorParamsSchema, response: { 201: CollectorRetryResponseSchema, ...writeErrorResponses } },
+    },
+    async (request, reply) => {
+      const { organizationId, fleetId, collectorId } = request.params;
+      const retried = await service.retryCollector(actorOf(request), organizationId, fleetId, collectorId);
+      return reply.status(201).header("cache-control", NO_STORE).send(retried);
     },
   );
 

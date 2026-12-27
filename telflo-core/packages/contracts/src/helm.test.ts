@@ -423,6 +423,7 @@ describe("a browser download's values file name", () => {
 });
 
 const FACTS: HelmInstallFacts = {
+  configRollback: "telflo_rollback",
   imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
   endpoint: "https://opamp.telflo.example/opamp/api/v1",
   allowInsecureConnections: false,

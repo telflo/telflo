@@ -1474,6 +1474,10 @@ export const FLEET_ERROR_CODES = [
   "collector_group_settings_unreadable",
   // The public install with no group named, on a Kubernetes fleet holding several.
   "collector_group_required",
+  // A collector's retry with nothing to retry (409).
+  "collector_not_retryable",
+  // A supervisor_rollback fleet's version below its floor: an assignment (400), an install (409).
+  "collector_version_below_rollback_floor",
 ] as const;
 
 export type FleetErrorCode = (typeof FLEET_ERROR_CODES)[number];

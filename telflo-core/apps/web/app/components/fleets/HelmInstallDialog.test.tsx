@@ -207,7 +207,7 @@ beforeEach(() => {
   for (const each of [onInstallStarted, onFleetChanged, onGroupsChanged]) each.mockClear();
   api = {
     groups: [AGENT, clusterGroup(), GATEWAYS],
-    settings: () => ({ publicInstallLinks: true }),
+    settings: () => ({ publicInstallLinks: true, configRollback: "telflo_rollback" }),
     facts: (groupId) => (groupId === GATEWAYS_GROUP_ID ? gatewayFacts() : agentHelmFacts()),
     tokens: [defaultToken(), listedToken()],
     reveal: async () => revealed,
@@ -669,7 +669,7 @@ describe("HelmInstallDialog's Quick Deploy", () => {
   });
 
   it("with public install links off: no Quick Deploy, the words; Download values.yaml still works", async () => {
-    api.settings = () => ({ publicInstallLinks: false });
+    api.settings = () => ({ publicInstallLinks: false, configRollback: "telflo_rollback" });
     const calls = serve();
     const user = await renderDialog();
     await loaded();

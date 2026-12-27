@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FleetConfigRollbackSchema } from "./config-rollback.js";
 import { DockerMountSchema } from "./fleets.js";
 
 /*
@@ -243,6 +244,7 @@ export const InstallFactsSchema = z
     mounts: z.array(DockerMountSchema),
     mountsReadable: z.boolean(),
     groupId: z.uuid(),
+    configRollback: FleetConfigRollbackSchema,
   })
   .strict();
 

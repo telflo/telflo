@@ -1115,7 +1115,7 @@ describe("installing from a fleet's page", () => {
     vi.spyOn(apiClient, "getEnrollmentTokenEvents").mockResolvedValue(tokenEventsPage([]));
     vi.spyOn(apiClient, "getQuickDeployLinks").mockResolvedValue(quickDeployLinksPage([]));
     vi.spyOn(apiClient, "getInstallFacts").mockImplementation(async (_o, _f, groupId) => installFacts({ groupId }));
-    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true });
+    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
     vi.spyOn(apiClient, "revealEnrollmentToken").mockResolvedValue({
       token: { id: DEFAULT_TOKEN_ID, kind: "default", bearer: BEARER, expiresAt: null },
     });
@@ -1294,7 +1294,7 @@ describe("installing a Kubernetes-supervisor fleet's groups with Helm", () => {
     vi.spyOn(apiClient, "getEnrollmentTokens").mockResolvedValue({ tokens: [listedToken({ id: DEFAULT_TOKEN_ID, kind: "default" }), listedToken()] });
     vi.spyOn(apiClient, "getEnrollmentTokenEvents").mockResolvedValue(tokenEventsPage([]));
     vi.spyOn(apiClient, "getQuickDeployLinks").mockResolvedValue(quickDeployLinksPage([]));
-    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true });
+    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
     vi.spyOn(apiClient, "getInstallFacts");
     vi.spyOn(apiClient, "getHelmInstallFacts").mockImplementation(async (_o, _f, groupId) => helmInstallFacts({ groupId }));
     vi.spyOn(apiClient, "revealEnrollmentToken").mockResolvedValue({

@@ -98,6 +98,8 @@ describe("the codes and the messages", () => {
       "collector_group_name_fixed",
       "collector_group_settings_unreadable",
       "collector_group_required",
+      "collector_not_retryable",
+      "collector_version_below_rollback_floor",
     ]);
     const others = new Set<string>([
       ...CONFIGURATION_ERROR_CODES,

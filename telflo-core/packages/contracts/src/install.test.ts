@@ -158,6 +158,7 @@ describe("InstallFactsSchema", () => {
     mounts: [{ hostPath: "/var/log/nginx", containerPath: "/var/log/nginx", readOnly: true }],
     mountsReadable: true,
     groupId: GROUP_ID,
+    configRollback: "telflo_rollback",
   };
 
   it("takes the facts, and refuses a bearer or any other key", () => {

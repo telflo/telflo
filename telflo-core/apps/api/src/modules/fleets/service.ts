@@ -4,12 +4,14 @@ import type {
   CollectorErrorsPage,
   CollectorGroup,
   CollectorPinRequest,
+  CollectorRetryResponse,
   CollectorsPage,
   ConfigurationFleetUsage,
   CreateCollectorGroupRequest,
   CreateFleetRequest,
   CreateQuickDeployLinkRequest,
   CreateQuickDeployLinkResponse,
+  FleetConfigRollback,
   EnrollmentToken,
   EnrollmentTokenEventsPage,
   EnrollmentTokenListed,
@@ -55,6 +57,8 @@ import {
   installBundleFileName,
   KUBERNETES_DEFAULT_NAMESPACE,
   kubernetesOf,
+  rollbackFloorProblem,
+  rollbackKindOfFleet,
   quickDeployCommands,
   quickDeployLinkExpiryAfter,
   quickDeployLinkFirstExpiry,
@@ -115,6 +119,7 @@ import {
   collectorGroupUnassigned,
   collectorNameTaken,
   collectorNotFound,
+  collectorNotRetryable,
   collectorVersionNotOffered,
   configurationVersionNotPublished,
   dockerMountsOnKubernetesFleet,
@@ -146,6 +151,8 @@ import {
   quickDeployLinkLimitReached,
   quickDeployLinkNotFound,
   quickDeployLinkRevoked,
+  rollbackFloorInstallRefused,
+  rollbackFloorRefused,
 } from "./errors.js";
 
 /*
@@ -400,6 +407,8 @@ export interface IFleetsService {
     changes: UpdateCollectorRequest,
   ): Promise<Collector>;
   removeCollector(actor: Actor, organizationId: string, fleetId: string, collectorId: string): Promise<void>;
+  /** Offers the collector's latest configuration again; 409 `collector_not_retryable` unless it is rolled back or failed. */
+  retryCollector(actor: Actor, organizationId: string, fleetId: string, collectorId: string): Promise<CollectorRetryResponse>;
   listCollectorErrors(
     actor: Actor,
     organizationId: string,
@@ -997,22 +1006,42 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
   }
 
   /**
-   * Before a group's create, or its update carrying a name or annotations,
-   * the fleet's type (it never changes), read within the request's count
-   * and slot. The fleet unknown (or the organization, to the opamp-server):
+   * Before a group's create, its update carrying a name, annotations or a
+   * version, or a pin, the fleet's type and rollback mode (neither changes),
+   * read within the request's count and slot. The fleet unknown (or the organization, to the opamp-server):
    * 404 `fleet_not_found`. Any other failure: the one 503.
    */
-  async function fleetTypeOf(ids: FleetIds & { fleetId: string }): Promise<FleetType> {
+  async function fleetModelOf(ids: FleetIds & { fleetId: string }): Promise<{ type: FleetType; configRollback: FleetConfigRollback }> {
     const result = await call("getFleet", ids, () => opampServer.getFleet(ids.organizationId, ids.fleetId));
     switch (result.kind) {
       case "found":
-        return result.fleet.type;
+        return { type: result.fleet.type, configRollback: result.fleet.configRollback };
       case "fleet_not_found":
       case "organization_not_found":
         throw fleetNotFound();
       default:
         return unavailable("getFleet", ids, result);
     }
+  }
+
+  /**
+   * A `supervisor_rollback` fleet takes a version only at or above its
+   * floor: 400 `collector_version_below_rollback_floor` with the floor's
+   * words. Any other mode, and any other fleet, is never refused (the
+   * version isn't read).
+   */
+  async function assertRollbackFloor(
+    actor: Actor,
+    model: { type: FleetType; configRollback: FleetConfigRollback },
+    publicationId: string,
+  ): Promise<void> {
+    if (model.configRollback !== "supervisor_rollback") return;
+    const described = await withTransaction(actor.context, (transaction) => transaction.publishedVersions.describe([publicationId]));
+    // A version the platform holds no row of can't be told: the opamp-server's answer stands.
+    const version = described.get(publicationId.toLowerCase());
+    if (version === undefined) return;
+    const problem = rollbackFloorProblem(model.configRollback, version.collectorVersion, rollbackKindOfFleet(model.type));
+    if (problem !== null) throw rollbackFloorRefused(problem);
   }
 
   /**
@@ -1097,19 +1126,23 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
    * of, a deleted configuration's (409 `collector_group_assignment_deleted`);
    * one built for another distribution than the image's and the bundles'
    * (otelcol-contrib), or for a collector version the catalog doesn't offer
-   * (409 `collector_version_not_offered`).
+   * (409 `collector_version_not_offered`); a `supervisor_rollback` fleet's
+   * version below the path's floor (409 `collector_version_below_rollback_floor`:
+   * "server" the Linux floor, "helm" the image's; "any" never refuses).
    */
   async function installable(
     read: InstallRead,
     ids: FleetIds & { fleetId: string; groupId: string },
     path: "server" | "helm" | "any",
-  ): Promise<{ fleetType: FleetType; group: Opamp.CollectorGroup; version: InstallableVersion }> {
+  ): Promise<{ fleetType: FleetType; configRollback: FleetConfigRollback; group: Opamp.CollectorGroup; version: InstallableVersion }> {
     const fleetResult = await call("getFleet", ids, () => opampServer.getFleet(ids.organizationId, ids.fleetId));
     let fleetType: FleetType;
+    let configRollback: FleetConfigRollback;
     switch (fleetResult.kind) {
       case "found":
         if (fleetResult.fleet.status === "archived") throw fleetArchived();
         fleetType = fleetResult.fleet.type;
+        configRollback = fleetResult.fleet.configRollback;
         if (path === "server" && fleetType !== "server") throw fleetTypeNotInstallable();
         if (path === "helm" && fleetType !== "kubernetes-supervisor") throw fleetTypeNotHelmInstallable();
         break;
@@ -1144,8 +1177,13 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
     });
     if (found === undefined) throw collectorGroupAssignmentDeleted();
     if (found.version.collectorDistribution !== INSTALL_DISTRIBUTION) throw collectorDistributionNotInstallable(found.version.collectorDistribution);
+    // The facts ("any") never refuse: the dialog shows the floor's words. The bundle and the links do.
+    if (path !== "any") {
+      const problem = rollbackFloorProblem(configRollback, found.version.collectorVersion, path === "helm" ? "image" : "linux");
+      if (problem !== null) throw rollbackFloorInstallRefused(problem);
+    }
     if (found.state !== "offered") throw collectorVersionNotOffered(found.version.collectorVersion);
-    return { fleetType, group, version: found.version };
+    return { fleetType, configRollback, group, version: found.version };
   }
 
   /**
@@ -1388,7 +1426,7 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       // A Helm values link: a Kubernetes fleet's group, its settings readable, the variables its Helm facts offer;
       // choices from the server's state only.
       const found = await installable(read, ids, "helm");
-      const facts = helmFactsOf(found.group, found.version, install);
+      const facts = helmFactsOf(found.group, found.version, install, found.configRollback);
       refuseHelmVariables(facts, request.env);
       group = found.group;
       choices = { kind: "helm", role: facts.helm.role, release: facts.helm.release, namespace: facts.helm.namespace };
@@ -1879,8 +1917,9 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       }
       Object.assign(ids, variableGroupIdsOf(request.variableGroupId));
       return admitted(actor, "write", async () => {
-        const type = await fleetTypeOf(ids);
-        await refusalForFleetType(type, { create: true, name: request.name, annotations: request.annotations }, async () => null);
+        const model = await fleetModelOf(ids);
+        await refusalForFleetType(model.type, { create: true, name: request.name, annotations: request.annotations }, async () => null);
+        if (typeof assignedPublicationId === "string") await assertRollbackFloor(actor, model, assignedPublicationId);
         const result = await call("createCollectorGroup", ids, () =>
           opampServer.createCollectorGroup(ids.organizationId, ids.fleetId, {
             name: request.name,
@@ -1946,9 +1985,12 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       }
       Object.assign(ids, variableGroupIdsOf(changes.variableGroupId));
       return admitted(actor, "write", async () => {
-        if (changes.name !== undefined || changes.annotations !== undefined) {
-          const type = await fleetTypeOf(ids);
-          await refusalForFleetType(type, { create: false, name: changes.name, annotations: changes.annotations }, () => kubernetesRoleOf(ids, type));
+        if (changes.name !== undefined || changes.annotations !== undefined || typeof assignedPublicationId === "string") {
+          const model = await fleetModelOf(ids);
+          if (changes.name !== undefined || changes.annotations !== undefined) {
+            await refusalForFleetType(model.type, { create: false, name: changes.name, annotations: changes.annotations }, () => kubernetesRoleOf(ids, model.type));
+          }
+          if (typeof assignedPublicationId === "string") await assertRollbackFloor(actor, model, assignedPublicationId);
         }
         const result = await call("updateCollectorGroup", ids, () =>
           opampServer.updateCollectorGroup(ids.organizationId, ids.fleetId, ids.groupId, {
@@ -2046,6 +2088,7 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       const pinned = request.pin === undefined ? undefined : await opampPinOf(actor, request.pin);
       const ids = { ...fleetIds, ...pinned?.ids, ...variableGroupIdsOf(request.pinnedVariableGroupId) };
       return admitted(actor, "write", async () => {
+        if (pinned?.pin?.kind === "publication") await assertRollbackFloor(actor, await fleetModelOf(ids), pinned.pin.id);
         const result = await call("pinCollectorInstances", ids, () =>
           opampServer.pinCollectorInstances(
             ids.organizationId,
@@ -2110,6 +2153,7 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       const pinned = changes.pin === undefined ? undefined : await opampPinOf(actor, changes.pin);
       const ids = { ...collectorIds, ...pinned?.ids, ...variableGroupIdsOf(changes.pinnedVariableGroupId) };
       return admitted(actor, "write", async () => {
+        if (pinned?.pin?.kind === "publication") await assertRollbackFloor(actor, await fleetModelOf(ids), pinned.pin.id);
         const result = await call("updateCollectorInstance", ids, () =>
           opampServer.updateCollectorInstance(ids.organizationId, ids.fleetId, ids.collectorId, {
             ...(changes.name === undefined ? {} : { name: changes.name }),
@@ -2168,6 +2212,34 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       });
     },
 
+    async retryCollector(actor, organizationId, fleetIdParam, collectorIdParam) {
+      assertActiveOrganization(actor, organizationId);
+      const ids = {
+        organizationId: actor.context.organizationId,
+        fleetId: fleetIdOf(fleetIdParam),
+        collectorId: collectorIdOf(collectorIdParam),
+      };
+      return admitted(actor, "write", async () => {
+        const result = await call("retryCollectorInstance", ids, () =>
+          opampServer.retryCollectorInstance(ids.organizationId, ids.fleetId, ids.collectorId),
+        );
+        switch (result.kind) {
+          case "retried":
+            await audit(actor, "collector.retried", { type: "collector", id: ids.collectorId }, { fleetId: ids.fleetId, version: result.version });
+            return { version: result.version };
+          case "collector_not_retryable":
+            throw collectorNotRetryable();
+          case "collector_not_found":
+            throw collectorNotFound();
+          case "fleet_not_found":
+          case "organization_not_found":
+            throw fleetNotFound();
+          default:
+            return unavailable("retryCollectorInstance", ids, result);
+        }
+      });
+    },
+
     async listCollectorErrors(actor, organizationId, fleetIdParam, collectorIdParam, query) {
       assertActiveOrganization(actor, organizationId);
       const ids = {
@@ -2214,9 +2286,9 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       assertActiveOrganization(actor, organizationId);
       const ids = { organizationId: actor.context.organizationId, fleetId: fleetIdOf(fleetIdParam), groupId: groupIdOf(groupIdParam) };
       return admitted(actor, "read", async () => {
-        const { fleetType, group, version } = await installable(readAs(actor), ids, "any");
+        const { fleetType, configRollback, group, version } = await installable(readAs(actor), ids, "any");
         // A Kubernetes group's facts are its Helm install's: no mounts.
-        if (fleetType === "kubernetes-supervisor") return helmFactsOf(group, version, install);
+        if (fleetType === "kubernetes-supervisor") return helmFactsOf(group, version, install, configRollback);
         // Unreadable mounts (another client's "telflo" shape) are none here, and the facts say so.
         const { readable: mountsReadable, mounts } = dockerMountsOf(group.annotations);
         return {
@@ -2228,6 +2300,7 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
           mounts,
           mountsReadable,
           groupId: group.id,
+          configRollback,
         };
       });
     },
@@ -2263,7 +2336,7 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       // One bearer admission on every platform, taken first: a spent budget refuses before a link is made or a bearer
       // revealed. The facts (a read) and a link (a write) take their own admissions within it.
       return admitted(actor, "bearer", async () => {
-        const fleetType = await fleetTypeOf(fleetIds);
+        const { type: fleetType } = await fleetModelOf(fleetIds);
         if ((platform === "kubernetes") !== (fleetType === "kubernetes-supervisor")) throw installPlatformNotSuited();
         const group = await installGroupOf(fleetIds, fleetType, namedGroupId);
         const ids = { ...fleetIds, groupId: group.id.toLowerCase() };
@@ -2277,6 +2350,9 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
         const via: Readonly<Record<string, string>> = { via: "public_api_install", platform };
         if (request.platform === "docker") {
           if ("helm" in facts) throw new Error("a server fleet's group answered Helm facts");
+          // The command runs the collector's image: a supervisor_rollback fleet's version must carry the image's floor.
+          const floorProblem = rollbackFloorProblem(facts.configRollback, facts.collector.version, "image");
+          if (floorProblem !== null) throw rollbackFloorInstallRefused(floorProblem);
           refuseFactsVariables(facts.envVarNames, env);
           const at = now();
           const defaultToken = (await fleetTokens(ids)).find((token) => token.kind === "default" && tokenValidAt(token, at));
@@ -2496,8 +2572,8 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       const read: InstallRead = (work) => withOrganization(link.organizationId, work);
       try {
         // The group's CURRENT version and settings, refused as the signed-in Helm install.
-        const { group, version } = await installable(read, ids, "helm");
-        const facts = helmFactsOf(group, version, install);
+        const { configRollback, group, version } = await installable(read, ids, "helm");
+        const facts = helmFactsOf(group, version, install, configRollback);
         const offered = new Set(facts.envVarNames);
         if (!choices.envNames.every((name) => offered.has(name))) throw downloadVariablesChanged();
         let values: EnvValue[];
@@ -2593,7 +2669,7 @@ function installNotes(platform: PublicInstallPlatform, notGiven: readonly string
 }
 
 /** What an audit row of the fleet routes is about. */
-type AuditSubject = { type: "fleet" | "enrollment_token" | typeof QUICK_DEPLOY_LINK_SUBJECT; id: string };
+type AuditSubject = { type: "fleet" | "enrollment_token" | "collector" | typeof QUICK_DEPLOY_LINK_SUBJECT; id: string };
 
 /** An audit row for `actor` in their active organization. */
 function auditEvent(actor: Actor, action: string, subject: AuditSubject, metadata: Record<string, unknown>) {
@@ -2632,7 +2708,12 @@ function errorName(error: unknown): string {
  * settings, or a gateway whose name isn't one (written around the platform):
  * nothing is installed from them.
  */
-export function helmFactsOf(group: Opamp.CollectorGroup, version: InstallableVersion, install: InstallSettings): HelmInstallFacts {
+export function helmFactsOf(
+  group: Opamp.CollectorGroup,
+  version: InstallableVersion,
+  install: InstallSettings,
+  configRollback: FleetConfigRollback,
+): HelmInstallFacts {
   const role = collectorGroupRole(group, "kubernetes-supervisor") ?? "node";
   const { readable, kubernetes } = kubernetesOf(group.annotations);
   if (!readable) throw collectorGroupSettingsUnreadable();
@@ -2647,6 +2728,7 @@ export function helmFactsOf(group: Opamp.CollectorGroup, version: InstallableVer
     collector: { distribution: version.collectorDistribution, version: version.collectorVersion },
     envVarNames: requiredEnvVarNames(version.yaml).filter((name) => !chartSet.has(name)),
     groupId: group.id,
+    configRollback,
     helm: {
       chartReference: install.helmChartReference,
       chartVersion: install.helmChartVersion,

@@ -50,6 +50,7 @@ import {
   CollectorGroupResponseSchema,
   CollectorGroupsResponseSchema,
   CollectorResponseSchema,
+  CollectorRetryResponseSchema,
   CollectorsPageSchema,
   ConfigurationResponseSchema,
   ConfigurationVersionResponseSchema,
@@ -124,6 +125,7 @@ import {
   type CollectorErrorsPage,
   type CollectorGroup,
   type CollectorGroupsResponse,
+  type CollectorRetryResponse,
   type CollectorsPage,
   type ConfigurationResponse,
   type ConfigurationVersionResponse,
@@ -1820,6 +1822,18 @@ export function deleteCollector(
   options: { signal?: AbortSignal } = {},
 ): Promise<undefined> {
   return send("DELETE", collectorPath(organizationId, fleetId, collectorId), undefined, undefined, {
+    signal: options.signal,
+  });
+}
+
+/** Offers a rolled back or failed collector's latest configuration again (201): the new history version. */
+export function retryCollector(
+  organizationId: string,
+  fleetId: string,
+  collectorId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<CollectorRetryResponse> {
+  return send("POST", `${collectorPath(organizationId, fleetId, collectorId)}/retry`, undefined, CollectorRetryResponseSchema, {
     signal: options.signal,
   });
 }

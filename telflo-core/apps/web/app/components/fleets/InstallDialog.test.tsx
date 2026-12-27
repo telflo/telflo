@@ -102,7 +102,7 @@ const revealed = { token: { id: DEFAULT_TOKEN_ID, kind: "default" as const, bear
 interface Api {
   groups: CollectorGroup[];
   /** The organization's settings: public install links on unless a test turns them off. */
-  settings: () => { publicInstallLinks: boolean } | Promise<{ publicInstallLinks: boolean }>;
+  settings: () => { publicInstallLinks: boolean; configRollback: "telflo_rollback" } | Promise<{ publicInstallLinks: boolean; configRollback: "telflo_rollback" }>;
   facts: () => InstallFacts | Promise<InstallFacts>;
   tokens: EnrollmentTokenListed[];
   reveal: () => Promise<typeof revealed>;
@@ -268,7 +268,7 @@ beforeEach(() => {
   for (const each of [onInstallStarted, onFleetChanged, onGroupsChanged]) each.mockClear();
   api = {
     groups: [collectorGroup(), gatewaysGroup()],
-    settings: () => ({ publicInstallLinks: true }),
+    settings: () => ({ publicInstallLinks: true, configRollback: "telflo_rollback" }),
     facts: () => installFacts(),
     tokens: [defaultToken(), listedToken()],
     reveal: async () => revealed,
@@ -2195,7 +2195,7 @@ describe("InstallDialog's Quick Deploy (", () => {
 // The organization's "Public install links" switch.
 describe("InstallDialog with public install links off", () => {
   it("reads the settings with the facts and the tokens; while off, no Quick Deploy and no systemd box: the words, and Download offered", async () => {
-    api.settings = () => ({ publicInstallLinks: false });
+    api.settings = () => ({ publicInstallLinks: false, configRollback: "telflo_rollback" });
     const calls = serve();
     const user = await renderDialog();
     await loaded();
