@@ -295,13 +295,20 @@ function publications() {
 }
 
 function fleets() {
-  return zipCycled(actors(), [text(80), "a"], ["server", "kubernetes-supervisor"], ["active", "archived"]).map(
-    ([createdBy, label, type, status]) => ({
+  return zipCycled(
+    actors(),
+    [text(80), "a"],
+    ["server", "kubernetes-supervisor"],
+    ["active", "archived"],
+    ["telflo_rollback", "no_rollback", "supervisor_rollback"],
+  ).map(
+    ([createdBy, label, type, status, configRollback]) => ({
       id: id(),
       organizationId: id(),
       label,
       type,
       status,
+      configRollback,
       createdBy,
       createdAt: AT,
       updatedAt: AT,
@@ -309,7 +316,7 @@ function fleets() {
   );
 }
 
-const SUMMARY_COUNTS = ["collectors", "online", "warning", "unknown", "offline", "inSync", "pending", "failed", "drifted", "unassigned"];
+const SUMMARY_COUNTS = ["collectors", "online", "warning", "unknown", "offline", "inSync", "pending", "failed", "drifted", "rolledBack", "unassigned"];
 const rotateTokens = () => [null, { expiresAt: AT, graceEndsAt: null, validCount: 1 }, { expiresAt: null, graceEndsAt: AT, validCount: HUGE }];
 const summaries = () =>
   zipCycled([0, HUGE], [null, AT], rotateTokens()).map(([count, lastSeenAt, rotateToken]) => ({
@@ -413,7 +420,7 @@ function collectorInstances() {
     ],
     [id(), null],
     ["online", "warning", "unknown", "offline"],
-    ["inSync", "pending", "failed", "drifted", "unassigned"],
+    ["inSync", "pending", "failed", "drifted", "rolledBack", "unassigned"],
     // A pinned variable group, or none.
     [id(), null],
   ).map(([name, pin, resolution, served, effective, reported, enrollmentTokenId, liveness, drift, pinnedVariableGroupId]) => ({

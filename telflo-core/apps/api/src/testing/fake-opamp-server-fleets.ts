@@ -216,6 +216,8 @@ export interface CollectorStateChanges {
     | null;
   /** Its last reported status of what it was served (at defaults to now); null clears it. */
   effective?: { sha256: string; status: "applied" | "applying" | "failed"; error?: string | null; at?: Date } | null;
+  /** The status of its latest history row (STATE_MODEL's Sync reads it), or null for none. */
+  latestHistory?: LatestHistory | null;
   lastSeenAt?: Date;
   reported?: ReportedState;
 }
@@ -278,12 +280,18 @@ interface Actor {
 type FleetType = "server" | "kubernetes-supervisor";
 type FleetStatus = "active" | "archived";
 
+type ConfigRollback = "telflo_rollback" | "no_rollback" | "supervisor_rollback";
+
+/** A collector's latest config_hist row's status (sync reads only rolled_back and failed of it). */
+export type LatestHistory = "offered" | "served_success" | "rolled_back" | "failed" | "superseded";
+
 interface StoredFleet {
   id: string;
   organizationId: string;
   label: string;
   type: FleetType;
   status: FleetStatus;
+  configRollback: ConfigRollback;
   createdBy: Actor | null;
   createdAt: number;
   updatedAt: number;
@@ -339,6 +347,8 @@ interface StoredCollector {
   /** The served-variables marker, the newest stamp it was served with, or null for none (0). */
   servedVariablesStamp: number | null;
   effective: { sha256: string; status: "applied" | "applying" | "failed"; error: string | null; at: number } | null;
+  /** Its latest history row's status, or null for no row. */
+  latestHistory: LatestHistory | null;
   reported: {
     collectorVersion: string | null;
     ip: string | null;
@@ -615,12 +625,14 @@ interface Resolution {
 }
 
 /**
- * collectors.DriftOf: Pending when it was never served, or served another
+ * collectors.SyncOf: Pending when it was never served, or served another
  * published version than the resolved one, or its served-variables marker
- * is below the wanted stamp, or it hasn't reported since; then Failed, or
- * applied: InSync on the served hash (the filled-in bytes'), else
- * Drifted. The served hash is never compared with the published version's
- * own.
+ * is below the wanted stamp, or it hasn't reported since; then, by its
+ * latest history row: rolled_back is RolledBack, except Failed when it
+ * then failed on another hash than the served one; a failed row is Failed.
+ * Then Failed by its report, or applied: InSync on the served hash (the
+ * filled-in bytes'), else Drifted. The served hash is never compared with
+ * the published version's own.
  */
 function driftOf(resolved: Resolution | undefined, c: StoredCollector): string {
   const { served, effective } = c;
@@ -635,7 +647,10 @@ function driftOf(resolved: Resolution | undefined, c: StoredCollector): string {
   ) {
     return "pending";
   }
-  if (effective.status === "failed") return "failed";
+  if (c.latestHistory === "rolled_back") {
+    return effective.status === "failed" && effective.sha256 !== served.sha256 ? "failed" : "rolledBack";
+  }
+  if (c.latestHistory === "failed" || effective.status === "failed") return "failed";
   if (effective.status === "applied") return effective.sha256 === served.sha256 ? "inSync" : "drifted";
   return "pending";
 }
@@ -942,6 +957,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
       pending: 0,
       failed: 0,
       drifted: 0,
+      rolledBack: 0,
       unassigned: 0,
     };
     let lastSeenAt: number | null = null;
@@ -982,6 +998,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
       label: f.label,
       type: f.type,
       status: f.status,
+      configRollback: f.configRollback,
       createdBy: actorJson(f.createdBy),
       createdAt: formatMilliseconds(f.createdAt),
       updatedAt: formatMilliseconds(f.updatedAt),
@@ -1092,6 +1109,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
     const now = nowMs();
     const label = body.label as string;
     const type = body.type as FleetType;
+    const configRollback = (body.configRollback as ConfigRollback | undefined) ?? "telflo_rollback";
     let rotateExpiresAt: number | null = null;
     if (body.rotateExpiresAt !== null && body.rotateExpiresAt !== undefined) {
       const at = readInstant("rotateExpiresAt", body.rotateExpiresAt as string);
@@ -1108,7 +1126,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
     // then another organization's fleet with the id.
     const existing = fleetOf(organizationId, id);
     if (existing !== undefined) {
-      if (existing.label === label && existing.type === type) return jsonReply(200, { fleet: fleetJson(existing) });
+      if (existing.label === label && existing.type === type && existing.configRollback === configRollback) return jsonReply(200, { fleet: fleetJson(existing) });
       return errorReply(409, "fleet_conflict", MESSAGE_FLEET_CONFLICT);
     }
     if ([...fleets.values()].some((f) => f.organizationId === organizationId && f.label === label)) {
@@ -1122,6 +1140,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
       label,
       type,
       status: "active",
+      configRollback,
       createdBy: actor,
       createdAt: now,
       updatedAt: now,
@@ -1980,6 +1999,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
       served: null,
       servedVariablesStamp: null,
       effective: null,
+      latestHistory: null,
       reported: reportedOf({ collectorVersion: null, ip: null, hostIp: null, attributes: null }, enroll.reported ?? {}),
       enrollmentTokenId: token.id,
       lastSeenAt: enroll.lastSeenAt?.getTime() ?? now,
@@ -2028,6 +2048,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
           ? null
           : { sha256: effective.sha256, status: effective.status, error: error === "" ? null : error, at: effective.at?.getTime() ?? now };
     }
+    if (changes.latestHistory !== undefined) c.latestHistory = changes.latestHistory;
     if (changes.lastSeenAt !== undefined) c.lastSeenAt = changes.lastSeenAt.getTime();
     if (changes.reported !== undefined) c.reported = reportedOf(c.reported, changes.reported);
   }

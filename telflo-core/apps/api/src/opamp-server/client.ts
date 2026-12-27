@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { FleetConfigRollback } from "@telflo/contracts";
 import { z } from "zod";
 import { readCapped, TOO_LARGE } from "../http/read-capped.js";
 import {
@@ -257,6 +258,8 @@ export interface CreateFleetRequest {
   id?: string;
   label: string;
   type: FleetType;
+  /** What the fleet does with a configuration its collector fails to apply; it never changes. */
+  configRollback: FleetConfigRollback;
   /** RFC 3339, in the future; null for a rotate token that never expires. */
   rotateExpiresAt: string | null;
   actor: OpampActor;
@@ -1279,6 +1282,7 @@ export function createOpampServerClient(options: OpampServerClientOptions): Opam
         ...(fleet.id === undefined ? {} : { id: fleet.id }),
         label: fleet.label,
         type: fleet.type,
+        configRollback: fleet.configRollback,
         rotateExpiresAt: fleet.rotateExpiresAt,
         actor: actorBody(fleet.actor),
       };

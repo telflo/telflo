@@ -641,8 +641,10 @@ function toCollector(collector: Opamp.CollectorInstance, versionOf: VersionOf): 
     lastSeenAt: collector.lastSeenAt,
     liveness: collector.liveness,
     // The opamp-server's `sync` (0.2.4) is the platform contract's `drift`,
-    // same values.
-    drift: collector.sync,
+    // same values. The contract doesn't know `rolledBack` yet (the task that
+    // adds it to COLLECTOR_DRIFTS replaces this line with a plain
+    // pass-through): until then a rolled back collector reads as failed.
+    drift: collector.sync === "rolledBack" ? "failed" : collector.sync,
     createdAt: collector.createdAt,
     updatedAt: collector.updatedAt,
   };
@@ -1561,6 +1563,8 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
             id: ids.fleetId,
             label: request.label,
             type: request.type,
+            // Until the organization's setting is read (a later task), every fleet takes the default.
+            configRollback: "telflo_rollback",
             rotateExpiresAt: request.rotateExpiresAt,
             actor: opampActorOf(actor),
           }),

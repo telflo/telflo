@@ -572,6 +572,7 @@ describe("publishing a version", () => {
       id: randomUUID(),
       label: `fleet-${randomUUID()}`,
       type: "server",
+      configRollback: "telflo_rollback",
       rotateExpiresAt: null,
       actor: { id: userId, email },
     });

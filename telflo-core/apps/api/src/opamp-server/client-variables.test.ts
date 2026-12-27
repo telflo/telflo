@@ -72,6 +72,7 @@ async function aFleet(organizationId: string) {
     id: randomUUID(),
     label: `edge-${randomUUID()}`,
     type: "server",
+    configRollback: "telflo_rollback",
     rotateExpiresAt: null,
     actor: ACTOR,
   });

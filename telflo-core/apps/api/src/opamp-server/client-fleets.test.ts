@@ -48,12 +48,18 @@ let labels = 0;
 /** A fleet created through the client, under a fresh id; answers the `created` result. */
 async function aFleet(
   organizationId: string,
-  fields: { label?: string; type?: "server" | "kubernetes-supervisor"; rotateExpiresAt?: string | null } = {},
+  fields: {
+    label?: string;
+    type?: "server" | "kubernetes-supervisor";
+    rotateExpiresAt?: string | null;
+    configRollback?: "telflo_rollback" | "no_rollback" | "supervisor_rollback";
+  } = {},
 ) {
   const result = await client.createFleet(organizationId, {
     id: randomUUID(),
     label: fields.label ?? `fleet-${++labels}`,
     type: fields.type ?? "server",
+    configRollback: fields.configRollback ?? "telflo_rollback",
     rotateExpiresAt: fields.rotateExpiresAt ?? null,
     actor: ACTOR,
   });
@@ -184,6 +190,7 @@ describe("createFleet", () => {
       id,
       label: "edge-prod",
       type: "server",
+      configRollback: "telflo_rollback",
       rotateExpiresAt: at(30 * 24 * HOUR),
       actor: ACTOR,
     });
@@ -196,6 +203,7 @@ describe("createFleet", () => {
         label: "edge-prod",
         type: "server",
         status: "active",
+        configRollback: "telflo_rollback",
         createdBy: ACTOR,
         createdAt: at(0),
         updatedAt: at(0),
@@ -208,12 +216,23 @@ describe("createFleet", () => {
     });
   });
 
+  it("sends configRollback in its body, and reads it back as the fleet's mode", async () => {
+    const organizationId = await anOrganization();
+
+    for (const configRollback of ["telflo_rollback", "no_rollback", "supervisor_rollback"] as const) {
+      const result = await aFleet(organizationId, { configRollback });
+      expect(result.fleet.configRollback).toBe(configRollback);
+      expect(await client.getFleet(organizationId, result.fleet.id)).toMatchObject({ kind: "found", fleet: { configRollback } });
+    }
+  });
+
   it("sends a null actor as null: the client never names one itself", async () => {
     const organizationId = await anOrganization();
 
     const result = await client.createFleet(organizationId, {
       label: "edge",
       type: "kubernetes-supervisor",
+      configRollback: "telflo_rollback",
       rotateExpiresAt: null,
       actor: null,
     });
@@ -224,7 +243,7 @@ describe("createFleet", () => {
   it("creates under a server-made id when none is given", async () => {
     const organizationId = await anOrganization();
 
-    const result = await client.createFleet(organizationId, { label: "edge", type: "server", rotateExpiresAt: null, actor: ACTOR });
+    const result = await client.createFleet(organizationId, { label: "edge", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: ACTOR });
 
     expect(result).toMatchObject({ kind: "created", fleet: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), organizationId } });
   });
@@ -237,6 +256,7 @@ describe("createFleet", () => {
       id: created.fleet.id,
       label: "edge",
       type: "server",
+      configRollback: "telflo_rollback",
       rotateExpiresAt: null,
       actor: ACTOR,
     });
@@ -249,7 +269,7 @@ describe("createFleet", () => {
     const organizationId = await anOrganization();
     const created = await aFleet(organizationId, { label: "edge" });
     const other = await anOrganization();
-    const request = { id: created.fleet.id, label: "other", type: "server" as const, rotateExpiresAt: null, actor: ACTOR };
+    const request = { id: created.fleet.id, label: "other", type: "server" as const, configRollback: "telflo_rollback" as const, rotateExpiresAt: null, actor: ACTOR };
 
     expect(await client.createFleet(organizationId, request)).toEqual({ kind: "fleet_conflict" });
     expect(await client.createFleet(other, { ...request, label: "edge" })).toEqual({ kind: "fleet_conflict" });
@@ -260,12 +280,12 @@ describe("createFleet", () => {
     await aFleet(organizationId, { label: "edge" });
 
     expect(
-      await client.createFleet(organizationId, { id: randomUUID(), label: "edge", type: "server", rotateExpiresAt: null, actor: ACTOR }),
+      await client.createFleet(organizationId, { id: randomUUID(), label: "edge", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: ACTOR }),
     ).toEqual({ kind: "fleet_label_taken" });
   });
 
   it("is organization_not_found for an organization that isn't registered", async () => {
-    expect(await client.createFleet(randomUUID(), { label: "edge", type: "server", rotateExpiresAt: null, actor: ACTOR })).toEqual({
+    expect(await client.createFleet(randomUUID(), { label: "edge", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: ACTOR })).toEqual({
       kind: "organization_not_found",
     });
   });
@@ -274,7 +294,7 @@ describe("createFleet", () => {
     const organizationId = await anOrganization();
 
     expect(
-      await client.createFleet(organizationId, { label: "edge", type: "server", rotateExpiresAt: at(-MINUTE), actor: ACTOR }),
+      await client.createFleet(organizationId, { label: "edge", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: at(-MINUTE), actor: ACTOR }),
     ).toEqual({ kind: "invalid", code: "invalid_request" });
   });
 });
@@ -338,6 +358,7 @@ describe("getFleet", () => {
           pending: 0,
           failed: 0,
           drifted: 0,
+          rolledBack: 0,
           unassigned: 1,
           lastSeenAt: at(0),
           rotateToken: { expiresAt: null, graceEndsAt: null, validCount: 1 },
@@ -847,6 +868,23 @@ describe("collectors", () => {
       },
     });
     expect(await client.getCollectorInstance(organizationId, fleetId, randomUUID())).toEqual({ kind: "collector_not_found" });
+  });
+
+  it("reads a rolled back collector's sync, and counts it in its fleet's summary", async () => {
+    const { organizationId, fleetId, collectorId } = await aWorld();
+    const publication = await aPublication(organizationId);
+    await client.pinCollectorInstances(organizationId, fleetId, { collectorIds: [collectorId], pin: { kind: "publication", id: publication.id } });
+    fake.setCollectorState(organizationId, collectorId, {
+      served: { kind: "publication", id: publication.id },
+      effective: { sha256: publication.sha256, status: "applied" },
+      latestHistory: "rolled_back",
+    });
+
+    expect(await client.getCollectorInstance(organizationId, fleetId, collectorId)).toMatchObject({
+      kind: "found",
+      collector: { sync: "rolledBack" },
+    });
+    expect(await client.getFleet(organizationId, fleetId)).toMatchObject({ kind: "found", fleet: { summary: { rolledBack: 1, inSync: 0 } } });
   });
 
   it("pins collectors in bulk, naming the ids the fleet doesn't hold, and unpins them", async () => {

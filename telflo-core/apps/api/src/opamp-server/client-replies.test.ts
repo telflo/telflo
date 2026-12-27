@@ -112,7 +112,7 @@ const EVERY_OPERATION: [string, OpampServerReplyClass, Call][] = [
   [
     "createFleet",
     "S",
-    (c, i) => c.createFleet(i.org, { id: i.fleet, label: "edge-prod", type: "server", rotateExpiresAt: null, actor: ACTOR }),
+    (c, i) => c.createFleet(i.org, { id: i.fleet, label: "edge-prod", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: ACTOR }),
   ],
   ["listFleets", "M", (c, i) => c.listFleets(i.org)],
   ["getFleet", "S", (c, i) => c.getFleet(i.org, i.fleet)],
@@ -337,7 +337,7 @@ async function aWorld(): Promise<Ids> {
   const org = randomUUID();
   await client.createOrganization({ id: org, name: "Acme" });
   const fleet = randomUUID();
-  const created = await client.createFleet(org, { id: fleet, label: "edge", type: "server", rotateExpiresAt: null, actor: ACTOR });
+  const created = await client.createFleet(org, { id: fleet, label: "edge", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: ACTOR });
   if (created.kind !== "created") throw new Error(created.kind);
   const group = await client.createCollectorGroup(org, fleet, { name: "gateways" });
   if (group.kind !== "created") throw new Error(group.kind);
@@ -458,7 +458,7 @@ describe("answers no caller can handle, for the fleet model's operations", () =>
   it.each([
     ["getFleet", 404, "collector_group_not_found", (c: OpampServerClient, i: Ids) => c.getFleet(i.org, i.fleet)],
     ["updateFleet", 409, "fleet_conflict", (c: OpampServerClient, i: Ids) => c.updateFleet(i.org, i.fleet, { label: "x" })],
-    ["createFleet", 409, "fleet_archived", (c: OpampServerClient, i: Ids) => c.createFleet(i.org, { label: "x", type: "server", rotateExpiresAt: null, actor: null })],
+    ["createFleet", 409, "fleet_archived", (c: OpampServerClient, i: Ids) => c.createFleet(i.org, { label: "x", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: null })],
     ["deleteCollectorGroup", 409, "collector_group_name_taken", (c: OpampServerClient, i: Ids) => c.deleteCollectorGroup(i.org, i.fleet, i.group)],
     ["createCollectorGroup", 422, "collector_not_found", (c: OpampServerClient, i: Ids) => c.createCollectorGroup(i.org, i.fleet, { name: "x" })],
     ["revealEnrollmentToken", 409, "fleet_archived", (c: OpampServerClient, i: Ids) => c.revealEnrollmentToken(i.org, i.fleet, i.token, null)],
@@ -635,6 +635,7 @@ describe("a fleet's create answered 200", () => {
     label: "edge-prod",
     type: "server",
     status: "active",
+    configRollback: "telflo_rollback",
     createdBy: null,
     createdAt: "2026-10-13T09:00:00.000Z",
     updatedAt: "2026-10-13T09:00:00.000Z",
@@ -645,7 +646,7 @@ describe("a fleet's create answered 200", () => {
     const { client: retried } = answering(() => json(200, { fleet: fleetOf(ids.org, ids.fleet) }));
 
     expect(
-      await retried.createFleet(ids.org, { id: ids.fleet, label: "edge-prod", type: "server", rotateExpiresAt: null, actor: null }),
+      await retried.createFleet(ids.org, { id: ids.fleet, label: "edge-prod", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: null }),
     ).toEqual({ kind: "unchanged", fleet: fleetOf(ids.org, ids.fleet) });
   });
 
@@ -653,7 +654,7 @@ describe("a fleet's create answered 200", () => {
     const ids = randomIds();
     const { client: retried } = answering(() => json(200, { fleet: fleetOf(ids.org, ids.fleet) }));
 
-    await expect(retried.createFleet(ids.org, { label: "edge-prod", type: "server", rotateExpiresAt: null, actor: null })).rejects.toThrow(
+    await expect(retried.createFleet(ids.org, { label: "edge-prod", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: null })).rejects.toThrow(
       new OpampServerMisconfigurationError("The opamp-server answered createFleet with 200, which the API doesn't document."),
     );
   });
@@ -666,7 +667,7 @@ describe("the ids a reply echoes", () => {
   async function realReplies() {
     const ids = await aWorld();
     const replies = {
-      created: await client.createFleet(ids.org, { id: randomUUID(), label: `edge-${randomUUID()}`, type: "server", rotateExpiresAt: null, actor: null }),
+      created: await client.createFleet(ids.org, { id: randomUUID(), label: `edge-${randomUUID()}`, type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: null }),
       fleet: await client.getFleet(ids.org, ids.fleet),
       fleets: await client.listFleets(ids.org),
       groups: await client.listCollectorGroups(ids.org, ids.fleet),
@@ -711,11 +712,11 @@ describe("the ids a reply echoes", () => {
     const { variableGroup } = variableGroupDetail;
     const createdBody = { fleet: created.fleet, defaultGroup: created.defaultGroup, tokens: created.tokens };
     const cases: [string, number, unknown, Call][] = [
-      ["createFleet: another organization's", 201, { ...createdBody, fleet: { ...created.fleet, organizationId: other } }, (c, i) => c.createFleet(i.org, { id: created.fleet.id, label: created.fleet.label, type: "server", rotateExpiresAt: null, actor: null })],
-      ["createFleet: another id than sent", 201, createdBody, (c, i) => c.createFleet(i.org, { id: other, label: created.fleet.label, type: "server", rotateExpiresAt: null, actor: null })],
-      ["createFleet: a Default group of another fleet", 201, { ...createdBody, defaultGroup: { ...created.defaultGroup, fleetId: other } }, (c, i) => c.createFleet(i.org, { id: created.fleet.id, label: created.fleet.label, type: "server", rotateExpiresAt: null, actor: null })],
-      ["createFleet (unchanged): another organization's", 200, { fleet: { ...created.fleet, organizationId: other } }, (c, i) => c.createFleet(i.org, { id: created.fleet.id, label: created.fleet.label, type: "server", rotateExpiresAt: null, actor: null })],
-      ["createFleet (unchanged): another id than sent", 200, { fleet: created.fleet }, (c, i) => c.createFleet(i.org, { id: other, label: created.fleet.label, type: "server", rotateExpiresAt: null, actor: null })],
+      ["createFleet: another organization's", 201, { ...createdBody, fleet: { ...created.fleet, organizationId: other } }, (c, i) => c.createFleet(i.org, { id: created.fleet.id, label: created.fleet.label, type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: null })],
+      ["createFleet: another id than sent", 201, createdBody, (c, i) => c.createFleet(i.org, { id: other, label: created.fleet.label, type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: null })],
+      ["createFleet: a Default group of another fleet", 201, { ...createdBody, defaultGroup: { ...created.defaultGroup, fleetId: other } }, (c, i) => c.createFleet(i.org, { id: created.fleet.id, label: created.fleet.label, type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: null })],
+      ["createFleet (unchanged): another organization's", 200, { fleet: { ...created.fleet, organizationId: other } }, (c, i) => c.createFleet(i.org, { id: created.fleet.id, label: created.fleet.label, type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: null })],
+      ["createFleet (unchanged): another id than sent", 200, { fleet: created.fleet }, (c, i) => c.createFleet(i.org, { id: other, label: created.fleet.label, type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: null })],
       ["listFleets: another organization's fleet", 200, { ...fleets.page, fleets: fleets.page.fleets.map((f) => ({ ...f, organizationId: other })) }, (c, i) => c.listFleets(i.org)],
       ["getFleet: another organization's", 200, { ...fleet.fleet, organizationId: other }, (c, i) => c.getFleet(i.org, i.fleet)],
       ["getFleet: another fleet", 200, fleet.fleet, (c, i) => c.getFleet(i.org, other)],
@@ -833,6 +834,41 @@ describe("a fleet's summary", () => {
     expect(await answering(() => json(200, { fleets: [read.fleet], nextCursor: null })).client.listFleets(ids.org)).toMatchObject({
       kind: "page",
     });
+  });
+});
+
+// A fleet's configRollback and its summary's rolledBack are required too.
+describe("a fleet's configRollback and its summary's rolledBack", () => {
+  it("are read: a supervisor_rollback fleet parses", async () => {
+    const ids = await aWorld();
+    const read = await client.getFleet(ids.org, ids.fleet);
+    if (read.kind !== "found") throw new Error(read.kind);
+
+    const reply = { ...read.fleet, configRollback: "supervisor_rollback" };
+
+    expect(await answering(() => json(200, reply)).client.getFleet(ids.org, ids.fleet)).toMatchObject({
+      kind: "found",
+      fleet: { configRollback: "supervisor_rollback" },
+    });
+  });
+
+  it("are refused when missing, by getFleet and listFleets", async () => {
+    const ids = await aWorld();
+    const read = await client.getFleet(ids.org, ids.fleet);
+    if (read.kind !== "found") throw new Error(read.kind);
+    const { configRollback: _mode, ...withoutMode } = read.fleet;
+    const { rolledBack: _count, ...summary } = read.fleet.summary;
+    const withoutCount = { ...read.fleet, summary };
+
+    for (const broken of [withoutMode, withoutCount]) {
+      for (const call of [
+        () => answering(() => json(200, broken)).client.getFleet(ids.org, ids.fleet),
+        () => answering(() => json(200, { fleets: [broken], nextCursor: null })).client.listFleets(ids.org),
+      ]) {
+        const error = await call().catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(OpampServerMisconfigurationError);
+      }
+    }
   });
 });
 

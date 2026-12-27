@@ -45,6 +45,7 @@ interface Fleet {
   label: string;
   type: string;
   status: string;
+  configRollback: string;
   createdBy: { id: string; email: string } | null;
   createdAt: string;
   updatedAt: string;
@@ -467,6 +468,7 @@ describe("the fleet model's fleets", () => {
       label: "edge-prod",
       type: "server",
       status: "active",
+      configRollback: "telflo_rollback",
       createdBy: ACTOR,
       createdAt: at(0),
       updatedAt: at(0),
@@ -616,6 +618,7 @@ describe("the fleet model's fleets", () => {
       pending: 0,
       failed: 0,
       drifted: 0,
+      rolledBack: 0,
       unassigned: 1,
       lastSeenAt: at(2 * MINUTE),
       rotateToken: { expiresAt: null, graceEndsAt: null, validCount: 1 },
@@ -1450,6 +1453,89 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
 
     expect(read.body.liveness).toBe(liveness);
     expect(fleet.body.summary).toMatchObject({ collectors: 1, [liveness]: 1 });
+  });
+
+  it("stores the configRollback a create names, answers it, and treats a retry naming another as a conflict", async () => {
+    const organizationId = await anOrganization();
+    const id = randomUUID();
+    const body = { id, label: "edge", type: "server", configRollback: "supervisor_rollback", rotateExpiresAt: null, actor: ACTOR };
+
+    const created = await call<Created>("POST", `/organizations/${organizationId}/fleets`, body);
+    expect(created.status).toBe(201);
+    expect(created.body.fleet.configRollback).toBe("supervisor_rollback");
+    expect((await call<Fleet>("GET", `/organizations/${organizationId}/fleets/${id}`)).body.configRollback).toBe("supervisor_rollback");
+
+    expect((await call("POST", `/organizations/${organizationId}/fleets`, body)).status).toBe(200);
+    const other = await call("POST", `/organizations/${organizationId}/fleets`, { ...body, configRollback: "no_rollback" });
+    expect(other.status).toBe(409);
+    expect(code(other)).toBe("fleet_conflict");
+  });
+
+  it("a PATCH naming configRollback is refused 400", async () => {
+    const organizationId = await anOrganization();
+    const created = await aFleet(organizationId);
+
+    const answer = await call("PATCH", `/organizations/${organizationId}/fleets/${created.fleet.id}`, { configRollback: "no_rollback" });
+
+    expect(answer.status).toBe(400);
+    expect(code(answer)).toBe("invalid_request");
+    expect(fake.takeViolations()).toEqual([expect.stringMatching(/^updateFleet request body: /)]);
+    expect((await call<Fleet>("GET", `/organizations/${organizationId}/fleets/${created.fleet.id}`)).body.configRollback).toBe("telflo_rollback");
+  });
+
+  it("derives rolledBack from a rolled_back latest row, and failed when it then fails on another hash", async () => {
+    const organizationId = await anOrganization();
+    const created = await aFleet(organizationId);
+    const fleetId = created.fleet.id;
+    const assigned = await aPublication(organizationId);
+    const other = await aPublication(organizationId);
+    const collector = fake.enrollCollector(organizationId, fleetId, { name: "edge-01" });
+    await call("PATCH", `/organizations/${organizationId}/fleets/${fleetId}/groups/${created.defaultGroup.id}`, {
+      assignedPublicationId: assigned.id,
+    });
+    const read = async () =>
+      (await call<Collector>("GET", `/organizations/${organizationId}/fleets/${fleetId}/collectors/${collector.id}`)).body.sync;
+    const serve = (latestHistory: "offered" | "served_success" | "rolled_back" | "failed" | "superseded" | null, effective: { sha256: string; status: "applied" | "applying" | "failed" }) =>
+      fake.setCollectorState(organizationId, collector.id, { served: { kind: "publication", id: assigned.id }, effective, latestHistory });
+
+    serve("rolled_back", { sha256: assigned.sha256, status: "applied" });
+    expect(await read()).toBe("rolledBack");
+    serve("rolled_back", { sha256: assigned.sha256, status: "failed" });
+    expect(await read()).toBe("rolledBack");
+    serve("rolled_back", { sha256: other.sha256, status: "failed" });
+    expect(await read()).toBe("failed");
+    serve("failed", { sha256: assigned.sha256, status: "applied" });
+    expect(await read()).toBe("failed");
+    serve("served_success", { sha256: assigned.sha256, status: "applied" });
+    expect(await read()).toBe("inSync");
+    serve(null, { sha256: assigned.sha256, status: "applied" });
+    expect(await read()).toBe("inSync");
+    // A rolled_back row doesn't hide a pending collector.
+    serve("rolled_back", { sha256: assigned.sha256, status: "applied" });
+    fake.setCollectorState(organizationId, collector.id, { effective: { sha256: assigned.sha256, status: "applied", at: new Date(BASE - 1) } });
+    expect(await read()).toBe("pending");
+  });
+
+  it("summary counts rolledBack", async () => {
+    const organizationId = await anOrganization();
+    const created = await aFleet(organizationId);
+    const fleetId = created.fleet.id;
+    const assigned = await aPublication(organizationId);
+    await call("PATCH", `/organizations/${organizationId}/fleets/${fleetId}/groups/${created.defaultGroup.id}`, {
+      assignedPublicationId: assigned.id,
+    });
+    for (const latestHistory of ["rolled_back", "rolled_back", "served_success"] as const) {
+      const collector = fake.enrollCollector(organizationId, fleetId);
+      fake.setCollectorState(organizationId, collector.id, {
+        served: { kind: "publication", id: assigned.id },
+        effective: { sha256: assigned.sha256, status: "applied" },
+        latestHistory,
+      });
+    }
+
+    const fleet = await call<Fleet>("GET", `/organizations/${organizationId}/fleets/${fleetId}`);
+
+    expect(fleet.body.summary).toMatchObject({ collectors: 3, rolledBack: 2, inSync: 1, failed: 0 });
   });
 
   it("derives drift from hashes: unassigned, pending, inSync, drifted, failed; a pin wins over the group", async () => {
