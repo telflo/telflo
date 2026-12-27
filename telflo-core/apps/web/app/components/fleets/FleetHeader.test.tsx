@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import type { FleetDetail } from "@telflo/contracts";
+import { CONFIG_ROLLBACK_DESCRIPTIONS, type FleetDetail } from "@telflo/contracts";
 import { formatDateTime } from "~/lib/format.js";
 import { expectNoAttributeHolds, fleetDetail } from "~/test/fleets.js";
 import { FleetHeader, FleetNotFound } from "./FleetHeader.js";
@@ -36,6 +36,20 @@ describe("FleetHeader", () => {
     expect(screen.getByText(badge)).toBeInTheDocument();
     expect(screen.queryByText(badge === "Active" ? "Archived" : "Active")).toBeNull();
     expect(screen.getByText(/^Created/)).toHaveTextContent(`Created ${formatDateTime(fleet.createdAt)}`);
+  });
+
+  it.each([
+    ["telflo_rollback", "Telflo rolls back"],
+    ["no_rollback", "No rollback"],
+    ["supervisor_rollback", "Supervisor rolls back"],
+  ] as const)("shows a %s fleet's rollback mode read-only, its description as tooltip and screen-reader text", async (configRollback, words) => {
+    renderHeader(fleetDetail({ configRollback }));
+    const trigger = screen.getByText(`Rollback: ${words}`);
+    expect(trigger).toHaveAttribute("tabindex", "0");
+    const description = CONFIG_ROLLBACK_DESCRIPTIONS[configRollback];
+    expect(trigger.querySelector(".sr-only")).toHaveTextContent(description);
+    await act(async () => trigger.focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(description);
   });
 
   it("offers Rename, Archive and Delete for an active fleet, each asking the page with the fleet and the button pressed", async () => {

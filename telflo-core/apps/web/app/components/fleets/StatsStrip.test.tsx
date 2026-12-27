@@ -66,6 +66,14 @@ describe("StatsStrip", () => {
     expect(within(tile("Token expires")).getByText("Rotating →")).toBeInTheDocument();
   });
 
+  it("counts rolled back collectors as lagging", () => {
+    expect(versionDriftCount({ pending: 0, failed: 0, drifted: 0, rolledBack: 2 })).toBe(2);
+    expect(versionDriftHint({ pending: 0, failed: 0, drifted: 0, rolledBack: 2, unassigned: 0 })).toBe("Collectors lagging");
+    renderStrip(fleetDetail({ summary: summary({ collectors: 2, rolledBack: 2 }) }));
+    expect(valueOf("Version drift")).toHaveTextContent(/^2$/);
+    expect(valueOf("Version drift")).toHaveClass("text-warn");
+  });
+
   it("colors Online danger with collectors and none online", () => {
     renderStrip(fleetDetail({ summary: summary({ collectors: 3, offline: 3 }) }));
     expect(valueOf("Online")).toHaveClass("text-fail");

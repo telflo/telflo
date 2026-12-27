@@ -1,9 +1,10 @@
 import type { Ref } from "react";
 import { Archive, ArchiveRestore, ArrowLeft, ListChecks, Pencil, TerminalSquare, Trash2 } from "lucide-react";
 import { Link } from "react-router";
-import type { FleetDetail } from "@telflo/contracts";
+import { CONFIG_ROLLBACK_DESCRIPTIONS, CONFIG_ROLLBACK_LABELS, type FleetDetail } from "@telflo/contracts";
 import { Badge } from "~/components/ui/badge.js";
 import { Button } from "~/components/ui/button.js";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/components/ui/tooltip.js";
 import { formatDateTime } from "~/lib/format.js";
 import type { FleetRowAction } from "./FleetRowActions.js";
 import { FLEET_TYPE_LABELS } from "./FleetsTable.js";
@@ -14,6 +15,9 @@ import { FLEET_TYPE_LABELS } from "./FleetsTable.js";
  * details:
  * - the fleet's type beside the badge ("Supervisor", "K8s Supervisor", the
  *   list's words), as the one route serves every type;
+ * - the fleet's rollback mode, read-only ("Rollback: Telflo rolls back"),
+ *   its description as tooltip and screen-reader text on a focusable trigger,
+ *   as `ConfigurationSyncCell`'s legend;
  * - the actions are the list's: Rename, Archive or Unarchive, and Delete,
  *   shown for an archived fleet too (Unarchive and Delete). They read as
  *   words, so their names hold no label;
@@ -65,6 +69,29 @@ export interface SetupGuideToggle {
   ref?: Ref<HTMLButtonElement> | undefined;
 }
 
+/** The fleet's rollback mode, read-only: its description on hover or focus, and for screen readers. */
+function RollbackMode({ mode }: { mode: FleetDetail["configRollback"] }) {
+  const description = CONFIG_ROLLBACK_DESCRIPTIONS[mode];
+  return (
+    <TooltipProvider delayDuration={0}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            tabIndex={0}
+            className="whitespace-nowrap rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            Rollback: {CONFIG_ROLLBACK_LABELS[mode]}
+            <span className="sr-only"> ({description})</span>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-72">
+          {description}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 interface FleetHeaderProps {
   fleet: FleetDetail;
   /** `from` the button pressed: where the focus goes back as its dialog closes. */
@@ -87,8 +114,9 @@ export function FleetHeader({ fleet, onAction, onInstall, installRef, setupGuide
           {archived ? <Badge variant="secondary">Archived</Badge> : <Badge variant="success">Active</Badge>}
           <span className="whitespace-nowrap text-xs text-muted-foreground">{FLEET_TYPE_LABELS[fleet.type]}</span>
         </div>
-        <div className="mt-1 text-xs text-muted-foreground/80">
-          Created <span className="font-mono">{formatDateTime(fleet.createdAt)}</span>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground/80">
+          <RollbackMode mode={fleet.configRollback} />
+          <span>Created <span className="font-mono">{formatDateTime(fleet.createdAt)}</span></span>
         </div>
       </div>
 

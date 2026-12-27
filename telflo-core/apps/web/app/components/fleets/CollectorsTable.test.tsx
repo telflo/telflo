@@ -215,6 +215,7 @@ describe("CollectorsTable's columns", () => {
     it.each([
       ["inSync", "In sync", "bg-ok"],
       ["pending", "Pending pickup", "bg-warn"],
+      ["rolledBack", "Rolled back", "bg-warn"],
       ["failed", "Apply failed", "bg-fail"],
       ["drifted", "Drifted", "bg-fail"],
       ["unassigned", "Nothing assigned", "bg-muted-foreground/40"],
@@ -240,6 +241,9 @@ describe("CollectorsTable's columns", () => {
     it("says the drift meanings, and its own for Nothing assigned", () => {
       expect(collectorConfigurationMeaning("inSync")).toBe(`in sync: ${DRIFT_MEANINGS.inSync}`);
       expect(collectorConfigurationMeaning("pending")).toBe(`pending pickup: ${DRIFT_MEANINGS.pending}`);
+      expect(collectorConfigurationMeaning("rolledBack")).toBe(
+        "rolled back: its latest configuration failed; it went back to the last one that worked",
+      );
       expect(collectorConfigurationMeaning("failed")).toBe(`apply failed: ${DRIFT_MEANINGS.failed}`);
       expect(collectorConfigurationMeaning("drifted")).toBe(`drifted: ${DRIFT_MEANINGS.drifted}`);
       expect(collectorConfigurationMeaning("unassigned")).toBe(

@@ -9,8 +9,8 @@ import { TokenCell } from "./TokenCell.js";
  * 15 s), never recomputed from the collectors shown. Its details:
  * - Online is the last minute ("Last minute"), in the danger color when there
  *   are collectors and none is online, the warning color when some aren't;
- * - Version drift counts pending, failed and drifted collectors ("Collectors
- *   lagging", failed ones included); with no drift, its hint says how many
+ * - Version drift counts pending, failed, rolled back and drifted collectors
+ *   ("Collectors lagging", failed ones included); with no drift, its hint says how many
  *   have nothing assigned ("{n} with nothing assigned": every collector
  *   arrives so) and "All up to date" only when none has;
  * - Token expires is the fleet list's Token badge and tooltip (`TokenCell`),
@@ -24,12 +24,17 @@ export function onlineEmphasis({ collectors, online }: Pick<FleetSummary, "colle
 }
 
 /** Version drift: the collectors not running what resolves for them. */
-export function versionDriftCount({ pending, failed, drifted }: Pick<FleetSummary, "pending" | "failed" | "drifted">): number {
-  return pending + failed + drifted;
+export function versionDriftCount({
+  pending,
+  failed,
+  drifted,
+  rolledBack,
+}: Pick<FleetSummary, "pending" | "failed" | "drifted" | "rolledBack">): number {
+  return pending + failed + drifted + rolledBack;
 }
 
 /** Version drift's hint: lagging with drift, else how many have nothing assigned, else up to date. */
-export function versionDriftHint(summary: Pick<FleetSummary, "pending" | "failed" | "drifted" | "unassigned">): string {
+export function versionDriftHint(summary: Pick<FleetSummary, "pending" | "failed" | "drifted" | "rolledBack" | "unassigned">): string {
   if (versionDriftCount(summary) > 0) return "Collectors lagging";
   return summary.unassigned > 0 ? `${summary.unassigned} with nothing assigned` : "All up to date";
 }
