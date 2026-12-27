@@ -1123,3 +1123,5 @@ export * from "./install-commands.js";
 export * from "./personal-api-tokens.js";
 // The site's switches and links, read by the API and the web alike.
 export * from "./site.js";
+// How a fleet answers a configuration that fails to apply, and the supervisor's version floors.
+export * from "./config-rollback.js";
