@@ -59,6 +59,7 @@ import {
   HELM_BUILD_FAILED_MESSAGE,
   HELM_DOWNLOAD_STARTED_MESSAGE,
   HELM_INSTALL_DESCRIPTION,
+  HELM_INSTALL_DESCRIPTION_FLOORED,
   HELM_INSTALL_DESCRIPTION_LINKS_OFF,
   HELM_INSTALL_TITLE,
   HELM_NO_GROUP_WORDS,
@@ -387,6 +388,32 @@ describe("HelmInstallDialog's supervisor-rollback floor", () => {
     expect(within(dialog()).queryByRole("button", { name: "Download values.yaml" })).toBeNull();
     expect(quickDeployButton()).toBeNull();
     expect(within(dialog()).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    // Nothing tells the person to download, run helm or make a Quick Deploy command.
+    expect(dialog()).toHaveTextContent(HELM_INSTALL_DESCRIPTION_FLOORED);
+    expect(dialog()).not.toHaveTextContent(HELM_INSTALL_DESCRIPTION);
+    expect(dialog()).not.toHaveTextContent(HELM_INSTALL_DESCRIPTION_LINKS_OFF);
+    expect(HELM_INSTALL_DESCRIPTION_FLOORED).not.toMatch(/values\.yaml|helm upgrade|Quick Deploy|download/i);
+  });
+
+  it("hides the links-off note on a floored install, and shows it on an unfloored one", async () => {
+    api.settings = () => ({ publicInstallLinks: false, configRollback: "telflo_rollback" });
+    api.facts = () => ({ ...agentHelmFacts(), configRollback: "supervisor_rollback", collector: { distribution: "otelcol-contrib", version: "0.162.0" } });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent(IMAGE_WORDS);
+    expect(dialog()).not.toHaveTextContent(PUBLIC_INSTALL_LINKS_OFF_WORDS);
+  });
+
+  it("keeps the telflo_rollback words: the description and the links-off note", async () => {
+    api.settings = () => ({ publicInstallLinks: false, configRollback: "telflo_rollback" });
+    api.facts = () => ({ ...agentHelmFacts(), collector: { distribution: "otelcol-contrib", version: "0.162.0" } });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(dialog()).toHaveTextContent(HELM_INSTALL_DESCRIPTION_LINKS_OFF);
+    expect(dialog()).toHaveTextContent(PUBLIC_INSTALL_LINKS_OFF_WORDS);
+    expect(dialog()).not.toHaveTextContent(HELM_INSTALL_DESCRIPTION_FLOORED);
   });
 
   it("leaves a telflo_rollback install on 0.162.0 unchanged", async () => {

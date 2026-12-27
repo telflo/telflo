@@ -137,6 +137,8 @@ export const HELM_INSTALL_DESCRIPTION =
 /** The description while public install links are off: no Quick Deploy to make. */
 export const HELM_INSTALL_DESCRIPTION_LINKS_OFF =
   "Choose a group, then download its values.yaml and run helm upgrade --install against your cluster.";
+/** The description while the chosen group is below the rollback floor: no download or command is offered. */
+export const HELM_INSTALL_DESCRIPTION_FLOORED = "Choose a group to see its Helm install.";
 export const HELM_LOAD_FAILED_MESSAGE = "Failed to load the install's details";
 export const HELM_BUILD_FAILED_MESSAGE = "Failed to build values.yaml";
 export const HELM_DOWNLOAD_FAILED_MESSAGE = "Failed to download values.yaml";
@@ -676,7 +678,9 @@ function HelmInstallSession({
       <>
         <DialogHeader>
           <DialogTitle>{HELM_INSTALL_TITLE}</DialogTitle>
-          <DialogDescription>{linksOn ? HELM_INSTALL_DESCRIPTION : HELM_INSTALL_DESCRIPTION_LINKS_OFF}</DialogDescription>
+          <DialogDescription>
+            {floorProblem !== null ? HELM_INSTALL_DESCRIPTION_FLOORED : linksOn ? HELM_INSTALL_DESCRIPTION : HELM_INSTALL_DESCRIPTION_LINKS_OFF}
+          </DialogDescription>
         </DialogHeader>
         <div className="py-4">{body}</div>
         <DialogFooter className="gap-2 sm:gap-2">
@@ -727,7 +731,7 @@ function HelmInstallSession({
             </>
           )}
         </DialogFooter>
-        {!linksOn && groupsState.kind === "read" && (
+        {!linksOn && floorProblem === null && groupsState.kind === "read" && (
           <p className="text-xs text-muted-foreground">
             {PUBLIC_INSTALL_LINKS_OFF_WORDS}
           </p>
