@@ -611,6 +611,7 @@ export function configurationVersionListItem(
     versionNumber: 4,
     label: null,
     publishedAt: "2026-10-12T09:00:00.000Z",
+    collectorVersion: "0.162.0",
     ...overrides,
   };
 }

@@ -224,8 +224,8 @@ function toVersionSummaryResponseBody(version: ConfigurationVersionSummary): Con
 
 /**
  * A version as the versions route lists it: its id, number, label and
- * published date only, never a member's email, its times or its collector
- * version.
+ * published date and collector version only, never a member's email or its
+ * times.
  */
 function toVersionListItemBody(version: ConfigurationVersionSummary): ConfigurationVersionListItemBody {
   return {
@@ -233,6 +233,7 @@ function toVersionListItemBody(version: ConfigurationVersionSummary): Configurat
     versionNumber: version.versionNumber,
     label: version.label,
     publishedAt: version.publishedAt === null ? null : version.publishedAt.toISOString(),
+    collectorVersion: version.collectorVersion,
   };
 }
 

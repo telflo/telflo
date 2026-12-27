@@ -2332,7 +2332,7 @@ describe("configuration routes", () => {
 
   describe("GET …/configurations/:configurationId/versions", () => {
     /** A listed version's keys, exactly: no content, layout, member, time or collector version. */
-    const LIST_ITEM_KEYS = ["id", "label", "publishedAt", "versionNumber"];
+    const LIST_ITEM_KEYS = ["collectorVersion", "id", "label", "publishedAt", "versionNumber"];
 
     /** A listed version as the versions route answers it. */
     interface VersionListItemBody {
@@ -2340,14 +2340,16 @@ describe("configuration routes", () => {
       versionNumber: number;
       label: string | null;
       publishedAt: string | null;
+      collectorVersion: string;
     }
 
     /** A version's summary (the editor's read's) as the versions route lists it. */
-    const listItemOf = ({ id, versionNumber, label, publishedAt }: VersionSummaryBody): VersionListItemBody => ({
+    const listItemOf = ({ id, versionNumber, label, publishedAt, collectorVersion }: VersionSummaryBody): VersionListItemBody => ({
       id,
       versionNumber,
       label,
       publishedAt,
+      collectorVersion,
     });
 
     /**
@@ -2424,8 +2426,8 @@ describe("configuration routes", () => {
         const versions = listedOf(await listVersions(b.access, group.id, configuration.id, "?filter=published"));
 
         expect(versions).toEqual([
-          { id: tenth.id, versionNumber: 10, label: "Ten", publishedAt: tenthPublishedAt.toISOString() },
-          { id: first.id, versionNumber: 1, label: null, publishedAt: firstPublishedAt.toISOString() },
+          { id: tenth.id, versionNumber: 10, label: "Ten", publishedAt: tenthPublishedAt.toISOString(), collectorVersion: pinned.collectorVersion },
+          { id: first.id, versionNumber: 1, label: null, publishedAt: firstPublishedAt.toISOString(), collectorVersion: pinned.collectorVersion },
         ]);
       },
     );
@@ -2433,8 +2435,8 @@ describe("configuration routes", () => {
     it("lists the caller's own draft configuration's versions, and none of them published", async () => {
       const { organization, access, configuration, first, second } = await withTwoVersions();
       expect(listedOf(await listVersions(access, organization.id, configuration.id))).toEqual([
-        { id: second.id, versionNumber: 2, label: "Second", publishedAt: null },
-        { id: first.id, versionNumber: 1, label: null, publishedAt: null },
+        { id: second.id, versionNumber: 2, label: "Second", publishedAt: null, collectorVersion: pinned.collectorVersion },
+        { id: first.id, versionNumber: 1, label: null, publishedAt: null, collectorVersion: pinned.collectorVersion },
       ]);
       expect(listedOf(await listVersions(access, organization.id, configuration.id, "?filter=published"))).toEqual([]);
     });
@@ -3531,8 +3533,8 @@ describe("configuration routes", () => {
       expect((await readVersion(a.access, group.id, configuration.id, second.id)).statusCode).toBe(200);
       expect((await listVersions(a.access, group.id, configuration.id)).json()).toEqual({
         versions: [
-          { id: second.id, versionNumber: 2, label: "Second", publishedAt: null },
-          { id: first.id, versionNumber: 1, label: null, publishedAt: null },
+          { id: second.id, versionNumber: 2, label: "Second", publishedAt: null, collectorVersion: pinned.collectorVersion },
+          { id: first.id, versionNumber: 1, label: null, publishedAt: null, collectorVersion: pinned.collectorVersion },
         ],
       });
     });
@@ -3592,8 +3594,8 @@ describe("configuration routes", () => {
       expect(versionsListed.statusCode).toBe(200);
       expect(versionsListed.json()).toEqual({
         versions: [
-          { id: second.id, versionNumber: 2, label: "Draft", publishedAt: null },
-          { id: first.id, versionNumber: 1, label: null, publishedAt: publishedAt.toISOString() },
+          { id: second.id, versionNumber: 2, label: "Draft", publishedAt: null, collectorVersion: pinned.collectorVersion },
+          { id: first.id, versionNumber: 1, label: null, publishedAt: publishedAt.toISOString(), collectorVersion: pinned.collectorVersion },
         ],
       });
       // A new version from the published one: a draft.

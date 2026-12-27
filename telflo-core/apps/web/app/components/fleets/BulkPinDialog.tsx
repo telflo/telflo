@@ -4,9 +4,13 @@ import { useRevalidator } from "react-router";
 import { toast } from "sonner";
 import {
   FLEETS_UNAVAILABLE_MESSAGE,
+  rollbackFloorProblem,
+  rollbackKindOfFleet,
   type Collector,
   type CollectorGroup,
   type CollectorPinRequest,
+  type ConfigurationVersionListItem,
+  type FleetConfigRollback,
   type FleetType,
   type PinCollectorsRequest,
   type VariablesUndefinedDetails,
@@ -24,6 +28,7 @@ import { useOpeningReads } from "~/lib/hooks/use-opening-reads.js";
 import { isVariableGroupGone, variablesUndefinedOf } from "~/lib/variable-group-display.js";
 import {
   ConfigurationVersionPicker,
+  newestChoosableVersionId,
   useConfigurationPickerKept,
   useConfigurationVersions,
   usePublishedConfigurations,
@@ -176,6 +181,8 @@ export interface BulkPinDialogProps {
   groups: CollectorGroup[] | null;
   /** The fleet's type: a Kubernetes fleet's Pin has the canary note. */
   fleetType?: FleetType;
+  /** The fleet's rollback mode: a `supervisor_rollback` fleet's picker disables a version below its collector-version floor. */
+  configRollback?: FleetConfigRollback;
   /** After the pin, the fleet found gone, or closing after an unknown outcome: the grid reloads its page and the fleet. */
   onChanged: () => void;
   /** Where the focus goes once the dialog has closed (Radix's `onCloseAutoFocus`): the host gives it back to the opener. */
@@ -196,6 +203,7 @@ function BulkPinSession({
   fleetId,
   groups: liveGroups,
   fleetType = "server",
+  configRollback = "telflo_rollback",
   onChanged,
   onCloseAutoFocus,
 }: BulkPinDialogProps) {
@@ -239,10 +247,14 @@ function BulkPinSession({
     choice === "version" ? versionId : null,
   );
 
+  // A `supervisor_rollback` fleet needs a collector version from its floor: a version below it is offered, not choosable.
+  const versionDisabledReason = (version: ConfigurationVersionListItem) =>
+    rollbackFloorProblem(configRollback, version.collectorVersion, rollbackKindOfFleet(fleetType));
+
   // Only a read picks: after a failed read, "Try again"'s answer still preselects the newest (the edit dialog's rule).
   if (pickNewest && versions.configurationId === configurationId && versions.status === "read") {
     setPickNewest(false);
-    setVersionId(versions.versions[0]?.id ?? null);
+    setVersionId(newestChoosableVersionId(versions.versions, versionDisabledReason));
   }
 
   // "(group default)" marks a group's assignment when every selected collector is in that one group.
@@ -406,6 +418,7 @@ function BulkPinSession({
                   }}
                   disabled={saving}
                   kept={pickerKept}
+                  versionDisabledReason={versionDisabledReason}
                 />
               )}
             </div>

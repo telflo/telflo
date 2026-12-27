@@ -371,6 +371,47 @@ describe("HelmInstallDialog's reads and Group select", () => {
   });
 });
 
+describe("HelmInstallDialog's supervisor-rollback floor", () => {
+  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
+
+  it("shows the image words and no download or Quick Deploy button on 0.162.0 in supervisor_rollback", async () => {
+    api.facts = () => ({
+      ...agentHelmFacts(),
+      configRollback: "supervisor_rollback",
+      collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent(IMAGE_WORDS);
+    expect(within(dialog()).queryByRole("button", { name: "Download values.yaml" })).toBeNull();
+    expect(quickDeployButton()).toBeNull();
+    expect(within(dialog()).getByRole("button", { name: "Cancel" })).toBeEnabled();
+  });
+
+  it("leaves a telflo_rollback install on 0.162.0 unchanged", async () => {
+    api.facts = () => ({ ...agentHelmFacts(), collector: { distribution: "otelcol-contrib", version: "0.162.0" } });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(within(dialog()).queryByText(IMAGE_WORDS)).toBeNull();
+    expect(downloadButton()).toBeEnabled();
+  });
+
+  it("offers the download in supervisor_rollback at or above the image floor", async () => {
+    api.facts = () => ({
+      ...agentHelmFacts(),
+      configRollback: "supervisor_rollback",
+      collector: { distribution: "otelcol-contrib", version: "0.163.0" },
+    });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(within(dialog()).queryByText(IMAGE_WORDS)).toBeNull();
+    expect(downloadButton()).toBeEnabled();
+  });
+});
+
 describe("HelmInstallDialog's refusals", () => {
   it.each([
     ["collector_group_unassigned", COLLECTOR_GROUP_UNASSIGNED_MESSAGE],

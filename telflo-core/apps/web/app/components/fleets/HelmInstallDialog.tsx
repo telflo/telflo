@@ -13,6 +13,7 @@ import {
   helmValuesFileName,
   INSTALL_ENV_MAXIMUM,
   INSTALL_ENV_NAME_PATTERN,
+  rollbackFloorProblem,
   type EnrollmentTokenListed,
   type HelmInstallFacts,
   type HelmInstallParts,
@@ -36,6 +37,7 @@ import { useOpeningKey } from "~/lib/hooks/use-opening-key.js";
 import { envValueProblem, type IncludedEnvVar } from "~/lib/install.js";
 import { gatewayAddress, kubernetesGroupRows, kubernetesRowKey, kubernetesRowName, type KubernetesGroupRow } from "~/lib/kubernetes-groups.js";
 import { DialogErrorAlert } from "./DialogErrorAlert.js";
+import { RollbackFloorAlert } from "./InstallContainerSection.js";
 import { LoopbackEndpointWarning } from "./LoopbackEndpointWarning.js";
 import { EnvVarInputs, type EnvVarChoice, type EnvVarChoices } from "./EnvVarInputs.js";
 import {
@@ -366,6 +368,8 @@ function HelmInstallSession({
   const rows = groupsState.kind === "read" ? groupsState.rows : [];
   const row = rows.find((each) => kubernetesRowKey(each) === chosen) ?? null;
   const facts = factsState.kind === "read" ? factsState.facts : null;
+  // A `supervisor_rollback` fleet below the image floor: its words replace the download and Quick Deploy (the file wouldn't enroll).
+  const floorProblem = facts === null ? null : rollbackFloorProblem(facts.configRollback, facts.collector.version, "image");
   // A name the server's scan offers is a shell name; one that isn't is never shown or written.
   const envNames = (facts?.envVarNames ?? []).filter((name) => INSTALL_ENV_NAME_PATTERN.test(name));
   const included: IncludedEnvVar[] = envNames
@@ -614,6 +618,7 @@ function HelmInstallSession({
               target="helm"
               disabled={busy}
             />
+            {floorProblem !== null && <RollbackFloorAlert words={floorProblem} />}
             <DialogErrorAlert error={actionError} />
           </>
         )}
@@ -678,44 +683,48 @@ function HelmInstallSession({
           <Button type="button" variant="outline" onClick={close}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            variant={linksOn ? "outline" : "default"}
-            onClick={() => void download()}
-            disabled={!ready}
-            aria-describedby={facts !== null && noDefaultToken ? noDefaultTokenId : undefined}
-          >
-            {downloading ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                Preparing…
-              </>
-            ) : (
-              <>
-                <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                Download values.yaml
-              </>
-            )}
-          </Button>
-          {linksOn && (
-            <Button
-              type="button"
-              onClick={() => void makeQuickDeployLink()}
-              disabled={!ready}
-              aria-describedby={facts !== null && noDefaultToken ? noDefaultTokenId : undefined}
-            >
-              {creating ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                  Making link…
-                </>
-              ) : (
-                <>
-                  <Rocket className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Quick Deploy
-                </>
+          {floorProblem === null && (
+            <>
+              <Button
+                type="button"
+                variant={linksOn ? "outline" : "default"}
+                onClick={() => void download()}
+                disabled={!ready}
+                aria-describedby={facts !== null && noDefaultToken ? noDefaultTokenId : undefined}
+              >
+                {downloading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                    Preparing…
+                  </>
+                ) : (
+                  <>
+                    <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                    Download values.yaml
+                  </>
+                )}
+              </Button>
+              {linksOn && (
+                <Button
+                  type="button"
+                  onClick={() => void makeQuickDeployLink()}
+                  disabled={!ready}
+                  aria-describedby={facts !== null && noDefaultToken ? noDefaultTokenId : undefined}
+                >
+                  {creating ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      Making link…
+                    </>
+                  ) : (
+                    <>
+                      <Rocket className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Quick Deploy
+                    </>
+                  )}
+                </Button>
               )}
-            </Button>
+            </>
           )}
         </DialogFooter>
         {!linksOn && groupsState.kind === "read" && (

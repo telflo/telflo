@@ -397,6 +397,7 @@ export function CollectorsTab({ fleet, installStarted, onInstall, onFleetGone, o
         fleetId={fleet.id}
         groups={groups}
         fleetType={fleetType}
+        configRollback={fleet.configRollback}
         onChanged={changed}
         onCloseAutoFocus={focus.returnFocus}
       />
@@ -419,6 +420,7 @@ export function CollectorsTab({ fleet, installStarted, onInstall, onFleetGone, o
         fleetId={fleet.id}
         groups={groups}
         fleetType={fleetType}
+        configRollback={fleet.configRollback}
         onChanged={changed}
         onCloseAutoFocus={focus.returnFocus}
       />

@@ -179,6 +179,7 @@ async function renderDialog({ groupId = GATEWAYS_GROUP_ID as string | null, open
           organizationId={organizationId}
           fleetId={FLEET_ID}
           groupId={groupId}
+          configRollback="telflo_rollback"
           onInstallStarted={onInstallStarted}
           onFleetChanged={onFleetChanged}
           onGroupsChanged={onGroupsChanged}
@@ -485,6 +486,62 @@ describe("InstallDialog's refusals", () => {
     await user.click(screen.getByRole("button", { name: "open install" }));
     await loaded();
     expect(dialog()).toHaveTextContent("ghcr.io/telflo/telflo/collector:0.162.0");
+  });
+});
+
+describe("InstallDialog's supervisor-rollback floors", () => {
+  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
+  const LINUX_WORDS = "Supervisor rollback needs collector version 0.157.0 or later.";
+  const supervisorOn = (version: string) =>
+    installFacts({ configRollback: "supervisor_rollback", collector: { distribution: "otelcol-contrib", version } });
+
+  it("shows the image words in place of the container command on 0.162.0, with no reveal or preview", async () => {
+    api.facts = () => supervisorOn("0.162.0");
+    serve();
+    await renderDialog();
+    expect(await screen.findByText(IMAGE_WORDS)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reveal & copy command" })).toBeNull();
+    expect(within(dialog()).queryByText(/^OPAMP_TOKEN=/)).toBeNull();
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent(IMAGE_WORDS);
+  });
+
+  it("leaves a telflo_rollback container install on 0.162.0 unchanged", async () => {
+    api.facts = () => installFacts({ collector: { distribution: "otelcol-contrib", version: "0.162.0" } });
+    serve();
+    await renderDialog();
+    await loaded();
+    expect(within(dialog()).queryByText(IMAGE_WORDS)).toBeNull();
+    expect(revealButton()).toBeEnabled();
+  });
+
+  it("offers the container command in supervisor_rollback from 0.163.0", async () => {
+    api.facts = () => supervisorOn("0.163.0");
+    serve();
+    await renderDialog();
+    await loaded();
+    expect(within(dialog()).queryByText(IMAGE_WORDS)).toBeNull();
+  });
+
+  it("shows the Linux words and no download or Quick Deploy on a Linux method below 0.157.0", async () => {
+    api.facts = () => supervisorOn("0.150.0");
+    serve();
+    const user = await renderDialog();
+    await screen.findByText(IMAGE_WORDS);
+    await chooseMethod(user, "Linux All In One (amd64)");
+    expect(await screen.findByText(LINUX_WORDS)).toBeInTheDocument();
+    expect(screen.queryByText(IMAGE_WORDS)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Quick Deploy/ })).toBeNull();
+  });
+
+  it("leaves a Linux method in supervisor_rollback at 0.157.0 unchanged", async () => {
+    api.facts = () => supervisorOn("0.157.0");
+    serve();
+    const user = await renderDialog();
+    await screen.findByText(IMAGE_WORDS);
+    await chooseMethod(user, "Linux All In One (amd64)");
+    expect(await screen.findByRole("button", { name: "Download" })).toBeInTheDocument();
+    expect(screen.queryByText(LINUX_WORDS)).toBeNull();
   });
 });
 

@@ -387,6 +387,7 @@ function FleetPage({ fleet, read, organizationId, dialogs, backLink, onDeleted }
           onOpenChange={setInstallOpen}
           organizationId={install?.organizationId ?? ""}
           fleetId={fleet.id}
+          configRollback={fleet.configRollback}
           groupId={install?.groupId ?? null}
           onInstallStarted={() => setInstallStarted(true)}
           onFleetChanged={read.reload}

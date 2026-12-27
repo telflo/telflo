@@ -43,6 +43,17 @@ export const VERSIONS_FAILED_MESSAGE = "Failed to load versions";
 /** How many configurations a read asks for. */
 export const PICKER_PAGE_SIZE = 100;
 
+/** A version's reason to be offered but not chosen (null: choosable). */
+export type VersionDisabledReason = (version: ConfigurationVersionListItem) => string | null;
+
+/** The newest version a person may choose (the versions come newest first); null when none is. */
+export function newestChoosableVersionId(
+  versions: readonly ConfigurationVersionListItem[],
+  disabledReason?: VersionDisabledReason,
+): string | null {
+  return versions.find((version) => disabledReason?.(version) == null)?.id ?? null;
+}
+
 /** The group's assignment marker. */
 const GROUP_DEFAULT = "group default";
 
@@ -212,6 +223,11 @@ export interface ConfigurationVersionPickerProps {
   disabled: boolean;
   /** The dialog's `useConfigurationPickerKept`: the configurations chosen outlive the picker; its own when none. */
   kept?: ConfigurationPickerKept | undefined;
+  /**
+   * A reason a version can't be chosen (a `supervisor_rollback` fleet's floor): shown after the date, the item
+   * disabled. Left out, every version is choosable.
+   */
+  versionDisabledReason?: VersionDisabledReason | undefined;
 }
 
 /** The Configuration and Version Selects, with "Load more" below the Configuration Select (no search box). */
@@ -226,6 +242,7 @@ export function ConfigurationVersionPicker({
   onVersion,
   disabled,
   kept,
+  versionDisabledReason,
 }: ConfigurationVersionPickerProps) {
   const id = useId();
   const own = useConfigurationPickerKept();
@@ -315,16 +332,20 @@ export function ConfigurationVersionPicker({
               <SelectValue placeholder={versionsShown?.status === "loading" ? "Loading versions…" : "Pick a version"} />
             </SelectTrigger>
             <SelectContent>
-              {(versionsShown?.versions ?? []).map((version) => (
-                <SelectItem key={version.id} value={version.id}>
-                  <VersionOptionLabel
-                    versionNumber={version.versionNumber}
-                    label={version.label}
-                    publishedAt={version.publishedAt}
-                    marker={groupDefault !== null && version.id === groupDefault.versionId ? GROUP_DEFAULT : null}
-                  />
-                </SelectItem>
-              ))}
+              {(versionsShown?.versions ?? []).map((version) => {
+                const reason = versionDisabledReason?.(version) ?? null;
+                return (
+                  <SelectItem key={version.id} value={version.id} disabled={reason !== null}>
+                    <VersionOptionLabel
+                      versionNumber={version.versionNumber}
+                      label={version.label}
+                      publishedAt={version.publishedAt}
+                      marker={groupDefault !== null && version.id === groupDefault.versionId ? GROUP_DEFAULT : null}
+                    />
+                    {reason !== null ? <span className="ml-2 text-xs text-muted-foreground">{reason}</span> : null}
+                  </SelectItem>
+                );
+              })}
             </SelectContent>
           </Select>
           {versionsShown?.status === "read" && versionsShown.versions.length === 0 && (

@@ -9,6 +9,7 @@ import {
   type Collector,
   type CollectorGroup,
   type Configuration,
+  type FleetConfigRollback,
   type FleetType,
   type PinCollectorsRequest,
 } from "@telflo/contracts";
@@ -106,13 +107,18 @@ function serve() {
 let pinSpy: ReturnType<typeof serve>;
 
 /** The dialog open for `rows` in GROUP_ID; Switch changes the organization (the dialog stays, to see its answer dropped); a loader counts revalidations. */
-async function renderPin(rows: Collector[] = ROWS(), groups: CollectorGroup[] | null = GROUPS(), fleetType?: FleetType) {
-  const mounted = mountPin(rows, groups, fleetType);
+async function renderPin(
+  rows: Collector[] = ROWS(),
+  groups: CollectorGroup[] | null = GROUPS(),
+  fleetType?: FleetType,
+  configRollback: FleetConfigRollback = "telflo_rollback",
+) {
+  const mounted = mountPin(rows, groups, fleetType, configRollback);
   await screen.findByRole("dialog", { name: "Pin collectors" });
   return { user: userEvent.setup(), ...mounted };
 }
 
-function mountPin(rows: Collector[], groups: CollectorGroup[] | null, fleetType?: FleetType) {
+function mountPin(rows: Collector[], groups: CollectorGroup[] | null, fleetType?: FleetType, configRollback: FleetConfigRollback = "telflo_rollback") {
   const onOpenChange = vi.fn();
   const onChanged = vi.fn();
   const loader = vi.fn(() => null);
@@ -135,6 +141,7 @@ function mountPin(rows: Collector[], groups: CollectorGroup[] | null, fleetType?
           fleetId={FLEET_ID}
           groups={groups}
           {...(fleetType === undefined ? {} : { fleetType })}
+          configRollback={configRollback}
           onChanged={onChanged}
         />
       </>
@@ -188,6 +195,38 @@ describe("BulkPinDialog's pin", () => {
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(api.requests).toEqual([{ collectorIds: rows.map((row) => row.id), pin: { kind: "version", versionId: P1_ID } }]);
+  });
+});
+
+describe("BulkPinDialog's supervisor-rollback floor", () => {
+  const versions = () =>
+    vi.mocked(apiClient.getConfigurationVersions).mockResolvedValue({
+      versions: [
+        configurationVersionListItem({ id: V5_ID, versionNumber: 5, collectorVersion: "0.150.0" }),
+        configurationVersionListItem({ collectorVersion: "0.162.0" }),
+      ],
+    });
+
+  it("shows a version below 0.157.0 disabled with the Linux words", async () => {
+    const { user } = await renderPin(ROWS(), GROUPS(), undefined, "supervisor_rollback");
+    versions();
+    await pickAVersion(user);
+    await choose(user, "Configuration", "checkout-otel");
+    await waitFor(() => expect(combobox("Version")).toHaveTextContent("@v4"));
+    await user.click(combobox("Version"));
+    const option = await screen.findByRole("option", { name: /@v5/ });
+    expect(option).toHaveAttribute("aria-disabled", "true");
+    expect(option).toHaveTextContent("Supervisor rollback needs collector version 0.157.0 or later.");
+  });
+
+  it("leaves a telflo_rollback fleet's versions selectable", async () => {
+    const { user } = await renderPin();
+    versions();
+    await pickAVersion(user);
+    await choose(user, "Configuration", "checkout-otel");
+    await waitFor(() => expect(combobox("Version")).toHaveTextContent("@v5"));
+    await user.click(combobox("Version"));
+    expect(await screen.findByRole("option", { name: /@v5/ })).not.toHaveAttribute("aria-disabled", "true");
   });
 });
 

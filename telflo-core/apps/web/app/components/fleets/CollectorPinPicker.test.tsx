@@ -47,7 +47,13 @@ function versionsRead(versions: ConfigurationVersionListItem[] = A_VERSIONS): Ve
   return { configurationId: CONFIGURATION_ID, status: "read", versions, retry: vi.fn() };
 }
 
-function renderPicker({ groupDefault = null as ReturnType<typeof publishedVersion> | null } = {}) {
+function renderPicker({
+  groupDefault = null as ReturnType<typeof publishedVersion> | null,
+  versionDisabledReason,
+}: {
+  groupDefault?: ReturnType<typeof publishedVersion> | null;
+  versionDisabledReason?: (version: ConfigurationVersionListItem) => string | null;
+} = {}) {
   const onConfiguration = vi.fn();
   const onVersion = vi.fn();
   render(
@@ -61,6 +67,7 @@ function renderPicker({ groupDefault = null as ReturnType<typeof publishedVersio
       onConfiguration={onConfiguration}
       onVersion={onVersion}
       disabled={false}
+      {...(versionDisabledReason === undefined ? {} : { versionDisabledReason })}
     />,
   );
   return { onConfiguration, onVersion };
@@ -89,6 +96,27 @@ describe("ConfigurationVersionPicker", () => {
     await user.click(screen.getByLabelText("Version"));
     await user.click(await screen.findByRole("option", { name: /@v4/ }));
     expect(onVersion).toHaveBeenCalledWith(VERSION_ID);
+  });
+
+  it("shows a version with a reason disabled: its number, label and date, then the reason, and it cannot be chosen", async () => {
+    const user = userEvent.setup();
+    const { onVersion } = renderPicker({
+      versionDisabledReason: (version) => (version.id === V1_ID ? "Needs a newer collector." : null),
+    });
+    await user.click(screen.getByLabelText("Version"));
+    const disabled = await screen.findByRole("option", { name: /@v1/ });
+    expect(disabled).toHaveAttribute("aria-disabled", "true");
+    expect(disabled).toHaveTextContent("@v1");
+    expect(disabled).toHaveTextContent(pickerDate("2026-10-12T09:00:00.000Z"));
+    expect(disabled).toHaveTextContent("Needs a newer collector.");
+    expect(disabled.textContent!.indexOf(pickerDate("2026-10-12T09:00:00.000Z"))).toBeLessThan(
+      disabled.textContent!.indexOf("Needs a newer collector."),
+    );
+    await user.click(disabled);
+    expect(onVersion).not.toHaveBeenCalled();
+    const enabled = screen.getByRole("option", { name: /@v4/ });
+    expect(enabled).not.toHaveAttribute("aria-disabled", "true");
+    expect(enabled).not.toHaveTextContent("Needs a newer collector.");
   });
 
   it("marks the group-default configuration and version", async () => {

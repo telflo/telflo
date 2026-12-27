@@ -4,7 +4,7 @@ import { withoutTrailingSlash, type InstallMethod } from "@telflo/contracts";
 import { Checkbox } from "~/components/ui/checkbox.js";
 import { Input } from "~/components/ui/input.js";
 import { Label } from "~/components/ui/label.js";
-import { DisplayNameField } from "./InstallContainerSection.js";
+import { DisplayNameField, RollbackFloorAlert } from "./InstallContainerSection.js";
 import { EnvVarInputs, type EnvVarInputsProps } from "./EnvVarInputs.js";
 
 /*
@@ -107,6 +107,8 @@ export interface InstallLinuxSectionProps {
   disabled: boolean;
   /** False while the organization's public install links are off: no systemd box. */
   systemdOffered?: boolean;
+  /** The rollback floor's words when the collector version is below it: shown in place of the token warning (no bundle is offered). */
+  floorProblem?: string | null;
 }
 
 export function InstallLinuxSection({
@@ -125,6 +127,7 @@ export function InstallLinuxSection({
   onSystemd,
   disabled,
   systemdOffered = true,
+  floorProblem = null,
 }: InstallLinuxSectionProps) {
   const systemdId = useId();
   const root = withoutTrailingSlash(rootPath.trim()) || "<root>";
@@ -183,10 +186,14 @@ export function InstallLinuxSection({
         </div>
       )}
 
-      <div className="flex items-start gap-2 rounded-md border border-warn/25 bg-warn-soft p-3 text-[13px] text-warn">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <p>{LINUX_WARNING}</p>
-      </div>
+      {floorProblem !== null ? (
+        <RollbackFloorAlert words={floorProblem} />
+      ) : (
+        <div className="flex items-start gap-2 rounded-md border border-warn/25 bg-warn-soft p-3 text-[13px] text-warn">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p>{LINUX_WARNING}</p>
+        </div>
+      )}
     </div>
   );
 }

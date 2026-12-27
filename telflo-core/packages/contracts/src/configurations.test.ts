@@ -632,13 +632,19 @@ describe("ConfigurationVersionSchema", () => {
     );
   });
 
-  it("answers the versions route as { versions } of id, number, label and published date only", () => {
-    const item = { id: summary.id, versionNumber: 1, label: summary.label, publishedAt: summary.publishedAt };
+  it("answers the versions route as { versions } of id, number, label, published date and collector version only", () => {
+    const item = {
+      id: summary.id,
+      versionNumber: 1,
+      label: summary.label,
+      publishedAt: summary.publishedAt,
+      collectorVersion: summary.collectorVersion,
+    };
     expect(ConfigurationVersionListItemSchema.parse(item)).toEqual(item);
     expect(ConfigurationVersionListItemSchema.safeParse({ ...item, label: null, publishedAt: null }).success).toBe(true);
     expect(ConfigurationVersionsResponseSchema.parse({ versions: [item] })).toEqual({ versions: [item] });
     expect(ConfigurationVersionsResponseSchema.safeParse({ versions: [] }).success).toBe(true);
-    // Neither a version nor its summary: no content, no layout, no member's email, no times, no collector version.
+    // Neither a version nor its summary: no content, no layout, no member's email, no times, no deprecation.
     expect(ConfigurationVersionsResponseSchema.safeParse({ versions: [version] }).success).toBe(false);
     expect(ConfigurationVersionsResponseSchema.safeParse({ versions: [summary] }).success).toBe(false);
     for (const key of [
@@ -651,13 +657,12 @@ describe("ConfigurationVersionSchema", () => {
       "publishedBy",
       "createdAt",
       "updatedAt",
-      "collectorVersion",
       "collectorVersionDeprecated",
       "collectorVersionDeprecatedNote",
     ] as const) {
       expect(ConfigurationVersionListItemSchema.safeParse({ ...item, [key]: version[key] }).success).toBe(false);
     }
-    for (const key of ["id", "versionNumber", "label", "publishedAt"] as const) {
+    for (const key of ["id", "versionNumber", "label", "publishedAt", "collectorVersion"] as const) {
       const { [key]: _dropped, ...without } = item;
       expect(ConfigurationVersionListItemSchema.safeParse(without).success).toBe(false);
     }

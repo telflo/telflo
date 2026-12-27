@@ -2,6 +2,7 @@ import { useId } from "react";
 import { AlertTriangle, Copy, Loader2 } from "lucide-react";
 import { Link } from "react-router";
 import type { DockerMount } from "@telflo/contracts";
+import { Alert, AlertDescription } from "~/components/ui/alert.js";
 import { Button } from "~/components/ui/button.js";
 import { Input } from "~/components/ui/input.js";
 import { Label } from "~/components/ui/label.js";
@@ -28,6 +29,9 @@ import { SecretCopyBox } from "~/components/secrets/SecretCopyBox.js";
  *   tab.
  * - Mounts the platform can't read (the facts' `mountsReadable` false)
  *   are left out of the command, and the section says so.
+ * - A `supervisor_rollback` fleet below the image floor (`floorProblem`, the
+ *   floor's words) shows them in an `Alert` in place of the run command, its
+ *   reveal and the token warning: the command wouldn't enroll. The fields stay.
  * - Privacy: the display name, the variables, the mounts' paths and the
  *   preview are configuration text, all inside `ph-no-capture`; the
  *   bearer only in the `SecretCopyBox` (also `ph-no-capture`), never in
@@ -42,6 +46,16 @@ export const DISPLAY_NAME_HELP = "Shown in Fleet Management. Leave empty for an 
 /** The facts' `mountsReadable` false: the group's mounts can't be read, so the command has none. */
 export const MOUNTS_UNREADABLE_WORDS =
   "This group's mounts are saved in a form Telflo can't read: they're left out of the command. Edit them on the Groups tab.";
+
+/** The rollback floor's words in an `Alert`, in place of an install's command or download. */
+export function RollbackFloorAlert({ words }: { words: string }) {
+  return (
+    <Alert variant="destructive">
+      <AlertTriangle aria-hidden="true" />
+      <AlertDescription>{words}</AlertDescription>
+    </Alert>
+  );
+}
 
 /** The display name: the container's and the Linux methods' alike. */
 export function DisplayNameField({
@@ -139,6 +153,8 @@ export interface InstallContainerSectionProps {
   revealing: boolean;
   revealError: string | null;
   noDefaultToken: boolean;
+  /** The rollback floor's words when the collector version is below it: shown in place of the command. */
+  floorProblem?: string | null;
   onReveal: () => void;
   onTokensTab: () => void;
 }
@@ -156,6 +172,7 @@ export function InstallContainerSection({
   revealing,
   revealError,
   noDefaultToken,
+  floorProblem = null,
   onReveal,
   onTokensTab,
 }: InstallContainerSectionProps) {
@@ -171,41 +188,47 @@ export function InstallContainerSection({
       <MountsList mounts={mounts} />
       {!mountsReadable && <p className="text-xs text-warn">{MOUNTS_UNREADABLE_WORDS}</p>}
 
-      <div className="grid gap-2">
-        <p className="text-sm font-medium leading-none">Run command</p>
-        {revealed ? (
-          command !== null && <SecretCopyBox secret={command} copyLabel="Copy command" multiline />
-        ) : (
-          <div className="ph-no-capture">
-            <pre className="whitespace-pre-wrap break-all rounded-md bg-muted p-3 font-mono text-xs">{preview}</pre>
-          </div>
-        )}
-        {!revealed &&
-          (noDefaultToken ? (
-            <NoDefaultToken onTokensTab={onTokensTab} />
-          ) : (
-            <Button type="button" onClick={onReveal} disabled={revealing}>
-              {revealing ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                  Preparing…
-                </>
+      {floorProblem !== null ? (
+        <RollbackFloorAlert words={floorProblem} />
+      ) : (
+        <>
+          <div className="grid gap-2">
+            <p className="text-sm font-medium leading-none">Run command</p>
+            {revealed ? (
+              command !== null && <SecretCopyBox secret={command} copyLabel="Copy command" multiline />
+            ) : (
+              <div className="ph-no-capture">
+                <pre className="whitespace-pre-wrap break-all rounded-md bg-muted p-3 font-mono text-xs">{preview}</pre>
+              </div>
+            )}
+            {!revealed &&
+              (noDefaultToken ? (
+                <NoDefaultToken onTokensTab={onTokensTab} />
               ) : (
-                <>
-                  <Copy className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Reveal &amp; copy command
-                </>
-              )}
-            </Button>
-          ))}
-      </div>
+                <Button type="button" onClick={onReveal} disabled={revealing}>
+                  {revealing ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                      Preparing…
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Reveal &amp; copy command
+                    </>
+                  )}
+                </Button>
+              ))}
+          </div>
 
-      <DialogErrorAlert error={revealError} />
+          <DialogErrorAlert error={revealError} />
 
-      <div className="flex items-start gap-2 rounded-md border border-warn/25 bg-warn-soft p-3 text-[13px] text-warn">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <p>{CONTAINER_WARNING}</p>
-      </div>
+          <div className="flex items-start gap-2 rounded-md border border-warn/25 bg-warn-soft p-3 text-[13px] text-warn">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p>{CONTAINER_WARNING}</p>
+          </div>
+        </>
+      )}
     </div>
   );
 }

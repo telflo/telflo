@@ -11,6 +11,7 @@ import {
   type Configuration,
   type ConfigurationsPage,
   type ConfigurationVersionListItem,
+  type FleetConfigRollback,
   type FleetType,
   type UpdateCollectorRequest,
 } from "@telflo/contracts";
@@ -182,6 +183,8 @@ interface RenderOptions {
   groups?: CollectorGroup[] | null;
   /** The fleet's type; left out, the dialog's default (a server fleet). */
   fleetType?: FleetType;
+  /** The fleet's rollback mode; left out, telflo_rollback. */
+  configRollback?: FleetConfigRollback;
 }
 
 /** The dialog open for `row` in GROUP_ID, on a page that can reopen it and switch organization; a loader counts revalidations. */
@@ -193,7 +196,7 @@ async function renderEdit(row: Collector = collector(), options: RenderOptions =
 }
 
 /** The same, mounted without waiting (for a test on fake timers). */
-function mountEdit(row: Collector = collector(), { groups = GROUPS(), fleetType }: RenderOptions = {}) {
+function mountEdit(row: Collector = collector(), { groups = GROUPS(), fleetType, configRollback = "telflo_rollback" }: RenderOptions = {}) {
   const onOpenChange = vi.fn();
   const onChanged = vi.fn();
   const loader = vi.fn(() => null);
@@ -219,6 +222,7 @@ function mountEdit(row: Collector = collector(), { groups = GROUPS(), fleetType 
           fleetId={FLEET_ID}
           groups={groups}
           {...(fleetType === undefined ? {} : { fleetType })}
+          configRollback={configRollback}
           onChanged={onChanged}
         />
       </>
@@ -398,6 +402,39 @@ describe("EditCollectorDialog's fields", () => {
     await user.click(ok());
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(api.requests).toEqual([{ groupId: GATEWAYS_GROUP_ID }]);
+  });
+});
+
+describe("EditCollectorDialog's supervisor-rollback floor", () => {
+  const belowFloor = () => {
+    api.versions[CONFIGURATION_ID] = [
+      configurationVersionListItem({ id: V5_ID, versionNumber: 5, collectorVersion: "0.150.0" }),
+      configurationVersionListItem({ collectorVersion: "0.162.0" }),
+    ];
+  };
+
+  it("shows a version below 0.157.0 disabled with the Linux words", async () => {
+    belowFloor();
+    const { user } = await renderEdit(collector(), { configRollback: "supervisor_rollback" });
+    await settled();
+    await choose(user, "Pin", "A published version");
+    await choose(user, "Configuration", "checkout-otel");
+    await waitFor(() => expect(combobox("Version")).toHaveTextContent("@v4"));
+    await user.click(combobox("Version"));
+    const option = await screen.findByRole("option", { name: /@v5/ });
+    expect(option).toHaveAttribute("aria-disabled", "true");
+    expect(option).toHaveTextContent("Supervisor rollback needs collector version 0.157.0 or later.");
+  });
+
+  it("leaves a telflo_rollback fleet's versions selectable", async () => {
+    belowFloor();
+    const { user } = await renderEdit();
+    await settled();
+    await choose(user, "Pin", "A published version");
+    await choose(user, "Configuration", "checkout-otel");
+    await waitFor(() => expect(combobox("Version")).toHaveTextContent("@v5"));
+    await user.click(combobox("Version"));
+    expect(await screen.findByRole("option", { name: /@v5/ })).not.toHaveAttribute("aria-disabled", "true");
   });
 });
 
