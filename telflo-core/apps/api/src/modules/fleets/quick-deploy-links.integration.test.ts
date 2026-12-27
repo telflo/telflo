@@ -1203,4 +1203,38 @@ describe("the quick-deploy links' routes", () => {
       for (const text of [secret, VALUE, "NGINX_ENV", "/etc/otelcol", world.label]) expect(logLines.filter((line) => line.includes(text))).toEqual([]);
     });
   });
+
+  describe("the supervisor-rollback floor on the public download", () => {
+    const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
+
+    /** The fleet answering as a supervisor_rollback one from now on (its mode is fixed at create: the link was made before). */
+    const answeringSupervisorRollback = () => {
+      hooks.getFleet = async (...args: unknown[]) => {
+        const result = await opamp.client.getFleet(...(args as Parameters<OpampServerClient["getFleet"]>));
+        return result.kind === "found" ? { ...result, fleet: { ...result.fleet, configRollback: "supervisor_rollback" } } : result;
+      };
+    };
+
+    it("a Helm values download for a Kubernetes group on 0.162.0 is 409 with the image words and no values file", async () => {
+      const world = await aKubernetesWorld();
+      const response = await send(world.admin, "POST", createPath(world.organizationId, world.fleetId, world.gatewayId), helmRequest());
+      expect(response.statusCode).toBe(201);
+      const { url } = response.json<{ url: string }>();
+      answeringSupervisorRollback();
+      const download = await server.inject({ method: "GET", url: new URL(url).pathname });
+      expect(download.statusCode).toBe(409);
+      expect(download.body).toContain(IMAGE_WORDS);
+      expect(download.headers["content-type"]).not.toContain("yaml");
+      expect(download.body).not.toContain("NGINX_ENV");
+      expect(download.body).not.toContain(VALUE);
+    });
+
+    it("a Linux Quick Deploy download for a server group on 0.162.0 still serves (the Linux floor is 0.157.0)", async () => {
+      const world = await aWorld();
+      const { url } = await made(world);
+      answeringSupervisorRollback();
+      const download = await server.inject({ method: "GET", url: new URL(url).pathname });
+      expect(download.statusCode).toBe(200);
+    });
+  });
 });
