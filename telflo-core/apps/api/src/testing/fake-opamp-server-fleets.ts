@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 // The fake opamp-server's fleet model, for tests only: fake-opamp-server.ts
 // loads the contract, checks every request and reply against it, keeps the
-// organizations and the publications, and hands this module the 25 operations
+// organizations and the publications, and hands this module the 26 operations
 // of the fleet model, once a request's path ids are read and its organization
 // is found registered. It never ships (.dockerignore leaves
 // apps/api/src/testing out of the images; a lint rule keeps production code
@@ -218,6 +218,8 @@ export interface CollectorStateChanges {
   effective?: { sha256: string; status: "applied" | "applying" | "failed"; error?: string | null; at?: Date } | null;
   /** The status of its latest history row (STATE_MODEL's Sync reads it), or null for none. */
   latestHistory?: LatestHistory | null;
+  /** The version of its latest history row (a retry answers the next one); 1 until set. */
+  historyVersion?: number;
   lastSeenAt?: Date;
   reported?: ReportedState;
 }
@@ -349,6 +351,8 @@ interface StoredCollector {
   effective: { sha256: string; status: "applied" | "applying" | "failed"; error: string | null; at: number } | null;
   /** Its latest history row's status, or null for no row. */
   latestHistory: LatestHistory | null;
+  /** The version of its latest history row. */
+  historyVersion: number;
   reported: {
     collectorVersion: string | null;
     ip: string | null;
@@ -1762,6 +1766,23 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
     return noContent();
   }
 
+  /** Offers the configuration again: only a rolled back or failed latest row can be, and the new row is the next version. */
+  function retryCollectorInstance(request: FleetRequest, fleetId: string, collectorId: string): Reply {
+    const c = collectorOf(request.organizationId, fleetId, collectorId);
+    if (c === undefined) return childNotFound(request, fleetId, "collector_not_found", MESSAGE_COLLECTOR_NOT_FOUND);
+    if (c.latestHistory !== "rolled_back" && c.latestHistory !== "failed") {
+      return errorReply(
+        409,
+        "collector_not_retryable",
+        "The collector's latest configuration is neither rolled back nor failed.",
+      );
+    }
+    c.latestHistory = "offered";
+    c.historyVersion += 1;
+    c.updatedAt = nowMs();
+    return jsonReply(201, { version: c.historyVersion });
+  }
+
   /** A collector's errors, newest first. */
   const errorsOf = (organizationId: string, collectorId: string) =>
     [...collectorErrors.values()]
@@ -1909,6 +1930,8 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
         return updateCollectorInstance(request, fleetId, id("collectorId"));
       case "deleteCollectorInstance":
         return deleteCollectorInstance(request, fleetId, id("collectorId"));
+      case "retryCollectorInstance":
+        return retryCollectorInstance(request, fleetId, id("collectorId"));
       case "listCollectorInstanceErrors":
         return listCollectorInstanceErrors(request, fleetId, id("collectorId"));
       default:
@@ -2000,6 +2023,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
       servedVariablesStamp: null,
       effective: null,
       latestHistory: null,
+      historyVersion: 1,
       reported: reportedOf({ collectorVersion: null, ip: null, hostIp: null, attributes: null }, enroll.reported ?? {}),
       enrollmentTokenId: token.id,
       lastSeenAt: enroll.lastSeenAt?.getTime() ?? now,
@@ -2049,6 +2073,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
           : { sha256: effective.sha256, status: effective.status, error: error === "" ? null : error, at: effective.at?.getTime() ?? now };
     }
     if (changes.latestHistory !== undefined) c.latestHistory = changes.latestHistory;
+    if (changes.historyVersion !== undefined) c.historyVersion = changes.historyVersion;
     if (changes.lastSeenAt !== undefined) c.lastSeenAt = changes.lastSeenAt.getTime();
     if (changes.reported !== undefined) c.reported = reportedOf(c.reported, changes.reported);
   }

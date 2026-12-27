@@ -68,7 +68,7 @@ describe("runStackSmoke", () => {
       "post a second publication: created",
       "delete the second publication: deleted",
       "get the deleted publication: not_found",
-      "delete the configuration's publications: deleted",
+      "delete the first publication: deleted",
       "get after the delete: not_found",
       "post a third publication: created",
       "delete the organization: deleted",
@@ -193,12 +193,6 @@ describe("runStackSmoke", () => {
     expect((await failureOf(runStackSmoke(keeping))).message).toBe(
       "list after the organization's delete: expected organization_not_found, got page",
     );
-  });
-
-  it("fails when the publication survives its configuration's delete", async () => {
-    const keeping = withOverride("deleteConfigurationPublications", () => () => Promise.resolve({ kind: "deleted" }));
-
-    expect((await failureOf(runStackSmoke(keeping))).message).toBe("get after the delete: expected not_found, got found");
   });
 });
 
@@ -451,8 +445,8 @@ describe("expectPublications", () => {
 
   it("asks again until the platform's clean-up has removed them", async () => {
     const { organizationId, configurationId, put } = await publishedConfiguration();
-    await put(1);
-    const { waits, sleep } = recordingSleep(3, () => client.deleteConfigurationPublications(organizationId, configurationId));
+    const publicationId = await put(1);
+    const { waits, sleep } = recordingSleep(3, () => client.deletePublication(organizationId, publicationId));
 
     await expectPublications(client, organizationId, configurationId, { count: 0 }, { sleep });
 
@@ -732,12 +726,12 @@ describe("runStackSmokeCommand", () => {
 
   it("checks a configuration's publications, and their version when given, never logging a name", async () => {
     const { organizationId, configurationId, put } = await publishedConfiguration();
-    await put(2);
+    const publicationId = await put(2);
     const lines: string[] = [];
     const log = (line: string) => lines.push(line);
 
     await runStackSmokeCommand(client, ["publications", organizationId, configurationId, "1", "2"], log, options);
-    await client.deleteConfigurationPublications(organizationId, configurationId);
+    await client.deletePublication(organizationId, publicationId);
     await runStackSmokeCommand(client, ["publications", organizationId, configurationId, "0"], log, options);
 
     expect(lines).toEqual([

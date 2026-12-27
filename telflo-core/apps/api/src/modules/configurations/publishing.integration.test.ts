@@ -130,7 +130,7 @@ describe("publishing a version", () => {
   let clock: Date;
   /** The server's log lines since the test began, at info and above. */
   let logLines: string[] = [];
-  /** The runner a delete's clean-up is queued on: nothing runs until `settle()`. */
+  /** The runner a publish's clean-up is queued on: nothing runs until `settle()`. */
   let runner: CollectingRunner;
   /** Every call the server made to the opamp-server since the test began. */
   let calls: Call[] = [];
@@ -182,10 +182,6 @@ describe("publishing a version", () => {
       calls.push({ operation: "deletePublication", args });
       return (hooks.deletePublication ?? delegate().deletePublication)(...args);
     },
-    deleteConfigurationPublications: (...args) => {
-      calls.push({ operation: "deleteConfigurationPublications", args });
-      return (hooks.deleteConfigurationPublications ?? delegate().deleteConfigurationPublications)(...args);
-    },
     // The fleet model.
     getConfigurationUsage: recorded("getConfigurationUsage"),
     getLimits: recorded("getLimits"),
@@ -211,6 +207,7 @@ describe("publishing a version", () => {
     getCollectorInstance: recorded("getCollectorInstance"),
     updateCollectorInstance: recorded("updateCollectorInstance"),
     deleteCollectorInstance: recorded("deleteCollectorInstance"),
+    retryCollectorInstance: recorded("retryCollectorInstance"),
     listCollectorInstanceErrors: recorded("listCollectorInstanceErrors"),
     listVariables: recorded("listVariables"),
     createVariable: recorded("createVariable"),
@@ -1893,132 +1890,22 @@ describe("publishing a version", () => {
       cookies: { telflo_access: access },
     });
 
-  describe("DELETE …/configurations/:configurationId: its snapshots' clean-up", () => {
-    it("removes the configuration's snapshots from the opamp-server after the response, and only its own", async () => {
+  describe("DELETE …/configurations/:configurationId: its snapshots", () => {
+    it("asks the opamp-server only for the usage, and leaves the snapshots there: the opamp-server 0.4.0 has no delete for them", async () => {
       const { organization, access, configuration, version } = await withSavedVersion();
       expect((await publish(access, organization.id, configuration.id, version.id)).statusCode).toBe(200);
-      const second = await newVersion(access, organization.id, configuration.id, version.id, "exporters: {}\n");
-      expect((await publish(access, organization.id, configuration.id, second.id)).statusCode).toBe(200);
-      const kept = await created(access, organization.id, "Kept");
-      const keptVersion = await versionNumbered(kept.id, 1);
-      await saved(access, organization.id, kept.id, keptVersion.id, "receivers: {}\n");
-      expect((await publish(access, organization.id, kept.id, keptVersion.id)).statusCode).toBe(200);
       calls = [];
 
       expect((await remove(access, organization.id, configuration.id)).statusCode).toBe(204);
-      // Only the usage asked; the clean-up not yet: the answer didn't wait for it.
-      expect(calls).toEqual([{ operation: "getConfigurationUsage", args: [organization.id, configuration.id] }]);
-      expect(await snapshotsIn(organization.id, configuration.id)).toHaveLength(2);
-
       await runner.settle();
 
-      expect(calls.slice(1)).toEqual([
-        { operation: "deleteConfigurationPublications", args: [organization.id, configuration.id] },
-      ]);
-      expect(await snapshotsIn(organization.id, configuration.id)).toEqual([]);
-      expect(await snapshotsIn(organization.id, kept.id)).toHaveLength(1);
+      expect((await configurationRow(configuration.id)).deleted_at).toEqual(clock);
+      expect(calls).toEqual([{ operation: "getConfigurationUsage", args: [organization.id, configuration.id] }]);
+      expect(await snapshotsIn(organization.id, configuration.id)).toHaveLength(1);
       expect(logged().filter((entry) => (entry.level as number) >= 40)).toEqual([]);
     });
 
-    it("still deletes when the opamp-server is down, and logs a warning with ids only", async () => {
-      const marker = `marker-${randomUUID()}`;
-      const { account, organization, access, configuration, version, name } = await withSavedVersion({
-        yaml: yamlWith(marker),
-      });
-      expect((await publish(access, organization.id, configuration.id, version.id)).statusCode).toBe(200);
-
-      expect((await remove(access, organization.id, configuration.id)).statusCode).toBe(204);
-      expect((await configurationRow(configuration.id)).deleted_at).toEqual(clock);
-      opamp.fake.nextFault("error_500");
-      await runner.settle();
-
-      const warnings = logged().filter((entry) => entry.level === 40);
-      expect(warnings).toEqual([
-        expect.objectContaining({
-          msg: "the opamp-server didn't delete the configuration's publications",
-          operation: "deleteConfigurationPublications",
-          organizationId: organization.id,
-          configurationId: configuration.id,
-          result: "unavailable",
-          reason: "server_error",
-          status: 500,
-        }),
-      ]);
-      // The snapshot stays, an orphan, until a reconciliation removes it (not built yet).
-      expect(await snapshotsIn(organization.id, configuration.id)).toHaveLength(1);
-      expectNotLogged(marker, name, account.user.email, organization.name, FAKE_OPAMP_SERVER_SECRET);
-    });
-
-    it("stands when a group is assigned a published version after the usage read: the clean-up keeps the snapshots with a warning naming ids only", async () => {
-      const marker = `marker-${randomUUID()}`;
-      const { account, organization, access, configuration, version, name } = await withSavedVersion({
-        yaml: yamlWith(marker),
-      });
-      expect((await publish(access, organization.id, configuration.id, version.id)).statusCode).toBe(200);
-      const second = await newVersion(access, organization.id, configuration.id, version.id, "exporters: {}\n");
-      expect((await publish(access, organization.id, configuration.id, second.id)).statusCode).toBe(200);
-      const snapshots = await snapshotIdsIn(organization.id, configuration.id);
-      expect(snapshots).toHaveLength(2);
-      const { fleetId, defaultGroupId } = await fleetIn(organization.id, account.user.id, account.user.email);
-
-      // The usage is read (nothing uses the configuration), then held until the assignment lands.
-      const gate = createGate();
-      hooks.getConfigurationUsage = async (...args) => {
-        const usage = await opamp.client.getConfigurationUsage(...args);
-        await gate.hold();
-        return usage;
-      };
-      const deleting = remove(access, organization.id, configuration.id);
-      await gate.reached;
-      const publicationId = (await versionRow(version.id)).publication_id!;
-      expect(
-        (await opamp.client.updateCollectorGroup(organization.id, fleetId, defaultGroupId, { assignedPublicationId: publicationId })).kind,
-      ).toBe("updated");
-      gate.release();
-
-      // The delete stands: the kept snapshots are an accepted residue.
-      expect((await deleting).statusCode).toBe(204);
-      expect((await configurationRow(configuration.id)).deleted_at).toEqual(clock);
-      await runner.settle();
-
-      expect(logged().filter((entry) => (entry.level as number) >= 40)).toEqual([
-        expect.objectContaining({
-          level: 40,
-          msg: "the opamp-server kept the configuration's publications: a collector group or a collector uses one",
-          operation: "deleteConfigurationPublications",
-          organizationId: organization.id,
-          configurationId: configuration.id,
-          result: "in_use",
-        }),
-      ]);
-      // Neither is deleted: the refusal is whole, and the group keeps serving its version.
-      expect((await snapshotIdsIn(organization.id, configuration.id)).sort()).toEqual([...snapshots].sort());
-      expect(await opamp.client.getCollectorGroup(organization.id, fleetId, defaultGroupId)).toMatchObject({
-        kind: "found",
-        group: { id: defaultGroupId, assignedPublicationId: publicationId },
-      });
-      expectNotLogged(marker, name, account.user.email, organization.name, FAKE_OPAMP_SERVER_SECRET);
-    });
-
-    it("logs a warning, not an error, when the opamp-server doesn't know the organization", async () => {
-      const { organization, access, configuration } = await withSavedVersion();
-      expect((await opamp.client.getOrganization(organization.id)).kind).toBe("not_found");
-
-      expect((await remove(access, organization.id, configuration.id)).statusCode).toBe(204);
-      await runner.settle();
-
-      expect(logged().filter((entry) => (entry.level as number) >= 40)).toEqual([
-        expect.objectContaining({
-          level: 40,
-          operation: "deleteConfigurationPublications",
-          organizationId: organization.id,
-          configurationId: configuration.id,
-          result: "organization_not_found",
-        }),
-      ]);
-    });
-
-    it("schedules nothing for a refused delete", async () => {
+    it("asks nothing of the opamp-server for a refused delete", async () => {
       const creator = await memberActiveInGroup("admin");
       const teammate = await memberActiveInGroup("contributor", creator.group.id);
       const configuration = await created(creator.access, creator.group.id, "Theirs");
@@ -2046,7 +1933,7 @@ describe("publishing a version", () => {
       return { ...saved, publicationId };
     };
 
-    /** Nothing deleted: the configuration live, its snapshots kept, no delete audited, no clean-up queued. */
+    /** Nothing deleted: the configuration live, its snapshots kept, no delete audited. */
     const expectNothingDeleted = async (organizationId: string, configurationId: string, snapshots: number) => {
       expect((await configurationRow(configurationId)).deleted_at).toBeNull();
       const deletes = await ownerDb
@@ -2056,8 +1943,6 @@ describe("publishing a version", () => {
         .where("subject_id", "=", configurationId)
         .execute();
       expect(deletes).toEqual([]);
-      await runner.settle();
-      expect(calls.filter((call) => call.operation === "deleteConfigurationPublications" && call.args[1] === configurationId)).toEqual([]);
       expect(await snapshotsIn(organizationId, configurationId)).toHaveLength(snapshots);
     };
 
@@ -2072,8 +1957,7 @@ describe("publishing a version", () => {
 
       await opamp.client.updateCollectorGroup(organization.id, fleetId, defaultGroupId, { assignedPublicationId: null });
       expect((await remove(access, organization.id, configuration.id)).statusCode).toBe(204);
-      await runner.settle();
-      expect(await snapshotsIn(organization.id, configuration.id)).toEqual([]);
+      expect((await configurationRow(configuration.id)).deleted_at).toEqual(clock);
     });
 
     it("refuses 409 while a collector is pinned to a published version", async () => {
@@ -2107,7 +1991,7 @@ describe("publishing a version", () => {
       expect((await remove(access, organization.id, configuration.id)).statusCode).toBe(204);
       expect((await configurationRow(configuration.id)).deleted_at).toEqual(clock);
       await runner.settle();
-      expect(operations()).toEqual(["getConfigurationUsage", "deleteConfigurationPublications"]);
+      expect(operations()).toEqual(["getConfigurationUsage"]);
     });
 
     it("deletes one whose organization the opamp-server doesn't know: it holds nothing there, and the delete registers nothing", async () => {

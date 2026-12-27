@@ -160,11 +160,11 @@ export async function runStackSmoke(client: OpampServerClient, log: (line: strin
   log("get the deleted publication: not_found");
 
   expectKind(
-    "delete the configuration's publications",
-    await client.deleteConfigurationPublications(organizationId, configurationId),
+    "delete the first publication",
+    await client.deletePublication(organizationId, publicationId),
     "deleted",
   );
-  log("delete the configuration's publications: deleted");
+  log("delete the first publication: deleted");
 
   expectKind("get after the delete", await client.getPublication(organizationId, publicationId), "not_found");
   log("get after the delete: not_found");

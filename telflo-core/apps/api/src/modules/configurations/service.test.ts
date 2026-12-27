@@ -410,9 +410,6 @@ function buildHarness() {
     },
   };
 
-  /** Each delete's clean-up scheduled: its organization and configuration. */
-  const afterDeletes: Array<[organizationId: string, configurationId: string]> = [];
-
   /**
    * A delete's fleet usage check: in the calls' order as `fleetUsage`,
    * answering not in use unless a test says otherwise.
@@ -458,9 +455,6 @@ function buildHarness() {
       }
     },
     now: () => NOW,
-    afterDelete: (deletedOrganizationId, configurationId) => {
-      afterDeletes.push([deletedOrganizationId, configurationId]);
-    },
     fleetUsage,
     log,
     validation,
@@ -534,7 +528,6 @@ function buildHarness() {
   return {
     calls,
     auditEvents,
-    afterDeletes,
     fleetUsage,
     transactionsOpenAtUsage,
     log,
@@ -1183,38 +1176,6 @@ describe("createConfigurationService", () => {
       ]);
     });
 
-    describe("its snapshots' clean-up", () => {
-      it("schedules it once, with the organization and the configuration, after the delete", async () => {
-        const actor = harness.memberActor();
-        const row = harness.configuration({ createdByUserId: actor.context.userId });
-        await harness.service.remove(actor, harness.organizationId, row.id.toUpperCase());
-        expect(harness.afterDeletes).toEqual([[harness.organizationId, row.id]]);
-      });
-
-      it("schedules nothing for a refused delete: unknown, forbidden, or another organization's path", async () => {
-        const author = harness.memberActor("admin");
-        const teammate = harness.memberActor("contributor");
-        const row = harness.configuration({ createdByUserId: author.context.userId });
-        await expectRefusal(
-          harness.service.remove(teammate, harness.organizationId, randomUUID()),
-          ...CONFIGURATION_NOT_FOUND,
-        );
-        await expectRefusal(harness.service.remove(teammate, harness.organizationId, row.id), ...DELETE_FORBIDDEN);
-        await expectRefusal(harness.service.remove(author, randomUUID(), row.id), ...ORGANIZATION_NOT_FOUND);
-        expect(harness.afterDeletes).toEqual([]);
-      });
-
-      it("schedules nothing when the delete's transaction fails", async () => {
-        const actor = harness.memberActor();
-        const row = harness.configuration({ createdByUserId: actor.context.userId });
-        vi.mocked(harness.audit.record).mockRejectedValueOnce(new Error("the audit row failed"));
-        await expect(harness.service.remove(actor, harness.organizationId, row.id)).rejects.toThrow(
-          "the audit row failed",
-        );
-        expect(harness.afterDeletes).toEqual([]);
-      });
-    });
-
     describe("a published one, only when no fleet uses it", () => {
       const IN_USE = [
         409,
@@ -1238,7 +1199,6 @@ describe("createConfigurationService", () => {
         expect(harness.rows.get(rowId)!.deleted).toBe(false);
         expect(harness.configurations.markDeleted).not.toHaveBeenCalled();
         expect(harness.auditEvents).toEqual([]);
-        expect(harness.afterDeletes).toEqual([]);
       }
 
       it("asks after the rights' read, with no transaction open, then deletes in today's transaction when no fleet uses it", async () => {
@@ -1260,7 +1220,6 @@ describe("createConfigurationService", () => {
         ]);
         expect(harness.fleetUsage.mock.calls).toEqual([[author.context, row.id]]);
         expect(harness.transactionsOpenAtUsage).toEqual([0]);
-        expect(harness.afterDeletes).toEqual([[harness.organizationId, row.id]]);
         expect(harness.log.warn).not.toHaveBeenCalled();
         expect(harness.log.error).not.toHaveBeenCalled();
       });
@@ -1299,7 +1258,6 @@ describe("createConfigurationService", () => {
         await harness.service.remove(author, harness.organizationId, row.id);
 
         expect(harness.rows.get(row.id)!.deleted).toBe(true);
-        expect(harness.afterDeletes).toEqual([[harness.organizationId, row.id]]);
         expect(harness.log.warn).not.toHaveBeenCalled();
       });
 
@@ -1430,7 +1388,6 @@ describe("createConfigurationService", () => {
         });
 
         await expectRefusal(harness.service.remove(author, harness.organizationId, row.id), ...CONFIGURATION_NOT_FOUND);
-        expect(harness.afterDeletes).toEqual([]);
       });
     });
 

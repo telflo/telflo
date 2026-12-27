@@ -211,8 +211,6 @@ export type DeletePublicationResult =
   | Invalid
   | Unavailable;
 
-export type DeleteConfigurationPublicationsResult = { kind: "deleted" } | InUse | OrganizationNotFound | Invalid | Unavailable;
-
 export interface ListPublicationsQuery {
   configurationId: string;
   /** 1 to 100; the server's default is 50. */
@@ -529,6 +527,16 @@ export type UpdateCollectorInstanceResult =
 
 export type DeleteCollectorInstanceResult = { kind: "deleted" } | CollectorNotFound | Invalid | Unavailable;
 
+/** retryCollectorInstance's 201 (an inline schema in openapi.yaml): the new history version. */
+const retryCollectorInstanceReplySchema = z.object({ version: z.number().int().min(1).max(2_147_483_647) });
+
+export type RetryCollectorInstanceResult =
+  | { kind: "retried"; version: number }
+  | { kind: "collector_not_retryable" }
+  | CollectorNotFound
+  | Invalid
+  | Unavailable;
+
 export type ListCollectorInstanceErrorsResult =
   | { kind: "page"; page: CollectorInstanceErrorList }
   | CollectorNotFound
@@ -620,11 +628,6 @@ export interface OpampServerClient {
   listPublications(organizationId: string, query: ListPublicationsQuery): Promise<ListPublicationsResult>;
   /** `in_use` while a collector group is assigned it or a collector is pinned to it (nothing is deleted). */
   deletePublication(organizationId: string, publicationId: string): Promise<DeletePublicationResult>;
-  /** `in_use` while a collector group or a collector uses any of them (none is deleted). */
-  deleteConfigurationPublications(
-    organizationId: string,
-    configurationId: string,
-  ): Promise<DeleteConfigurationPublicationsResult>;
 
   // The fleet model.
   /** Each published version of the configuration and what uses it; `inUse` while any is used. */
@@ -709,6 +712,8 @@ export interface OpampServerClient {
     fleetId: string,
     collectorId: string,
   ): Promise<DeleteCollectorInstanceResult>;
+  /** Offers the collector's latest configuration again; `collector_not_retryable` unless it is rolled back or failed. */
+  retryCollectorInstance(organizationId: string, fleetId: string, collectorId: string): Promise<RetryCollectorInstanceResult>;
   listCollectorInstanceErrors(
     organizationId: string,
     fleetId: string,
@@ -850,7 +855,6 @@ const REPLY_CLASSES = {
   getPublication: "L",
   listPublications: "M",
   deletePublication: "S",
-  deleteConfigurationPublications: "S",
   getConfigurationUsage: "U",
   getLimits: "S",
   setLimits: "S",
@@ -875,6 +879,7 @@ const REPLY_CLASSES = {
   getCollectorInstance: "M",
   updateCollectorInstance: "M",
   deleteCollectorInstance: "S",
+  retryCollectorInstance: "S",
   listCollectorInstanceErrors: "L",
   // The organization variables.
   listVariables: "U",
@@ -1206,30 +1211,6 @@ export function createOpampServerClient(options: OpampServerClientOptions): Opam
           return expectCode(operation, reply, "not_found", "organization_not_found") === "not_found"
             ? { kind: "not_found" }
             : { kind: "organization_not_found" };
-        case 409:
-          expectCode(operation, reply, "publication_in_use");
-          return { kind: "in_use" };
-        case 400:
-          return invalid(operation, reply, 400);
-        default:
-          throw undocumentedStatus(operation, reply);
-      }
-    },
-
-    async deleteConfigurationPublications(organizationId, configurationId) {
-      const operation = "deleteConfigurationPublications";
-      const reply = await send(
-        operation,
-        "DELETE",
-        `${organizationPath(organizationId)}/configurations/${encodeURIComponent(configurationId)}/publications`,
-      );
-      if (isUnavailable(reply)) return reply;
-      switch (reply.status) {
-        case 204:
-          return { kind: "deleted" };
-        case 404:
-          expectCode(operation, reply, "organization_not_found");
-          return { kind: "organization_not_found" };
         case 409:
           expectCode(operation, reply, "publication_in_use");
           return { kind: "in_use" };
@@ -1628,6 +1609,17 @@ export function createOpampServerClient(options: OpampServerClientOptions): Opam
       return call<DeleteCollectorInstanceResult>(operation, "DELETE", url, undefined, {
         204: () => ({ kind: "deleted" }),
         404: (reply) => refused(operation, reply, "organization_not_found", "fleet_not_found", "collector_not_found"),
+        400: (reply) => invalid(operation, reply, 400),
+      });
+    },
+
+    retryCollectorInstance(organizationId, fleetId, collectorId) {
+      const operation = "retryCollectorInstance";
+      const url = `${fleetPath(organizationId, fleetId)}/collectors/${encodeURIComponent(collectorId)}/retry`;
+      return call<RetryCollectorInstanceResult>(operation, "POST", url, undefined, {
+        201: (reply) => ({ kind: "retried", version: parse(operation, reply, retryCollectorInstanceReplySchema).version }),
+        404: (reply) => refused(operation, reply, "organization_not_found", "fleet_not_found", "collector_not_found"),
+        409: (reply) => refused(operation, reply, "collector_not_retryable"),
         400: (reply) => invalid(operation, reply, 400),
       });
     },

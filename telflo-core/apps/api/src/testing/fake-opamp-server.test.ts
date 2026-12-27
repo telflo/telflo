@@ -458,14 +458,6 @@ describe("the fake opamp-server's registry", () => {
     ["GET", () => get(publicationUrl(randomUUID()))],
     ["DELETE", () => fetch(publicationUrl(randomUUID()), { method: "DELETE", headers: { authorization: `Bearer ${fake.secret}` } })],
     ["GET a list", () => get(`${fake.url}/api/v1/organizations/${randomUUID()}/publications?configurationId=${randomUUID()}`)],
-    [
-      "DELETE a configuration's",
-      () =>
-        fetch(`${fake.url}/api/v1/organizations/${randomUUID()}/configurations/${randomUUID()}/publications`, {
-          method: "DELETE",
-          headers: { authorization: `Bearer ${fake.secret}` },
-        }),
-    ],
     ["POST", () => publish(aBody(), {}, publicationUrl(randomUUID()))],
   ])("answers %s under an unregistered organization 404 organization_not_found", async (_label, send) => {
     const response = await send();
@@ -497,9 +489,8 @@ describe("the fake opamp-server's in-use publications", () => {
   const remove = (url: string) => fetch(url, { method: "DELETE", headers: { authorization: `Bearer ${fake.secret}` } });
   const inUse = (message: string) => ({ error: { code: "publication_in_use", message } });
 
-  it("refuses to delete a publication marked in use, or its configuration's, deleting nothing, with a documented 409", async () => {
+  it("refuses to delete a publication marked in use, deleting nothing, with a documented 409", async () => {
     const body = aBody();
-    const configurationId = (body.configuration as { id: string }).id;
     const used = randomUUID();
     const unused = randomUUID();
     expect((await publish(body, {}, publicationUrl(registered, used))).status).toBe(201);
@@ -509,18 +500,13 @@ describe("the fake opamp-server's in-use publications", () => {
     const refused = await remove(publicationUrl(registered, used));
     expect(refused.status).toBe(409);
     expect(await refused.json()).toEqual(inUse("A collector group or a collector uses this published version."));
-    const configuration = `${fake.url}/api/v1/organizations/${registered}/configurations/${configurationId}/publications`;
-    const refusedWhole = await remove(configuration);
-    expect(refusedWhole.status).toBe(409);
-    expect(await refusedWhole.json()).toEqual(
-      inUse("A collector group or a collector uses one of the configuration's published versions."),
-    );
     expect((await get(publicationUrl(registered, used))).status).toBe(200);
     expect((await get(publicationUrl(registered, unused))).status).toBe(200);
 
     fake.markPublicationInUse(registered, used, false);
-    expect((await remove(configuration)).status).toBe(204);
+    expect((await remove(publicationUrl(registered, used))).status).toBe(204);
     expect((await get(publicationUrl(registered, used))).status).toBe(404);
+    expect((await get(publicationUrl(registered, unused))).status).toBe(200);
   });
 
   it("marks only a publication the organization holds", async () => {
@@ -584,15 +570,17 @@ describe("the fake opamp-server's reply validation", () => {
   });
 
   it("catches a reply of its own with a status the operation doesn't document", async () => {
+    const url = publicationUrl();
+    await publish(aBody(), {}, url);
     fake.nextFault("malformed_reply");
 
-    const response = await fetch(publicationUrl().replace(/publications\/.*$/, `configurations/${randomUUID()}/publications`), {
+    const response = await fetch(url, {
       method: "DELETE",
       headers: { authorization: `Bearer ${fake.secret}` },
     });
 
     expect(response.status).toBe(200);
-    expect(fake.takeViolations()).toEqual(["deleteConfigurationPublications reply 200: the status isn't documented"]);
+    expect(fake.takeViolations()).toEqual(["deletePublication reply 200: the status isn't documented"]);
   });
 
   it("catches an error reply of its own without the envelope", async () => {

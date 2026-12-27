@@ -105,7 +105,6 @@ const EVERY_OPERATION: [string, OpampServerReplyClass, Call][] = [
   ["getPublication", "L", (c, i) => c.getPublication(i.org, i.publication)],
   ["listPublications", "M", (c, i) => c.listPublications(i.org, { configurationId: i.configuration })],
   ["deletePublication", "S", (c, i) => c.deletePublication(i.org, i.publication)],
-  ["deleteConfigurationPublications", "S", (c, i) => c.deleteConfigurationPublications(i.org, i.configuration)],
   ["getConfigurationUsage", "U", (c, i) => c.getConfigurationUsage(i.org, i.configuration)],
   ["getLimits", "S", (c, i) => c.getLimits(i.org)],
   ["setLimits", "S", (c, i) => c.setLimits(i.org, { maxCollectors: 10, requestsPerMinute: null })],
@@ -139,6 +138,7 @@ const EVERY_OPERATION: [string, OpampServerReplyClass, Call][] = [
   ["getCollectorInstance", "M", (c, i) => c.getCollectorInstance(i.org, i.fleet, i.collector)],
   ["updateCollectorInstance", "M", (c, i) => c.updateCollectorInstance(i.org, i.fleet, i.collector, { name: "renamed" })],
   ["deleteCollectorInstance", "S", (c, i) => c.deleteCollectorInstance(i.org, i.fleet, i.collector)],
+  ["retryCollectorInstance", "S", (c, i) => c.retryCollectorInstance(i.org, i.fleet, i.collector)],
   ["listCollectorInstanceErrors", "L", (c, i) => c.listCollectorInstanceErrors(i.org, i.fleet, i.collector)],
   // The organization variables.
   ["listVariables", "U", (c, i) => c.listVariables(i.org)],

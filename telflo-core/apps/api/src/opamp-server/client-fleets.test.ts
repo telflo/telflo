@@ -976,6 +976,57 @@ describe("collectors", () => {
     expect(await client.deleteCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "collector_not_found" });
   });
 
+  describe("retryCollectorInstance", () => {
+    it("offers a rolled back collector's configuration again: retried, with the next history version", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+      fake.setCollectorState(organizationId, collectorId, { latestHistory: "rolled_back", historyVersion: 2 });
+
+      expect(await client.retryCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "retried", version: 3 });
+      expect(await client.getCollectorInstance(organizationId, fleetId, collectorId)).toMatchObject({ kind: "found" });
+    });
+
+    it("refuses a collector whose latest configuration is neither rolled back nor failed: collector_not_retryable", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+      fake.setCollectorState(organizationId, collectorId, { latestHistory: "served_success" });
+
+      expect(await client.retryCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "collector_not_retryable" });
+    });
+
+    it("is not retryable twice: the first retry's row is offered", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+      fake.setCollectorState(organizationId, collectorId, { latestHistory: "failed" });
+
+      expect(await client.retryCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "retried", version: 2 });
+      expect(await client.retryCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "collector_not_retryable" });
+    });
+
+    it("names what isn't held: organization_not_found, fleet_not_found, collector_not_found", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+
+      expect(await client.retryCollectorInstance(randomUUID(), fleetId, collectorId)).toEqual({ kind: "organization_not_found" });
+      expect(await client.retryCollectorInstance(organizationId, randomUUID(), collectorId)).toEqual({ kind: "fleet_not_found" });
+      expect(await client.retryCollectorInstance(organizationId, fleetId, randomUUID())).toEqual({ kind: "collector_not_found" });
+    });
+
+    it("is invalid for an id that isn't a UUID", async () => {
+      const { organizationId, fleetId } = await aWorld();
+
+      expect(await client.retryCollectorInstance(organizationId, fleetId, "nope")).toMatchObject({ kind: "invalid" });
+      fake.takeViolations();
+    });
+
+    it("throws when a 201 lacks its version", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+      fake.setCollectorState(organizationId, collectorId, { latestHistory: "rolled_back" });
+      fake.nextFault("malformed_reply");
+
+      await expect(client.retryCollectorInstance(organizationId, fleetId, collectorId)).rejects.toThrow(
+        "The opamp-server's reply to retryCollectorInstance (201) didn't match its schema at: version.",
+      );
+      fake.takeViolations(); // the malformed reply's
+    });
+  });
+
   it("lists a collector's errors newest first, paged", async () => {
     const { organizationId, fleetId, collectorId } = await aWorld();
     clock += MINUTE;

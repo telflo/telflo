@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { startFakeOpampServer, type FakeOpampServer } from "./fake-opamp-server.js";
 import { AFTER_LATEST_INSTANT, EARLIEST_INSTANT } from "./fake-opamp-server-fleets.js";
 
-// The fake opamp-server's fleet model: each of its 25 operations answered as
+// The fake opamp-server's fleet model: each of its 26 operations answered as
 // the contract documents and the Go server answers, through a plain HTTP
 // client, every request and reply checked against
 // vendor/opamp-server/openapi.yaml (afterEach reads the violations, so an
@@ -203,7 +203,7 @@ type Request = [method: string, path: string, body?: unknown];
 
 const fleetPath = (i: Ids) => `/organizations/${i.org}/fleets/${i.fleet}`;
 
-/** Each of the 25 operations, as a valid request naming `ids`. */
+/** Each of the 26 operations, as a valid request naming `ids`. */
 const OPERATIONS: [string, (i: Ids) => Request][] = [
   ["getConfigurationUsage", (i) => ["GET", `/organizations/${i.org}/configurations/${i.configuration}/usage`]],
   ["getLimits", (i) => ["GET", `/organizations/${i.org}/limits`]],
@@ -235,6 +235,7 @@ const OPERATIONS: [string, (i: Ids) => Request][] = [
   ["getCollectorInstance", (i) => ["GET", `${fleetPath(i)}/collectors/${i.collector}`]],
   ["updateCollectorInstance", (i) => ["PATCH", `${fleetPath(i)}/collectors/${i.collector}`, { name: "renamed" }]],
   ["deleteCollectorInstance", (i) => ["DELETE", `${fleetPath(i)}/collectors/${i.collector}`]],
+  ["retryCollectorInstance", (i) => ["POST", `${fleetPath(i)}/collectors/${i.collector}/retry`]],
   ["listCollectorInstanceErrors", (i) => ["GET", `${fleetPath(i)}/collectors/${i.collector}/errors`]],
 ];
 
@@ -250,8 +251,8 @@ const randomIds = (): Ids => ({
 const send = <T = ErrorBody>([method, path, body]: Request) => call<T>(method, path, body);
 
 describe("the fleet model's tenancy and check order", () => {
-  it("serves all 25 operations", () => {
-    expect(OPERATIONS).toHaveLength(25);
+  it("serves all 26 operations", () => {
+    expect(OPERATIONS).toHaveLength(26);
   });
 
   it.each(OPERATIONS)("answers %s under an unregistered organization 404 organization_not_found", async (_id, request) => {
@@ -1538,6 +1539,30 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
     expect(fleet.body.summary).toMatchObject({ collectors: 3, rolledBack: 2, inSync: 1, failed: 0 });
   });
 
+  it("retry flips a rolled back or failed collector to offered, as the next version, and refuses any other with 409", async () => {
+    const organizationId = await anOrganization();
+    const { fleet } = await aFleet(organizationId);
+    const retry = (collectorId: string) =>
+      call<{ version?: number; error?: { code: string } }>(
+        "POST",
+        `/organizations/${organizationId}/fleets/${fleet.id}/collectors/${collectorId}/retry`,
+      );
+    const rolledBack = fake.enrollCollector(organizationId, fleet.id);
+    const failed = fake.enrollCollector(organizationId, fleet.id);
+    const inSync = fake.enrollCollector(organizationId, fleet.id);
+    const none = fake.enrollCollector(organizationId, fleet.id);
+    fake.setCollectorState(organizationId, rolledBack.id, { latestHistory: "rolled_back", historyVersion: 2 });
+    fake.setCollectorState(organizationId, failed.id, { latestHistory: "failed" });
+    fake.setCollectorState(organizationId, inSync.id, { latestHistory: "served_success" });
+
+    expect(await retry(rolledBack.id)).toMatchObject({ status: 201, body: { version: 3 } });
+    expect(await retry(failed.id)).toMatchObject({ status: 201, body: { version: 2 } });
+    expect(await retry(rolledBack.id)).toMatchObject({ status: 409, body: { error: { code: "collector_not_retryable" } } });
+    expect(await retry(inSync.id)).toMatchObject({ status: 409, body: { error: { code: "collector_not_retryable" } } });
+    expect(await retry(none.id)).toMatchObject({ status: 409, body: { error: { code: "collector_not_retryable" } } });
+    expect(await retry(randomUUID())).toMatchObject({ status: 404, body: { error: { code: "collector_not_found" } } });
+  });
+
   it("derives drift from hashes: unassigned, pending, inSync, drifted, failed; a pin wins over the group", async () => {
     const organizationId = await anOrganization();
     const created = await aFleet(organizationId);
@@ -1959,7 +1984,7 @@ describe("the fleet model's usage and the in-use refusal", () => {
     });
   });
 
-  it("refuses deleting a published version a group is assigned or a collector pinned to, or its configuration's, deleting nothing", async () => {
+  it("refuses deleting a published version a group is assigned or a collector pinned to, deleting nothing", async () => {
     const organizationId = await anOrganization();
     const created = await aFleet(organizationId);
     const fleetId = created.fleet.id;
@@ -1967,30 +1992,25 @@ describe("the fleet model's usage and the in-use refusal", () => {
     const sibling = await aPublication(organizationId, { configurationId: publication.configurationId, number: 2 });
     const collector = fake.enrollCollector(organizationId, fleetId);
     const remove = `/organizations/${organizationId}/publications/${publication.id}`;
-    const removeAll = `/organizations/${organizationId}/configurations/${publication.configurationId}/publications`;
     const group = `/organizations/${organizationId}/fleets/${fleetId}/groups/${created.defaultGroup.id}`;
     const pinPath = `/organizations/${organizationId}/fleets/${fleetId}/collectors/${collector.id}`;
 
     await call("PATCH", group, { assignedPublicationId: publication.id });
     const before = fake.snapshotOf(organizationId);
-    for (const path of [remove, removeAll]) {
-      const refused = await call("DELETE", path);
-      expect([refused.status, code(refused)]).toEqual([409, "publication_in_use"]);
-    }
+    const refused = await call("DELETE", remove);
+    expect([refused.status, code(refused)]).toEqual([409, "publication_in_use"]);
     expect(fake.snapshotOf(organizationId)).toEqual(before);
 
     await call("PATCH", group, { assignedPublicationId: null });
     await call("PATCH", pinPath, { pin: { kind: "publication", id: publication.id } });
     expect((await call("DELETE", remove)).status).toBe(409);
-    expect((await call("DELETE", removeAll)).status).toBe(409);
 
     await call("PATCH", pinPath, { pin: null });
     fake.setCollectorState(organizationId, collector.id, { served: { kind: "publication", id: publication.id } });
     expect((await call("DELETE", remove)).status).toBe(204);
     const read = await call<Collector>("GET", pinPath);
     expect(read.body.served).toEqual({ kind: null, id: null, sha256: publication.sha256, at: at(0) });
-    expect((await call("DELETE", removeAll)).status).toBe(204);
-    expect((await call("GET", `/organizations/${organizationId}/publications/${sibling.id}`)).status).toBe(404);
+    expect((await call("GET", `/organizations/${organizationId}/publications/${sibling.id}`)).status).toBe(200);
   });
 
   it("keeps a published version in use while an archived fleet's group is assigned it (archived fleets count)", async () => {
@@ -2011,13 +2031,8 @@ describe("the fleet model's usage and the in-use refusal", () => {
       publications: [{ id: publication.id, groups: [{ fleetId: created.fleet.id, groupId: group.body.id }], pinnedCollectors: 0 }],
     });
     const before = fake.snapshotOf(organizationId);
-    for (const path of [
-      `/organizations/${organizationId}/publications/${publication.id}`,
-      `/organizations/${organizationId}/configurations/${publication.configurationId}/publications`,
-    ]) {
-      const refused = await call("DELETE", path);
-      expect([refused.status, code(refused)]).toEqual([409, "publication_in_use"]);
-    }
+    const refused = await call("DELETE", `/organizations/${organizationId}/publications/${publication.id}`);
+    expect([refused.status, code(refused)]).toEqual([409, "publication_in_use"]);
     expect(fake.snapshotOf(organizationId)).toEqual(before);
   });
 
