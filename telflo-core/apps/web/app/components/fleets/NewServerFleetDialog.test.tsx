@@ -256,7 +256,7 @@ describe("NewServerFleetDialog", () => {
     expect(created.requests[0]).not.toHaveProperty("configRollback");
   });
 
-  it("shows no rollback line while the read is pending or after it fails, and creates without waiting", async () => {
+  it("shows no rollback line while the read is pending, and creates without waiting", async () => {
     vi.mocked(apiClient.getOrganizationSettings).mockImplementation(() => new Promise(() => undefined));
     const created = serveCreates("created");
     const { user } = await renderDialog();

@@ -65,7 +65,7 @@ describe("NewKubernetesFleetDialog", () => {
     expect(requests[0]).not.toHaveProperty("configRollback");
   });
 
-  it("shows no rollback line while the read is pending or after it fails, and still creates", async () => {
+  it("shows no rollback line while the read is pending, and still creates", async () => {
     vi.mocked(apiClient.getOrganizationSettings).mockImplementation(() => new Promise(() => undefined));
     const requests = serveCreates();
     const { user } = await renderDialog();
