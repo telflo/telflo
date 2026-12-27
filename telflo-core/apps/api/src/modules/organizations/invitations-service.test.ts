@@ -83,6 +83,7 @@ function buildHarness() {
       findSettings: notUsed(),
       findSettingsForShare: notUsed(),
       setPublicInstallLinks: notUsed(),
+      setConfigRollback: notUsed(),
       rename: notUsed(),
       setLogo: notUsed(),
       findLogo: notUsed(),

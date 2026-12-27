@@ -147,6 +147,7 @@ export {
   OrganizationResponseSchema,
   OrganizationRoleSchema,
   OrganizationSchema,
+  OrganizationSettingsChangeSchema,
   OrganizationSettingsSchema,
   OrganizationTypeSchema,
 } from "./organizations.js";
@@ -161,6 +162,7 @@ export type {
   OrganizationResponse,
   OrganizationRole,
   OrganizationSettings,
+  OrganizationSettingsChange,
   OrganizationType,
 } from "./organizations.js";
 export { imageTypeOf, ORGANIZATION_LOGO_MAXIMUM_BYTES, ORGANIZATION_LOGO_TYPES } from "./images.js";

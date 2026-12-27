@@ -3985,8 +3985,8 @@ describe("the Helm install's reads", () => {
 
   it("updateOrganizationSettings patches the organization's settings path with the value and the CSRF header, and parses the reply", async () => {
     const route = `PATCH /api/v1/organizations/${GROUP_ID}/settings`;
-    serve({ [route]: () => ({ status: 200, body: { publicInstallLinks: false } }) });
-    expect(await client.updateOrganizationSettings(GROUP_ID, { publicInstallLinks: false })).toEqual({ publicInstallLinks: false });
+    serve({ [route]: () => ({ status: 200, body: { publicInstallLinks: false, configRollback: "telflo_rollback" } }) });
+    expect(await client.updateOrganizationSettings(GROUP_ID, { publicInstallLinks: false })).toEqual({ publicInstallLinks: false, configRollback: "telflo_rollback" });
     const [request] = api.seen(route);
     expect(request!.body).toEqual({ publicInstallLinks: false });
     expect(request!.headers["x-telflo-csrf"]).toBe("1");
@@ -3997,11 +3997,21 @@ describe("the Helm install's reads", () => {
     });
   });
 
+  it("updateOrganizationSettings sends only the rollback mode it is given", async () => {
+    const route = `PATCH /api/v1/organizations/${GROUP_ID}/settings`;
+    serve({ [route]: () => ({ status: 200, body: { publicInstallLinks: true, configRollback: "no_rollback" } }) });
+    expect(await client.updateOrganizationSettings(GROUP_ID, { configRollback: "no_rollback" })).toEqual({
+      publicInstallLinks: true,
+      configRollback: "no_rollback",
+    });
+    expect(api.seen(route)[0]!.body).toEqual({ configRollback: "no_rollback" });
+  });
+
   it("getOrganizationSettings gets the organization's settings path with no CSRF header, and parses them strictly", async () => {
-    serve({ [SETTINGS]: () => ({ status: 200, body: { publicInstallLinks: false } }) });
-    expect(await client.getOrganizationSettings(GROUP_ID)).toEqual({ publicInstallLinks: false });
+    serve({ [SETTINGS]: () => ({ status: 200, body: { publicInstallLinks: false, configRollback: "telflo_rollback" } }) });
+    expect(await client.getOrganizationSettings(GROUP_ID)).toEqual({ publicInstallLinks: false, configRollback: "telflo_rollback" });
     expect(api.seen(SETTINGS)[0]!.headers["x-telflo-csrf"]).toBeUndefined();
-    serve({ [SETTINGS]: () => ({ status: 200, body: { publicInstallLinks: true, other: 1 } }) });
+    serve({ [SETTINGS]: () => ({ status: 200, body: { publicInstallLinks: true, configRollback: "telflo_rollback", other: 1 } }) });
     await expect(client.getOrganizationSettings(GROUP_ID)).rejects.toMatchObject({ code: "unexpected_response" });
   });
 });

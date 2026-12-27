@@ -318,6 +318,26 @@ describe("the fleet routes", () => {
 
   // -------------------------------------------------------------------------
 
+  it("creates a fleet with the organization's rollback mode: sent to the opamp-server, and in the reply", async () => {
+    const { organizationId, admin } = await team();
+    await ownerDb
+      .updateTable("organizations")
+      .set({ config_rollback_mode: "supervisor_rollback" })
+      .where("id", "=", organizationId)
+      .execute();
+
+    const create = await send(admin, "POST", fleetsPath(organizationId), {
+      label: "supervised",
+      type: "server",
+      rotateExpiresAt: tomorrow(),
+    });
+    expect(create.statusCode).toBe(201);
+    expect(create.json<CreatedBody>().fleet.configRollback).toBe("supervisor_rollback");
+    expect(calls.filter((call) => call.operation === "createFleet").at(-1)?.args[1]).toMatchObject({
+      configRollback: "supervisor_rollback",
+    });
+  });
+
   describe.each(["admin", "contributor"] as const)("for a %s (every member)", (role) => {
     it("creates a fleet (201, no-store, both bearers once), lists it, reads it, renames and archives it, and deletes it", async () => {
       const { organizationId, admin, contributor } = await team();

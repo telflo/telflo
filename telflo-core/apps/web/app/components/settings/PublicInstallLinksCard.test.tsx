@@ -71,7 +71,7 @@ beforeEach(() => {
 describe("PublicInstallLinksCard", () => {
   it("shows an admin the switch, on by default, named and described by the card's words; turning it off sends the PATCH and toasts", async () => {
     seed(ADMIN);
-    const get = vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true });
+    const get = vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
     const saved = held<OrganizationSettings>();
     const patch = vi.spyOn(apiClient, "updateOrganizationSettings").mockImplementation(() => saved.promise);
     const success = vi.spyOn(toast, "success");
@@ -93,12 +93,12 @@ describe("PublicInstallLinksCard", () => {
     expect(toggle()).toBeDisabled();
     await user.click(toggle());
     expect(patch).toHaveBeenCalledTimes(1);
-    await act(async () => saved.resolve({ publicInstallLinks: false }));
+    await act(async () => saved.resolve({ publicInstallLinks: false, configRollback: "telflo_rollback" }));
     expect(toggle()).not.toBeChecked();
     expect(toggle()).toBeEnabled();
     expect(success).toHaveBeenCalledWith(LINKS_TURNED_OFF_MESSAGE);
 
-    patch.mockResolvedValue({ publicInstallLinks: true });
+    patch.mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
     await user.click(toggle());
     await waitFor(() => expect(toggle()).toBeChecked());
     expect(success).toHaveBeenLastCalledWith(LINKS_TURNED_ON_MESSAGE);
@@ -106,7 +106,7 @@ describe("PublicInstallLinksCard", () => {
 
   it("shows a contributor the switch disabled with Only an admin can change this., its description too; nothing sent", async () => {
     seed(CONTRIBUTOR);
-    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: false });
+    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: false, configRollback: "telflo_rollback" });
     const patch = vi.spyOn(apiClient, "updateOrganizationSettings");
     const user = renderCard();
     await waitFor(() => expect(toggle()).not.toBeChecked());
@@ -119,7 +119,7 @@ describe("PublicInstallLinksCard", () => {
 
   it("keeps the value on a refused change, toasting the API's words; an admin's role gone revalidates the layout", async () => {
     seed(ADMIN);
-    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true });
+    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
     const words = "Only an admin can change this organization.";
     vi.spyOn(apiClient, "updateOrganizationSettings").mockRejectedValueOnce(new ApiError("organization_admin_required", words, { status: 403 }));
     const error = vi.spyOn(toast, "error");
@@ -139,7 +139,7 @@ describe("PublicInstallLinksCard", () => {
 
   it('shows a failed read with "Try again", which reads again', async () => {
     seed(ADMIN);
-    const get = vi.spyOn(apiClient, "getOrganizationSettings").mockRejectedValueOnce(new Error("network")).mockResolvedValue({ publicInstallLinks: true });
+    const get = vi.spyOn(apiClient, "getOrganizationSettings").mockRejectedValueOnce(new Error("network")).mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
     const user = renderCard();
     expect(await screen.findByText(SETTINGS_LOAD_FAILED_MESSAGE)).toBeInTheDocument();
     expect(screen.queryByRole("switch")).toBeNull();
@@ -154,13 +154,13 @@ describe("PublicInstallLinksCard", () => {
     const get = vi
       .spyOn(apiClient, "getOrganizationSettings")
       .mockImplementationOnce(() => first.promise)
-      .mockResolvedValue({ publicInstallLinks: false });
+      .mockResolvedValue({ publicInstallLinks: false, configRollback: "telflo_rollback" });
     renderCard();
     await waitFor(() => expect(get).toHaveBeenCalledWith(ADMIN.id, expect.anything()));
     act(() => seed(CONTRIBUTOR));
     await waitFor(() => expect(get).toHaveBeenCalledWith(CONTRIBUTOR.id, expect.anything()));
     await waitFor(() => expect(toggle()).not.toBeChecked());
-    await act(async () => first.resolve({ publicInstallLinks: true }));
+    await act(async () => first.resolve({ publicInstallLinks: true, configRollback: "telflo_rollback" }));
     expect(toggle()).not.toBeChecked();
     expect(toggle()).toBeDisabled();
   });

@@ -266,7 +266,7 @@ import {
  * trail.
  */
 export interface FleetsTransaction {
-  organization: Pick<IActiveOrganizationRepository, "findActive" | "findActiveForShare" | "findSettingsForShare">;
+  organization: Pick<IActiveOrganizationRepository, "findActive" | "findActiveForShare" | "findSettings" | "findSettingsForShare">;
   audit: IAuditRepository;
   /** The person's configurations (another member's draft is not one): a fleet usage's configuration. */
   configurations: Pick<IConfigurationRepository, "find">;
@@ -1549,9 +1549,13 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       if (request.rotateExpiresAt !== null && !isAfter(request.rotateExpiresAt, now())) throw invalidTime("rotateExpiresAt");
       // The browser's id makes a retry safe; else the platform's.
       const ids = { organizationId: actor.context.organizationId, fleetId: request.id?.toLowerCase() ?? randomUUID() };
-      // The name to register under, read committed (no lock across a call).
-      const organization = await withTransaction(actor.context, (transaction) => transaction.organization.findActive());
-      if (!organization) throw organizationNotFound();
+      // The name to register under and the rollback mode the fleet takes, read committed (no lock across a call), in one transaction.
+      const read = await withTransaction(actor.context, async (transaction) => ({
+        organization: await transaction.organization.findActive(),
+        settings: await transaction.organization.findSettings(),
+      }));
+      const { organization, settings } = read;
+      if (!organization || !settings) throw organizationNotFound();
       return admitted(actor, "bearer", async () => {
         const ensured = await call("ensureOrganization", ids, () =>
           ensureOrganization(opampServer, { id: organization.id, name: organization.name }),
@@ -1562,8 +1566,7 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
             id: ids.fleetId,
             label: request.label,
             type: request.type,
-            // Until the organization's setting is read (a later task), every fleet takes the default.
-            configRollback: "telflo_rollback",
+            configRollback: settings.configRollback,
             rotateExpiresAt: request.rotateExpiresAt,
             actor: opampActorOf(actor),
           }),

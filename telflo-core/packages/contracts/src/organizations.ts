@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FleetConfigRollbackSchema } from "./config-rollback.js";
 import type { RegistrationMode } from "./site.js";
 
 /** The limit, after trimming. The database allows 300, for personal names. */
@@ -74,15 +75,31 @@ export type OrganizationResponse = z.infer<typeof OrganizationResponseSchema>;
 
 /**
  * An organization's settings: whether its public install links (Linux Quick
- * Deploy and Helm values links) are on, true by default.
+ * Deploy and Helm values links) are on, true by default, and the config
+ * rollback mode its new fleets take, `telflo_rollback` by default.
  *
  *   GET   /api/v1/organizations/{organizationId}/settings   → OrganizationSettingsSchema (any member)
- *   PATCH /api/v1/organizations/{organizationId}/settings   OrganizationSettingsSchema → OrganizationSettingsSchema
+ *   PATCH /api/v1/organizations/{organizationId}/settings   OrganizationSettingsChangeSchema → OrganizationSettingsSchema
  *         (an admin; `organization_admin_required` otherwise)
  */
-export const OrganizationSettingsSchema = z.object({ publicInstallLinks: z.boolean() }).strict();
+export const OrganizationSettingsSchema = z
+  .object({ publicInstallLinks: z.boolean(), configRollback: FleetConfigRollbackSchema })
+  .strict();
 
 export type OrganizationSettings = z.infer<typeof OrganizationSettingsSchema>;
+
+/**
+ * The PATCH's body: the settings to change, each optional, at least one. A
+ * setting left out is left as it is.
+ */
+export const OrganizationSettingsChangeSchema = z
+  .object({ publicInstallLinks: z.boolean().optional(), configRollback: FleetConfigRollbackSchema.optional() })
+  .strict()
+  .refine((change) => change.publicInstallLinks !== undefined || change.configRollback !== undefined, {
+    message: "Name publicInstallLinks or configRollback.",
+  });
+
+export type OrganizationSettingsChange = z.infer<typeof OrganizationSettingsChangeSchema>;
 
 /**
  * A member of the active organization, as the Permissions page lists them.

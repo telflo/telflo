@@ -186,6 +186,7 @@ import {
   type MembersResponse,
   type OrganizationResponse,
   type OrganizationSettings,
+  type OrganizationSettingsChange,
   type PasswordReset,
   type PasswordResetRequest,
   type PinCollectorsRequest,
@@ -887,13 +888,13 @@ export function getOrganizationSettings(organizationId: string, options: { signa
 }
 
 /**
- * Turns the organization's public install links on or off (a write, CSRF; an
- * admin's: `organization_admin_required` otherwise). Answers the settings as
- * saved.
+ * Changes the organization's settings it names: the public install links on
+ * or off, the rollback mode new fleets take (a write, CSRF; an admin's:
+ * `organization_admin_required` otherwise). Answers all the settings as saved.
  */
 export function updateOrganizationSettings(
   organizationId: string,
-  request: OrganizationSettings,
+  request: OrganizationSettingsChange,
   options: { signal?: AbortSignal } = {},
 ): Promise<OrganizationSettings> {
   return send("PATCH", `/api/v1/organizations/${encodeURIComponent(organizationId)}/settings`, request, OrganizationSettingsSchema, {

@@ -1,3 +1,4 @@
+import type { FleetConfigRollback } from "@telflo/contracts";
 import { sql, type Kysely, type Selectable, type Transaction } from "kysely";
 import type {
   Database,
@@ -46,10 +47,12 @@ export interface OrganizationLogo {
 
 /**
  * An organization's settings: whether its public install links (Linux Quick
- * Deploy and Helm values links) work.
+ * Deploy and Helm values links) work, and the config rollback mode its new
+ * fleets take.
  */
 export interface OrganizationSettings {
   publicInstallLinks: boolean;
+  configRollback: FleetConfigRollback;
 }
 
 export interface CreatePersonalOrganizationInput {
@@ -356,6 +359,8 @@ export interface IActiveOrganizationRepository {
   findSettingsForShare(): Promise<OrganizationSettings | undefined>;
   /** Sets the "Public install links" switch. False, and nothing changed, when it is soft-deleted. */
   setPublicInstallLinks(enabled: boolean): Promise<boolean>;
+  /** Sets the rollback mode new fleets take. False, and nothing changed, when it is soft-deleted. */
+  setConfigRollback(mode: FleetConfigRollback): Promise<boolean>;
   /** Renames it. Undefined when it is soft-deleted; a clash throws OrganizationNameTakenError. */
   rename(name: string): Promise<Organization | undefined>;
   /**
@@ -397,9 +402,14 @@ export function createActiveOrganizationRepository(
   const scope = createOrganizationScope(transaction, context);
   const live = () => scope.selectFrom("organizations").selectAll().where("deleted_at", "is", null);
   const liveSettings = () =>
-    scope.selectFrom("organizations").select("public_install_links_enabled").where("deleted_at", "is", null);
-  const toSettings = (row: { public_install_links_enabled: boolean } | undefined): OrganizationSettings | undefined =>
-    row ? { publicInstallLinks: row.public_install_links_enabled } : undefined;
+    scope
+      .selectFrom("organizations")
+      .select(["public_install_links_enabled", "config_rollback_mode"])
+      .where("deleted_at", "is", null);
+  const toSettings = (
+    row: { public_install_links_enabled: boolean; config_rollback_mode: FleetConfigRollback } | undefined,
+  ): OrganizationSettings | undefined =>
+    row ? { publicInstallLinks: row.public_install_links_enabled, configRollback: row.config_rollback_mode } : undefined;
 
   return {
     async findActive(): Promise<Organization | undefined> {
@@ -428,6 +438,14 @@ export function createActiveOrganizationRepository(
     async setPublicInstallLinks(enabled: boolean): Promise<boolean> {
       const result = await scope
         .updateTable("organizations", { public_install_links_enabled: enabled, updated_at: new Date() })
+        .where("deleted_at", "is", null)
+        .executeTakeFirst();
+      return result.numUpdatedRows > 0n;
+    },
+
+    async setConfigRollback(mode: FleetConfigRollback): Promise<boolean> {
+      const result = await scope
+        .updateTable("organizations", { config_rollback_mode: mode, updated_at: new Date() })
         .where("deleted_at", "is", null)
         .executeTakeFirst();
       return result.numUpdatedRows > 0n;
