@@ -680,9 +680,9 @@ test("the bulk pin's Version and Variable group both start at Leave as is: Pin w
   await expect(variableGroupCell(page, "vg-000")).toHaveText(variableGroup.name);
   await expect(variableGroupCell(page, "vg-002")).toHaveText("Organization values");
 
-  // Follow each collector's group: null.
+  // Follow group assignment: null.
   await openBulkPin();
-  await choose(page, dialog, "Variable group", "Follow each collector's group");
+  await choose(page, dialog, "Variable group", "Follow group assignment");
   const followed = await pin("2 collectors follow their group's variable group.");
   expect(followed).toEqual({ collectorIds: expect.any(Array), pinnedVariableGroupId: null });
   expect(await pinnedVariableGroups()).toEqual([null, null, null]);
@@ -700,9 +700,9 @@ test("the bulk pin's Version and Variable group both start at Leave as is: Pin w
   expect(await pinnedVariableGroups()).toEqual([variableGroup.id, variableGroup.id, null]);
   expect((await collectorThroughApi(page, organizationId, fleetId, third!.id)).pin).toBeNull();
 
-  // The Version alone to Follow each collector's group: the pin null, no variable group field; today's toast.
+  // The Version alone to Follow group assignment: the pin null, no variable group field; today's toast.
   await openBulkPin();
-  await choose(page, dialog, "Published version", "Follow each collector's group");
+  await choose(page, dialog, "Published version", "Follow group assignment");
   const unpinned = await pin("Unpinned 2 collectors.");
   expect(unpinned).toEqual({ collectorIds: expect.any(Array), pin: null });
   expect(Object.hasOwn(unpinned, "pinnedVariableGroupId")).toBe(false);

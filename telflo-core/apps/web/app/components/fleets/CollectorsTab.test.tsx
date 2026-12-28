@@ -924,7 +924,7 @@ describe("CollectorsTab's selection bar and bulk actions", () => {
     const reads = getCollectors.mock.calls.length;
 
     await user.click(within(dialog).getByRole("combobox", { name: "Published version" }));
-    await user.click(await screen.findByRole("option", { name: "Follow each collector's group" }));
+    await user.click(await screen.findByRole("option", { name: "Follow group assignment" }));
     await user.click(within(dialog).getByRole("button", { name: "Pin 2" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -987,7 +987,7 @@ describe("CollectorsTab's selection bar and bulk actions", () => {
     const dialog = await screen.findByRole("dialog", { name: "Pin collectors" });
     expect(dialog).not.toHaveTextContent(/couldn't be read|import/);
     await user.click(within(dialog).getByRole("combobox", { name: "Published version" }));
-    expect(await screen.findByRole("option", { name: "Follow each collector's group" })).not.toHaveAttribute("aria-disabled");
+    expect(await screen.findByRole("option", { name: "Follow group assignment" })).not.toHaveAttribute("aria-disabled");
   });
 
   it("pauses the polls while a bulk dialog is open", async () => {
@@ -1428,7 +1428,7 @@ describe("CollectorsTab's focus as a dialog closes", () => {
     await user.click(within(bar()).getByRole("button", { name: "Pin selected collectors" }));
     const dialog = await screen.findByRole("dialog", { name: "Pin collectors" });
     await user.click(within(dialog).getByRole("combobox", { name: "Published version" }));
-    await user.click(await screen.findByRole("option", { name: "Follow each collector's group" }));
+    await user.click(await screen.findByRole("option", { name: "Follow group assignment" }));
     await user.click(within(dialog).getByRole("button", { name: "Pin 2" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

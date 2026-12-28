@@ -50,13 +50,13 @@ import {
  *
  * - The collectors are the grid's selection.
  * - **Two choices**, both starting at "Leave as is": **Version** — "Leave
- *   as is", "Follow each collector's group" (unpins), "A published version"
+ *   as is", "Follow group assignment" (unpins), "A published version"
  *   (the picker, `CollectorPinPicker.tsx`); **Variable group** — "Leave as
- *   is", "Follow each collector's group" (clears the pinned variable
+ *   is", "Follow group assignment" (clears the pinned variable
  *   group), or one of the organization's variable groups (read at the
  *   opening, `VariableGroupChoice`). Pin is enabled once either moves off
  *   "Leave as is" (a version chosen complete). The request carries only the
- *   choices moved: "Follow each collector's group" is a null, "Leave as is"
+ *   choices moved: "Follow group assignment" is a null, "Leave as is"
  *   a field left out (`pin`, `pinnedVariableGroupId`).
  * - **"Variables used"** (the group dialogs' part, `VariableGroupChoice`'s
  *   `VariablesUsed`): for "A published version", the chosen version's
@@ -114,12 +114,12 @@ export function pinnedWords(pinned: number, unpinned: boolean, gone: number): st
   return `${done} ${gone} ${gone === 1 ? "was" : "were"} deleted meanwhile.`;
 }
 
-/** "Leave as is" and "Follow each collector's group": both choices' fixed item values, never an id. */
+/** "Leave as is" and "Follow group assignment": both choices' fixed item values, never an id. */
 export const LEAVE_CHOICE = "leave";
 export const FOLLOW_CHOICE = "follow";
 
 export const LEAVE_WORDS = "Leave as is";
-export const FOLLOW_EACH_WORDS = "Follow each collector's group";
+export const FOLLOW_EACH_WORDS = "Follow group assignment";
 
 /** The Version choice: left as is, each collector following its group's, or a published version. */
 type BulkPinChoice = typeof LEAVE_CHOICE | typeof FOLLOW_CHOICE | "version";
@@ -367,7 +367,7 @@ function BulkPinSession({
             <DialogTitle>Pin collectors</DialogTitle>
             <DialogDescription>
               Pin the {count === 1 ? "selected collector" : `${count} selected collectors`} to a published version, a variable group,
-              or both; “Follow each collector's group” clears that pin, and “Leave as is” keeps each collector's. A pinned version
+              or both; “Follow group assignment” clears that pin, and “Leave as is” keeps each collector's. A pinned version
               wins over the group's; a pinned variable group's overrides come first, then the group's variable group's.
             </DialogDescription>
           </DialogHeader>
