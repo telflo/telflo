@@ -5,8 +5,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/comp
 /*
  * A published version as "{configurationName} @v{n}", linked to the
  * editor's version: one component for the Groups tab's Published
- * version, the Collectors grid's Version and the details' Target Version
- * and Effective Version (and the group's details).
+ * version, the Collectors grid's Target Version and Effective Version, the
+ * details' Target Version and Effective Version (and the group's details).
  *
  * - The name is a span of its own, then a real " " and `@v{n}`, so the
  *   link's text and accessible name are "{configurationName} @v{n}" in every
@@ -31,10 +31,6 @@ export interface PublishedVersionLinkProps {
 
 const LINK_CLASS =
   "text-[13px] text-brand hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
-
-/** The link's look without its size, for a version named inside smaller text (the grid's Effective line). */
-export const COMPACT_LINK_CLASS =
-  "text-brand hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
 
 /** The editor's route for a version, its ids encoded. */
 export function editorPathOf(version: Pick<PublishedVersion, "configurationId" | "versionId">): string {

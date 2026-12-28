@@ -230,7 +230,7 @@ test("sorts by name and by last seen, each header alternating ascending and desc
   await expectNames(page, ["sort-b", "sort-c", "sort-a"]);
   // Status follows the liveness: seen 3 minutes ago, Unknown; Last seen the time alone.
   await expect(collectorRow(page, "sort-b").locator("td").nth(5)).toHaveText("Unknown (unknown: last seen 2–5 minutes ago)");
-  await expect(collectorRow(page, "sort-b").locator("td").nth(8)).toHaveText(/^3 minutes ago \(/);
+  await expect(collectorRow(page, "sort-b").locator("td").nth(9)).toHaveText(/^3 minutes ago \(/);
   await readAfter(page, () => lastSeenHeader.getByRole("button").click());
   await expect(lastSeenHeader).toHaveAttribute("aria-sort", "descending");
   await expectNames(page, ["sort-a", "sort-c", "sort-b"]);
@@ -264,16 +264,16 @@ test("a collector's details: its rows, attributes and error history, no imported
   await status.hover();
   await expect(page.getByRole("tooltip")).toHaveText("online: seen in the last minute");
   await expect(collectorRow(page, name).locator("td").nth(6)).toHaveText(/^Nothing assigned \(nothing assigned: no pin, /);
-  await expect(collectorRow(page, name).locator("td").nth(8).locator("[aria-hidden='true']")).toHaveCount(0);
+  await expect(collectorRow(page, name).locator("td").nth(9).locator("[aria-hidden='true']")).toHaveCount(0);
   // Dismissed (Radix keeps a hovered tooltip open while the pointer may be on its way to it).
   await page.keyboard.press("Escape");
   await expect(page.getByRole("tooltip")).toBeHidden();
 
-  // Nothing sent: the grid's Version dash says so on hover, a tooltip in fixed words.
+  // Nothing assigned: the grid's Target Version dash says so on hover, a tooltip in fixed words.
   const version = collectorRow(page, name).locator("td").nth(7).locator("[tabindex='0']");
-  await expect(version).toHaveText("— (Nothing sent yet: it runs its own file.)");
+  await expect(version).toHaveText("— (Nothing assigned: no pin, and no published version on its group.)");
   await version.hover();
-  await expect(page.getByRole("tooltip")).toHaveText("Nothing sent yet: it runs its own file.");
+  await expect(page.getByRole("tooltip")).toHaveText("Nothing assigned: no pin, and no published version on its group.");
 
   await collectorRow(page, name).getByRole("button", { name, exact: true }).click();
   const details = page.getByRole("dialog", { name });

@@ -38,9 +38,9 @@ release's images, Helm chart and Compose install are on its
   Version drift.
 - A collector's **Effective Version** is what it actually runs: after a
   rollback, the version it went back to, while Target Version still
-  names the one assigned. The collectors grid shows "Effective: v<n>"
-  under Version when the two differ, and the Version tooltip now says it
-  is the last version sent. The API's collector replies carry it as
+  names the one assigned. The collectors grid's Version column becomes
+  two, Target Version and Effective Version, each with its meaning as
+  its tooltip. The API's collector replies carry it as
   `effective.publishedVersionId` and `effective.version`.
 - **Retry configuration**, a button in a collector's details for a Rolled
   back or Failed collector, sends it the configuration again

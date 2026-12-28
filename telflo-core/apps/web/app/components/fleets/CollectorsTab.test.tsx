@@ -1500,8 +1500,8 @@ describe("CollectorsTab's privacy", () => {
     const canaries = [name, groupName, label, address];
     for (const text of canaries) expectNoAttributeHolds(text);
     const table = screen.getByRole("table");
-    // Each row's Status, Configuration, Version and Last seen.
-    for (const text of canaries) expect(await expectNoAttributeHoldsInOpenTooltips(text, table)).toBe(12);
+    // Each row's Status, Configuration, Target Version, Effective Version and Last seen.
+    for (const text of canaries) expect(await expectNoAttributeHoldsInOpenTooltips(text, table)).toBe(15);
 
     await user.click(checkbox(`Select ${name}`));
     await user.click(filter());
