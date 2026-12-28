@@ -244,7 +244,7 @@ describe("CollectorsTable's columns", () => {
       expect(collectorConfigurationMeaning("inSync")).toBe(`in sync: ${DRIFT_MEANINGS.inSync}`);
       expect(collectorConfigurationMeaning("pending")).toBe(`pending pickup: ${DRIFT_MEANINGS.pending}`);
       expect(collectorConfigurationMeaning("rolledBack")).toBe(
-        "rolled back: its latest configuration failed; it went back to the last one that worked",
+        "rolled back: its latest configuration, with its variables filled in, failed; it went back to the last one that worked",
       );
       expect(collectorConfigurationMeaning("failed")).toBe(`apply failed: ${DRIFT_MEANINGS.failed}`);
       expect(collectorConfigurationMeaning("drifted")).toBe(`drifted: ${DRIFT_MEANINGS.drifted}`);

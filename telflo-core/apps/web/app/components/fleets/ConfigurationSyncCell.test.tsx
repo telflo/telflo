@@ -38,13 +38,13 @@ describe("configurationSyncText", () => {
 
   it("says what rolled back means in the legend", () => {
     expect(configurationSyncLegend(counts({ inSync: 3, rolledBack: 2 }))).toContain(
-      "2 rolled back (its latest configuration failed; it went back to the last one that worked)",
+      "2 rolled back (its latest configuration, with its variables filled in, failed; it went back to the last one that worked)",
     );
   });
 
   it("counts every state in the legend, with what it means", () => {
     expect(configurationSyncLegend(counts({ inSync: 3, failed: 1 }))).toBe(
-      "1 failed (failed to apply its configuration) · 0 rolled back (its latest configuration failed; it went back to the last one that worked) · 0 drifted (running another configuration) · 0 pending (not running its configuration yet) · 0 unassigned (no configuration assigned) · 3 in sync (running its configuration)",
+      "1 failed (failed to apply its configuration) · 0 rolled back (its latest configuration, with its variables filled in, failed; it went back to the last one that worked) · 0 drifted (running another configuration) · 0 pending (not running its configuration yet) · 0 unassigned (no configuration assigned) · 3 in sync (running its configuration)",
     );
   });
 });

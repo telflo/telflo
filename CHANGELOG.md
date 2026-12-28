@@ -33,7 +33,8 @@ release's images, Helm chart and Compose install are on its
   `${SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES}` (see
   [docs/configuration.md](docs/configuration.md)).
 - **Rolled back**, a collector state shown with a warning dot: its latest
-  configuration failed, and it went back to the last one that worked. It
+  configuration, with its variables filled in, failed, and it went back to
+  the last one that worked. It
   counts in the fleet list's Configuration Sync and the fleet page's
   Version drift.
 - A collector's **Effective Version** is what it actually runs: after a

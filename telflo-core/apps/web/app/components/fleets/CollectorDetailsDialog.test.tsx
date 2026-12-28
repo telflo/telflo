@@ -251,7 +251,7 @@ describe("CollectorDetailsDialog's rows", () => {
   it.each([
     ["inSync", "In sync", "Running its configuration."],
     ["pending", "Pending pickup", "Not running its configuration yet."],
-    ["rolledBack", "Rolled back", "Its latest configuration failed; it went back to the last one that worked."],
+    ["rolledBack", "Rolled back", "Its latest configuration, with its variables filled in, failed; it went back to the last one that worked."],
     ["failed", "Apply failed", "Failed to apply its configuration."],
     ["drifted", "Drifted", "Running another configuration."],
     [

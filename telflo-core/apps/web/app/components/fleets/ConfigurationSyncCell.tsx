@@ -23,7 +23,7 @@ export type DriftCounts = Pick<FleetSummary, "collectors" | "inSync" | "pending"
  * for unassigned.
  */
 export const DRIFT_MEANINGS: Record<Collector["drift"], string> = {
-  rolledBack: "its latest configuration failed; it went back to the last one that worked",
+  rolledBack: "its latest configuration, with its variables filled in, failed; it went back to the last one that worked",
   failed: "failed to apply its configuration",
   drifted: "running another configuration",
   pending: "not running its configuration yet",
