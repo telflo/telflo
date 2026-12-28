@@ -29,7 +29,7 @@ import {
 } from "~/test/fleets.js";
 import { COLLECTOR_CONFIGURATION_LABELS, collectorConfigurationMeaning, UNASSIGNED_COLLECTOR_MEANING } from "./CollectorConfigurationCell.js";
 import { LIVENESS_LABELS, LIVENESS_WINDOWS } from "./CollectorStatusCell.js";
-import { CollectorsTable, EFFECTIVE_MEANINGS, TARGET_MEANINGS, VERSION_MATCH_WORDS, versionMatch, type CollectorsTableProps } from "./CollectorsTable.js";
+import { CollectorsTable, EFFECTIVE_MEANINGS, PINNED_WORDS, TARGET_MEANINGS, VERSION_MATCH_WORDS, versionMatch, type CollectorsTableProps } from "./CollectorsTable.js";
 import { DRIFT_MEANINGS } from "./ConfigurationSyncCell.js";
 
 // A server fleet's collectors grid. The server's `liveness` decides Status and
@@ -254,6 +254,26 @@ describe("CollectorsTable's columns", () => {
       expect(UNASSIGNED_COLLECTOR_MEANING).not.toBe(DRIFT_MEANINGS.unassigned);
       expect(Object.keys(COLLECTOR_CONFIGURATION_LABELS)).toEqual(["inSync", "pending", "rolledBack", "failed", "drifted", "unassigned"]);
     });
+  });
+
+  it("marks a pinned collector's name with a small pin, its words as tooltip and screen-reader text; an unpinned one has none", async () => {
+    const pin = { kind: "version", versionId: VERSION_ID, publishedVersionId: PUBLISHED_VERSION_ID, version: publishedVersion() } as const;
+    renderTable([collector({ pin }), collector({ id: "c6d7e8f9-0a1b-4c2d-b3e4-f5a6b7c8d9e0", name: "web-02" })]);
+    const pinned = cellOf("web-01", "Name");
+    // The name's button keeps the name alone as its accessible name.
+    expect(within(pinned).getByRole("button", { name: "web-01", exact: true })).toBeInTheDocument();
+    const words = within(pinned).getByText(PINNED_WORDS);
+    expect(words).toHaveClass("sr-only");
+    const trigger = words.parentElement as HTMLElement;
+    expect(trigger).toHaveAttribute("tabindex", "0");
+    expect(trigger).not.toHaveAttribute("title");
+    expect(trigger).not.toHaveAttribute("aria-label");
+    expect(trigger.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(pinned.textContent).toBe(`${PINNED_WORDS}web-01`);
+    act(() => trigger.focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(PINNED_WORDS);
+    expect(cellOf("web-02", "Name").textContent).toBe("web-02");
+    expect(within(cellOf("web-02", "Name")).queryByText(PINNED_WORDS)).toBeNull();
   });
 
   describe("Target Version and Effective Version", () => {

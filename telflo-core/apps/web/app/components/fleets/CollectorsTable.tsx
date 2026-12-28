@@ -1,5 +1,5 @@
 import { useId, type Ref } from "react";
-import { ArrowUpDown, Pencil, Trash2 } from "lucide-react";
+import { ArrowUpDown, Pencil, Pin, Trash2 } from "lucide-react";
 import { collectorGroupRole, type Collector, type CollectorGroup, type FleetType, type PublishedVersion } from "@telflo/contracts";
 import { Badge } from "~/components/ui/badge.js";
 import { Button } from "~/components/ui/button.js";
@@ -57,7 +57,9 @@ import { VariableGroupLink } from "./VariableGroupLink.js";
  * fleet's is, shows the role's badge ("Agent", "Cluster" or "Gateway", from
  * the collector's group by `collectorGroupRole`), then a gateway's name (the
  * Agent and the Cluster their badge alone), as the Groups tab; a dash while
- * the groups are unread. The Name button opens the details (`onOpen`), the
+ * the groups are unread. A pinned collector's name has a small pin before it
+ * (`PinnedMark`), its words as tooltip and screen-reader text. The Name
+ * button opens the details (`onOpen`), the
  * row actions the edit and delete dialogs (`onEdit`, `onDelete`); the
  * checkboxes the tab's selection, whose bar (`CollectorsSelectionBar`) opens
  * the bulk actions.
@@ -218,6 +220,32 @@ function VersionMatchCell({ collector }: { collector: Collector }) {
   );
 }
 
+/** The pin mark's tooltip and screen-reader words. Fixed words: never a name or a version. */
+export const PINNED_WORDS = "Pinned to a version: it doesn't follow its group's.";
+
+/**
+ * A small pin before a pinned collector's name: a focusable span, its words
+ * as tooltip and screen-reader text, the icon hidden from assistive
+ * technology; the name's button and its accessible name are unchanged.
+ */
+function PinnedMark() {
+  return (
+    <TooltipProvider delayDuration={0}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span tabIndex={0} className={`mr-1.5 inline-flex align-[-1px] text-muted-foreground ${TRIGGER_FOCUS_CLASS}`}>
+            <Pin className="h-3 w-3" aria-hidden="true" />
+            <span className="sr-only">{PINNED_WORDS}</span>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-72">
+          {PINNED_WORDS}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 /** Target Version: what resolves for the collector, its pin else its group's version. */
 function TargetVersionCell({ resolution }: { resolution: Collector["resolution"] }) {
   return (
@@ -357,6 +385,7 @@ export function CollectorsTable({
                     />
                   </td>
                   <td className={CELL_CLASS}>
+                    {collector.pin !== null && <PinnedMark />}
                     <button
                       ref={index === 0 ? firstNameRef : undefined}
                       type="button"
