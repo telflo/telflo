@@ -699,6 +699,19 @@ never mount them with `subPath`, which never sees an update.
   versions. A ConfigMap loses file modes: the bundle sets its own
   (`start_supervisor.sh` 0700, the rest 0644).
 
+A set of your own also needs the two placeholders
+`${SUPERVISOR_ROLLBACK_AGENT_LINES}` and
+`${SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES}` in its `supervisor-config.yaml`,
+each on a line of its own, under `agent:` and under
+`non_identifying_attributes:`. In a fleet whose Configuration rollback is
+"Supervisor rolls back" they become the supervisor's rollback keys
+(`config_apply_timeout: 30s`, `automatic_config_rollback: true` and the
+attribute `telflo.automatic_config_rollback: "true"`), and in any other
+fleet they become nothing. Without them the opamp-server won't enroll the
+collectors of a "Supervisor rolls back" fleet. `own-binary`'s
+`start_supervisor.sh` also reads `${SUPERVISOR_ROLLBACK}`, and stops a
+supervisor older than 0.157.0 in such a fleet.
+
 Installing again (after a new default token, say): on a container host,
 remove the old container first (`docker rm -f telflo-collector`); keep
 the `telflo-opamp` volume to keep the same collector, or remove it too

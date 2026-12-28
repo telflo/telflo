@@ -5,6 +5,49 @@ Every release, newest first, in the
 release's images, Helm chart and Compose install are on its
 [GitHub release](https://github.com/telflo/telflo/releases).
 
+## Unreleased
+
+### Added
+
+- **Configuration rollback**, a setting per organization (Settings ›
+  Organization; only an admin changes it) that a new fleet takes when it
+  is created. "Telflo rolls back" is the default: a collector that fails
+  to apply a configuration is sent the last one that worked. "No
+  rollback" leaves it as it is. "Supervisor rolls back" has the
+  collector's own supervisor go back (see below). A fleet's mode can't
+  change afterwards; its header shows "Rollback: <mode>", and the New
+  Fleet dialogs show the mode the fleet will get. The public API is
+  unchanged.
+- **Supervisor rolls back** installs write the supervisor's own rollback
+  keys, `agent.config_apply_timeout: 30s` and
+  `agent.automatic_config_rollback: true`, and the non-identifying
+  attribute `telflo.automatic_config_rollback: "true"`. The other modes
+  write none of them. The collector version has a floor: 0.157.0 on
+  Linux; 0.163.0 on containers and Kubernetes, the first image built with
+  the entrypoint that reads the mode (`CONFIG_ROLLBACK_MODE`, a name no
+  group variable can take). An assignment below the floor is refused
+  (400), and so is an install below it (409); the pickers and install
+  sections show the floors. The supervisor-collector chart is 0.3.0, with
+  a new value, `configRollback`. A set of your own install templates needs
+  the two placeholders `${SUPERVISOR_ROLLBACK_AGENT_LINES}` and
+  `${SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES}` (see
+  [docs/configuration.md](docs/configuration.md)).
+- **Rolled back**, a collector state shown with a warning dot: its latest
+  configuration failed, and it went back to the last one that worked. It
+  counts in the fleet list's Configuration Sync and the fleet page's
+  Version drift.
+- **Retry configuration**, a button in a collector's details for a Rolled
+  back or Failed collector, sends it the configuration again
+  (`POST /api/v1/organizations/{organizationId}/fleets/{fleetId}/collectors/{collectorId}/retry`).
+  Any member may retry; it is audited as `collector.retried`.
+
+### Changed
+
+- Existing fleets read "Telflo rolls back" after the opamp-server 0.4.0
+  upgrade, the behavior they had.
+- Deleting a configuration no longer deletes its published versions from
+  the opamp-server, which 0.4.0 removed the endpoint for.
+
 ## 0.2.10 - 2026-12-19
 
 ### Changed

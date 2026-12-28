@@ -1170,7 +1170,9 @@ whose fleets a request reaches. What they add to the pattern:
   token's kind), `.rotated`, `.revoked` (every revoke asked, an already
   revoked token's included) and `.issued` (a new default token: `{fleetId,
   tokenId}`), and `fleet.install_bundle_downloaded` (`{fleetId, groupId,
-  method, arch}`, never a path, a variable's name or value), each written
+  method, arch}`, never a path, a variable's name or value), and
+  `collector.retried` (subject type `collector`, the collector's id;
+  `{fleetId, version}`, the version of the configuration sent again), each written
   after the opamp-server's success (the bundle's, once it is rendered) in
   its own transaction; a failed write is an error log, and the success
   stands. The quick-deploy links' rows are written in the change's own
@@ -1179,8 +1181,8 @@ whose fleets a request reaches. What they add to the pattern:
   `fleet.deleted`, though the opamp-server then finishes it; the person's
   retry gets `404 fleet_not_found` (an accepted residue), and that `404`
   removes the fleet's quick-deploy links, still with no row (below).
-  Groups, collectors and pins aren't audited; the opamp-server keeps its
-  own token events with the actor.
+  Groups and pins aren't audited, and a collector only by its retry; the
+  opamp-server keeps its own token events with the actor.
 - **No query of a `/fleets` route is logged.** The request log
   (`http/request-log.ts`) drops the query of every request under
   `/api/v1/organizations/:organizationId/fleets`, by the route it matched,
