@@ -526,6 +526,7 @@ export async function startFakeOpampServer(options: FakeOpampServerOptions = {})
   const modelPublication = (p: StoredPublication) => ({
     id: p.id,
     sha256: p.sha256,
+    configuration: { ...p.configuration },
     version: { ...p.version },
     publishedAt: p.publishedAt,
     names: [...p.names],

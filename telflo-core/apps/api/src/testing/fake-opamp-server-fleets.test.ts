@@ -83,7 +83,13 @@ interface Collector {
   pin: { kind: string; id: string } | null;
   resolution: { from: string; id: string; sha256: string } | null;
   served: { kind: string | null; id: string | null; sha256: string; at: string | null } | null;
-  effective: { sha256: string; status: string; error: string | null; at: string } | null;
+  effective: {
+    sha256: string;
+    status: string;
+    error: string | null;
+    at: string;
+    publication: { id: string; configuration: { id: string; name: string }; version: { id: string; number: number; label: string | null } } | null;
+  } | null;
   reported: { collectorVersion: string | null; ip: string | null; hostIp: string | null; attributes: Record<string, string> | null };
   enrollmentTokenId: string | null;
   lastSeenAt: string;
@@ -1517,6 +1523,40 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
     expect(await read()).toBe("pending");
   });
 
+  it("names in effective.publication the served version on the served hash, a version a test names (a rollback's target), else null, and null once deleted", async () => {
+    const organizationId = await anOrganization();
+    const created = await aFleet(organizationId);
+    const fleetId = created.fleet.id;
+    const assigned = await aPublication(organizationId);
+    const earlier = await aPublication(organizationId);
+    const collector = fake.enrollCollector(organizationId, fleetId, { name: "edge-01" });
+    await call("PATCH", `/organizations/${organizationId}/fleets/${fleetId}/groups/${created.defaultGroup.id}`, {
+      assignedPublicationId: assigned.id,
+    });
+    const publicationOf = async () =>
+      (await call<Collector>("GET", `/organizations/${organizationId}/fleets/${fleetId}/collectors/${collector.id}`)).body.effective?.publication;
+    const named = (p: { id: string }) => ({ id: p.id, configuration: expect.any(Object), version: expect.any(Object) });
+
+    fake.setCollectorState(organizationId, collector.id, {
+      served: { kind: "publication", id: assigned.id },
+      effective: { sha256: assigned.sha256, status: "applied" },
+    });
+    expect(await publicationOf()).toEqual(named(assigned));
+    // Another hash than the served one, no version named: none known.
+    fake.setCollectorState(organizationId, collector.id, { effective: { sha256: earlier.sha256, status: "applied" } });
+    expect(await publicationOf()).toBeNull();
+    // A rollback: the version rolled back to, while served names the assigned one.
+    fake.setCollectorState(organizationId, collector.id, {
+      effective: { sha256: earlier.sha256, status: "applied", publication: { id: earlier.id } },
+      latestHistory: "rolled_back",
+    });
+    expect(await publicationOf()).toEqual(named(earlier));
+    // Deleted: none known.
+    await call("DELETE", `/organizations/${organizationId}/publications/${earlier.id}`);
+    expect(await publicationOf()).toBeNull();
+    expect(fake.takeViolations()).toEqual([]);
+  });
+
   it("summary counts rolledBack", async () => {
     const organizationId = await anOrganization();
     const created = await aFleet(organizationId);
@@ -1596,7 +1636,13 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
       fake.setCollectorState(organizationId, collector.id, { effective });
       expect((await read()).sync).toBe(drift);
     }
-    expect((await read()).effective).toEqual({ sha256: assigned.sha256, status: "applied", error: null, at: at(-1) });
+    expect((await read()).effective).toEqual({
+      sha256: assigned.sha256,
+      status: "applied",
+      error: null,
+      at: at(-1),
+      publication: expect.objectContaining({ id: assigned.id }),
+    });
 
     const pin = await call<Collector>("PATCH", path, { pin: { kind: "publication", id: pinned.id } });
     expect(pin.body).toMatchObject({
@@ -1638,7 +1684,7 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
       pinnedVariableGroupId: null,
       resolution: null,
       served: { kind: "publication", id: publication.id, sha256: publication.sha256, at: at(1) },
-      effective: { sha256: publication.sha256, status: "applied", error: null, at: at(2) },
+      effective: { sha256: publication.sha256, status: "applied", error: null, at: at(2), publication: expect.objectContaining({ id: publication.id }) },
       reported: { collectorVersion: "0.162.0", ip: null, hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
       enrollmentTokenId: created.tokens.rotate.id,
       lastSeenAt: at(3),

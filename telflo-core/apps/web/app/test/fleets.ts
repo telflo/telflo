@@ -417,7 +417,14 @@ export function collector(overrides: Partial<Collector> = {}): Collector {
       at: "2026-10-14T09:00:00.000Z",
       version: publishedVersion(),
     },
-    effective: { sha256: sha256Of("a"), status: "applied", error: null, at: "2026-10-14T09:00:05.000Z" },
+    effective: {
+      sha256: sha256Of("a"),
+      status: "applied",
+      error: null,
+      at: "2026-10-14T09:00:05.000Z",
+      publishedVersionId: PUBLISHED_VERSION_ID,
+      version: publishedVersion(),
+    },
     reported: {
       collectorVersion: "0.162.0",
       ip: "10.0.4.17",

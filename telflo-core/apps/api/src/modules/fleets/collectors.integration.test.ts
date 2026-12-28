@@ -105,7 +105,7 @@ interface CollectorBody {
     | null;
   resolution: { from: "pinnedVersion" | "groupVersion"; publishedVersionId: string; sha256: string; version: PublishedVersionBody | null } | null;
   served: { kind: "version"; publishedVersionId: string | null; sha256: string; at: string | null; version: PublishedVersionBody | null } | null;
-  effective: { status: string; error: string | null } | null;
+  effective: { status: string; error: string | null; publishedVersionId: string | null; version: PublishedVersionBody | null } | null;
   reported: { attributes: Record<string, string> | null };
   drift: string;
   liveness: string;
@@ -808,6 +808,35 @@ describe("the collector group, collector and fleet usage routes", () => {
       expect(read.json<{ collector: CollectorBody }>().collector.drift).toBe("rolledBack");
       const summary = await send(world.admin, "GET", fleet);
       expect(summary.json<{ fleet: { summary: Record<string, unknown> } }>().fleet.summary).toMatchObject({ rolledBack: 1, failed: 0 });
+    });
+
+    it("names in effective the version a rolled-back collector runs, beside the assigned one served; null when none is known", async () => {
+      const world = await aWorld();
+      const rolledBackTo = await publishedVersion(world.organizationId, world.contributor.userId, { label: null, versionNumber: 1 });
+      const { publicationId: _rolledBackToPublication, ...rolledBackToVersion } = rolledBackTo;
+      const { publicationId: _assignedPublication, ...assignedVersion } = world.published;
+      const fleet = fleetPath(world.organizationId, world.fleetId);
+      await send(world.admin, "PATCH", `${fleet}/groups/${world.group.id}`, { assignedVersionId: world.published.versionId });
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, {
+        served: { kind: "publication", id: world.published.publicationId },
+        effective: { sha256: "b".repeat(64), status: "applied", publication: { id: rolledBackTo.publicationId } },
+        latestHistory: "rolled_back",
+      });
+
+      const rolledBack = (await send(world.admin, "GET", `${fleet}/collectors/${world.collector.id}`)).json<{ collector: CollectorBody }>().collector;
+      expect(rolledBack.drift).toBe("rolledBack");
+      expect(rolledBack.served).toMatchObject({ publishedVersionId: world.published.publicationId, version: assignedVersion });
+      expect(rolledBack.effective).toMatchObject({ publishedVersionId: rolledBackTo.publicationId, version: rolledBackToVersion });
+      const listed = (await send(world.admin, "GET", `${fleet}/collectors`)).json<{ collectors: CollectorBody[] }>().collectors;
+      expect(listed.find((c) => c.id === world.collector.id)?.effective).toMatchObject({ publishedVersionId: rolledBackTo.publicationId, version: rolledBackToVersion });
+
+      // Bytes it was never sent: no published version is known.
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, {
+        effective: { sha256: "c".repeat(64), status: "applied", publication: null },
+        latestHistory: null,
+      });
+      const unknown = (await send(world.admin, "GET", `${fleet}/collectors/${world.collector.id}`)).json<{ collector: CollectorBody }>().collector;
+      expect(unknown.effective).toMatchObject({ publishedVersionId: null, version: null });
     });
 
     it("puts the configuration and version beside each publication id a reply names, null where the platform holds none (an orphan, a deleted configuration)", async () => {

@@ -313,6 +313,9 @@ export const collectorInstanceSchema = z.object({
       // The collector's own text; its 8 KiB is prose only.
       error: z.string().nullable(),
       at: instant,
+      // The published version of the hash it reports: the served one, or
+      // after a rollback the one rolled back to; null when none is known.
+      publication: z.object({ id: uuid, configuration: configurationSchema, version: versionSchema }).nullable(),
     })
     .nullable(),
   reported: z.object({

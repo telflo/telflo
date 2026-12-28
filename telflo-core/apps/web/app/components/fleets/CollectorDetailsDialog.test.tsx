@@ -31,7 +31,7 @@ import {
   sha256Of,
 } from "~/test/fleets.js";
 import { COLLECTOR_NOT_FOUND_MESSAGE, CollectorDetailsDialog } from "./CollectorDetailsDialog.js";
-import { VERSION_MEANINGS } from "./CollectorsTable.js";
+import { EFFECTIVE_MEANINGS, type EffectiveForm } from "./CollectorsTable.js";
 import { ERROR_HISTORY_FAILED_MESSAGE } from "./CollectorErrorHistory.js";
 import { TOKENS_FAILED_WORDS } from "./CollectorTokenRow.js";
 
@@ -204,7 +204,7 @@ describe("CollectorDetailsDialog's rows", () => {
     expect(within(rowValue("Target Version")).getByRole("link", { name: "checkout-otel @v4" })).toHaveAttribute("href", editorPath);
     expect(within(rowValue("Effective Version")).getByRole("link", { name: "checkout-otel @v4" })).toHaveAttribute("href", editorPath);
     expect(rowValue("Target Version")).toHaveTextContent(/^checkout-otel @v4$/);
-    expect(rowValue("Effective Version")).toHaveTextContent(/^checkout-otel @v4Running: the last published version it was sent\.$/);
+    expect(rowValue("Effective Version")).toHaveTextContent(/^checkout-otel @v4Running its target version\.$/);
     expect(rowValue("Applied")).toHaveTextContent("Applied 59 minutes ago");
     expect(rowValue("Collector")).toHaveTextContent("v0.162.0");
     expect(rowValue("Error")).toHaveTextContent(/^—$/);
@@ -308,18 +308,19 @@ describe("CollectorDetailsDialog's rows", () => {
     expect(rowValue("Pin")).toHaveTextContent(words);
   });
 
-  it("reads the version rows for a deleted configuration's version targeted, and nothing served", async () => {
+  it("reads the version rows for a deleted configuration's version targeted, and nothing served or reported", async () => {
     api.getCollector.mockReturnValue(new Promise(() => undefined));
     renderDetails(
       collector({
         resolution: { from: "pinnedVersion", publishedVersionId: PUBLISHED_VERSION_ID, sha256: sha256Of("a"), version: null },
         served: null,
+        effective: null,
       }),
     );
     await settled();
     expect(rowValue("Configuration name")).toHaveTextContent("—");
     expect(rowValue("Target Version")).toHaveTextContent("A deleted configuration's version");
-    expect(rowValue("Effective Version")).toHaveTextContent(/^—Nothing sent yet: it runs its own file\.$/);
+    expect(rowValue("Effective Version")).toHaveTextContent(/^—Nothing reported yet\.$/);
   });
 
   it("reads the version rows for nothing targeted and a deleted version served", async () => {
@@ -328,6 +329,7 @@ describe("CollectorDetailsDialog's rows", () => {
       collector({
         resolution: null,
         served: { kind: "version", publishedVersionId: null, sha256: sha256Of("a"), at: null, version: null },
+        effective: { ...collector().effective!, version: null },
       }),
     );
     await settled();
@@ -346,36 +348,68 @@ describe("CollectorDetailsDialog's rows", () => {
       expect(rowValue(label)).toHaveTextContent(/^—$/);
     }
     // Effective Version's dash, its meaning under it.
-    expect(rowValue("Effective Version")).toHaveTextContent(/^—Nothing sent yet: it runs its own file\.$/);
+    expect(rowValue("Effective Version")).toHaveTextContent(/^—Nothing reported yet\.$/);
   });
 
-  // The grid's Version tooltip's meaning, as text under the value (a touch user sees no tooltip), as Status's.
+  // What the collector actually runs (effective), its meaning as text under the value (a touch user sees no tooltip), as Status's.
+  const EARLIER = publishedVersion({ versionNumber: 3, versionId: "d7e8f9a0-1b2c-4d3e-8f4a-5b6c7d8e9f01" });
+  const EARLIER_PUBLISHED_ID = "e8f9a0b1-2c3d-4e4f-9a5b-6c7d8e9f0a12";
+  const running = (fields: Partial<NonNullable<Collector["effective"]>>): Collector["effective"] => ({ ...collector().effective!, ...fields });
   it.each([
-    ["a published version served", collector().served, "checkout-otel @v4", "Running: the last published version it was sent."],
+    ["its target", {}, "checkout-otel @v4", "target"],
     [
-      "a deleted configuration's version served",
-      { kind: "version", publishedVersionId: PUBLISHED_VERSION_ID, sha256: sha256Of("a"), at: null, version: null },
-      "A deleted configuration's version",
-      "Running a version of a configuration since deleted.",
+      "an earlier version after a rollback",
+      { drift: "rolledBack", effective: running({ publishedVersionId: EARLIER_PUBLISHED_ID, version: EARLIER }) },
+      "checkout-otel @v3",
+      "rolledBack",
     ],
     [
-      "a deleted published version served",
-      { kind: "version", publishedVersionId: null, sha256: sha256Of("a"), at: null, version: null },
-      "A deleted configuration's version",
-      "Running a version of a configuration since deleted.",
+      "another version than its target, not rolled back",
+      { drift: "pending", effective: running({ publishedVersionId: EARLIER_PUBLISHED_ID, version: EARLIER }) },
+      "checkout-otel @v3",
+      "other",
     ],
-    ["nothing served", null, "—", "Nothing sent yet: it runs its own file."],
-  ] as const)("says what the Effective Version means for %s, as text under it", async (_why, served, words, meaning) => {
+    ["a version while it has no target", { resolution: null, drift: "unassigned" }, "checkout-otel @v4", "untargeted"],
+    ["a version of a configuration since deleted", { effective: running({ version: null }) }, "A deleted configuration's version", "deleted"],
+    ["bytes no known published version holds", { effective: running({ publishedVersionId: null, version: null }) }, "—", "unknown"],
+    ["nothing reported", { effective: null }, "—", "nothing"],
+  ] as const satisfies readonly (readonly [string, Partial<Collector>, string, EffectiveForm])[])(
+    "says what the Effective Version means when it runs %s, as text under it",
+    async (_why, overrides, words, form) => {
+      api.getCollector.mockReturnValue(new Promise(() => undefined));
+      renderDetails(collector(overrides));
+      await settled();
+      const row = rowValue("Effective Version");
+      const meaning = EFFECTIVE_MEANINGS[form];
+      expect(row.textContent).toBe(`${words}${meaning}`);
+      const shown = within(row).getByText(meaning);
+      expect(shown.tagName).toBe("P");
+      expect(shown).toHaveClass("text-xs", "text-muted-foreground");
+      expect(shown).toBeVisible();
+    },
+  );
+
+  it("after a rollback, links Effective Version to the version it went back to, while Target Version keeps the one assigned", async () => {
     api.getCollector.mockReturnValue(new Promise(() => undefined));
-    renderDetails(collector({ served }));
+    renderDetails(collector({ drift: "rolledBack", effective: running({ publishedVersionId: EARLIER_PUBLISHED_ID, version: EARLIER }) }));
     await settled();
-    const row = rowValue("Effective Version");
-    expect(row.textContent).toBe(`${words}${meaning}`);
-    const shown = within(row).getByText(meaning);
-    expect(shown.tagName).toBe("P");
-    expect(shown).toHaveClass("text-xs", "text-muted-foreground");
-    expect(shown).toBeVisible();
-    expect(meaning).toBe(VERSION_MEANINGS[served === null ? "nothing" : served.version === null ? "deleted" : "version"]);
+    expect(within(rowValue("Target Version")).getByRole("link", { name: "checkout-otel @v4" })).toBeInTheDocument();
+    expect(within(rowValue("Effective Version")).getByRole("link", { name: "checkout-otel @v3" })).toHaveAttribute(
+      "href",
+      `/editor/${EARLIER.configurationId}/${EARLIER.versionId}`,
+    );
+  });
+
+  it("says the Effective Version meanings' words", () => {
+    expect(EFFECTIVE_MEANINGS).toEqual({
+      nothing: "Nothing reported yet.",
+      unknown: "Unknown: not a published version Telflo sent.",
+      deleted: "Running a version of a configuration since deleted.",
+      target: "Running its target version.",
+      rolledBack: "Rolled back: running an earlier version than its target.",
+      other: "Running another version than its target.",
+      untargeted: "Running a published version; it has no target now.",
+    });
   });
 
   // No imported section and no "View YAML", whatever the collector runs.
@@ -400,7 +434,7 @@ describe("CollectorDetailsDialog's rows", () => {
     ["failed", "Failed 2 minutes ago"],
   ] as const)("reads the Applied row for %s", async (status, words) => {
     api.getCollector.mockReturnValue(new Promise(() => undefined));
-    renderDetails(collector({ effective: { sha256: sha256Of("a"), status, error: null, at: new Date(NOW - 120_000).toISOString() } }));
+    renderDetails(collector({ effective: { sha256: sha256Of("a"), status, error: null, at: new Date(NOW - 120_000).toISOString(), publishedVersionId: null, version: null } }));
     await settled();
     expect(rowValue("Applied")).toHaveTextContent(words);
   });
@@ -409,7 +443,7 @@ describe("CollectorDetailsDialog's rows", () => {
 describe("CollectorDetailsDialog's Error row", () => {
   it("shows the current apply's error in a <pre> inside ph-no-capture, in no attribute", async () => {
     const message = "canary-apply-error-6d\n  at the otlp receiver";
-    const row = collector({ drift: "failed", effective: { sha256: sha256Of("a"), status: "failed", error: message, at: new Date(NOW - 60_000).toISOString() } });
+    const row = collector({ drift: "failed", effective: { sha256: sha256Of("a"), status: "failed", error: message, at: new Date(NOW - 60_000).toISOString(), publishedVersionId: null, version: null } });
     api.getCollector.mockResolvedValue(row);
     renderDetails(row);
     await settled();
@@ -811,7 +845,7 @@ describe("CollectorDetailsDialog's privacy", () => {
       groupId: GATEWAYS_GROUP_ID,
       pin: { kind: "version", versionId: version.versionId, publishedVersionId: PUBLISHED_VERSION_ID, version },
       resolution: { from: "pinnedVersion", publishedVersionId: PUBLISHED_VERSION_ID, sha256: sha256Of("a"), version },
-      effective: { sha256: sha256Of("b"), status: "failed", error: errorText, at: "2026-10-14T09:58:00.000Z" },
+      effective: { sha256: sha256Of("b"), status: "failed", error: errorText, at: "2026-10-14T09:58:00.000Z", publishedVersionId: null, version: null },
       reported: { collectorVersion: "0.162.0", ip: address, hostIp: null, attributes: { [attributeKey]: attributeValue } },
     });
     api.getCollector.mockResolvedValue(row);

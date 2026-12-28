@@ -1,4 +1,5 @@
 import { useId, type Ref } from "react";
+import { Link } from "react-router";
 import { ArrowUpDown, Pencil, Trash2 } from "lucide-react";
 import { collectorGroupRole, type Collector, type CollectorGroup, type FleetType } from "@telflo/contracts";
 import { Badge } from "~/components/ui/badge.js";
@@ -10,7 +11,7 @@ import { groupColumnText, KUBERNETES_ROLE_LABELS } from "~/lib/kubernetes-groups
 import { CollectorConfigurationCell } from "./CollectorConfigurationCell.js";
 import { CollectorStatusCell } from "./CollectorStatusCell.js";
 import { LastSeenCell } from "./LastSeenCell.js";
-import { PublishedVersionLink } from "./PublishedVersionLink.js";
+import { editorPathOf, PublishedVersionLink } from "./PublishedVersionLink.js";
 import { VariableGroupLink } from "./VariableGroupLink.js";
 
 /*
@@ -39,11 +40,13 @@ import { VariableGroupLink } from "./VariableGroupLink.js";
  *   a published version served (`PublishedVersionLink`, as the Groups
  *   tab's), "Deleted configuration" for a published version the platform no
  *   longer holds, a dash for nothing served; each form's meaning
- *   (`VERSION_MEANINGS`: it is what the collector runs, which a pin or a
+ *   (`VERSION_MEANINGS`: what the collector was last sent, which a pin or a
  *   group's version doesn't change until it is sent) as tooltip text on a
  *   focusable trigger and screen-reader text, as Status, Configuration and
  *   Last seen; the version's one tooltip holds its full text, then its
- *   meaning;
+ *   meaning. Under it, "Effective: v{n}" when the collector runs another
+ *   known published version than the one it was sent (`showsEffectiveLine`:
+ *   after a rollback, the version it went back to);
  * - no collector, group or fleet name, IP address or version label in an
  *   attribute (no `title`, no `aria-label`): each row's buttons and checkbox
  *   are named by `aria-labelledby` pointing at hidden text ("Edit {name}",
@@ -83,15 +86,58 @@ export function servedForm(served: Collector["served"]): ServedForm {
 }
 
 /**
- * What each form means: what the collector runs, as the grid's Version
- * tooltip and the details' Effective Version row say it. Fixed words: never a
- * name, label or id.
+ * What each form means: what the collector was last sent, as the grid's
+ * Version tooltip says it. Fixed words: never a name, label or id.
  */
 export const VERSION_MEANINGS: Record<ServedForm, string> = {
-  version: "Running: the last published version it was sent.",
+  version: "The last published version it was sent.",
   nothing: "Nothing sent yet: it runs its own file.",
-  deleted: "Running a version of a configuration since deleted.",
+  deleted: "The last version it was sent, of a configuration since deleted.",
 };
+
+/**
+ * What a collector runs (`effective`), against what resolves for it: nothing
+ * reported yet; bytes no known published version holds; a version of a
+ * configuration since deleted; its target; an earlier version after a
+ * rollback; another version (a new target not yet applied); or a version
+ * while it has no target.
+ */
+export type EffectiveForm = "nothing" | "unknown" | "deleted" | "target" | "rolledBack" | "other" | "untargeted";
+
+/** Which form what a collector runs takes. */
+export function effectiveForm(collector: Pick<Collector, "effective" | "resolution" | "drift">): EffectiveForm {
+  const { effective, resolution, drift } = collector;
+  if (effective === null) return "nothing";
+  if (effective.publishedVersionId === null) return "unknown";
+  if (effective.version === null) return "deleted";
+  if (resolution === null) return "untargeted";
+  if (effective.publishedVersionId === resolution.publishedVersionId) return "target";
+  return drift === "rolledBack" ? "rolledBack" : "other";
+}
+
+/** What each form means, as the details' Effective Version row says it. Fixed words: never a name, label or id. */
+export const EFFECTIVE_MEANINGS: Record<EffectiveForm, string> = {
+  nothing: "Nothing reported yet.",
+  unknown: "Unknown: not a published version Telflo sent.",
+  deleted: "Running a version of a configuration since deleted.",
+  target: "Running its target version.",
+  rolledBack: "Rolled back: running an earlier version than its target.",
+  other: "Running another version than its target.",
+  untargeted: "Running a published version; it has no target now.",
+};
+
+/** The grid's Effective line's tooltip and screen-reader text. */
+export const EFFECTIVE_LINE_MEANING = "Effective: the version it actually runs.";
+
+/**
+ * Whether the grid shows an Effective line under Version: the collector runs
+ * a known published version (a live one, or one of a configuration since
+ * deleted) other than the one it was last sent, as after a rollback.
+ */
+export function showsEffectiveLine(collector: Pick<Collector, "effective" | "served">): boolean {
+  const ran = collector.effective?.publishedVersionId ?? null;
+  return ran !== null && ran !== (collector.served?.publishedVersionId ?? null);
+}
 
 const TRIGGER_FOCUS_CLASS = "rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
 
@@ -105,7 +151,53 @@ const TRIGGER_FOCUS_CLASS = "rounded-sm focus-visible:outline-none focus-visible
  * configuration" are focusable spans, as Status's and Configuration's,
  * their copy inside.
  */
-function VersionCell({ served }: { served: Collector["served"] }) {
+function VersionCell({ collector }: { collector: Collector }) {
+  return (
+    <>
+      <ServedVersion served={collector.served} />
+      {showsEffectiveLine(collector) && <EffectiveLine collector={collector} />}
+    </>
+  );
+}
+
+/**
+ * The Effective line: "Effective: v{n}" (the whole "{configurationName}
+ * @v{n}" when it is another configuration's) linked to the editor's version,
+ * or "Effective: deleted configuration"; its meaning as tooltip and
+ * screen-reader text, the trigger focusable.
+ */
+function EffectiveLine({ collector }: { collector: Collector }) {
+  const version = collector.effective?.version ?? null;
+  const sameConfiguration = version !== null && collector.served?.version?.configurationId === version.configurationId;
+  return (
+    <div className="mt-0.5 text-xs text-muted-foreground">
+      <TooltipProvider delayDuration={0}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span tabIndex={0} className={TRIGGER_FOCUS_CLASS}>
+              Effective:
+              <span className="sr-only"> ({EFFECTIVE_LINE_MEANING})</span>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="max-w-72">
+            {EFFECTIVE_LINE_MEANING}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>{" "}
+      {version === null ? (
+        <span>deleted configuration</span>
+      ) : sameConfiguration ? (
+        <Link to={editorPathOf(version)} className="text-brand hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
+          v{version.versionNumber}
+        </Link>
+      ) : (
+        <PublishedVersionLink version={version} />
+      )}
+    </div>
+  );
+}
+
+function ServedVersion({ served }: { served: Collector["served"] }) {
   const meaning = VERSION_MEANINGS[servedForm(served)];
   if (served !== null && served.version !== null) {
     return (
@@ -293,7 +385,7 @@ export function CollectorsTable({
                   </td>
                   <td className={CELL_CLASS}>
                     <div className="text-center">
-                      <VersionCell served={collector.served} />
+                      <VersionCell collector={collector} />
                     </div>
                   </td>
                   <td className={CELL_CLASS}>

@@ -903,7 +903,7 @@ describe("what an error carries", () => {
     const plantedCollector = {
       ...collectorRead.collector,
       reported: { collectorVersion: null, ip: null, hostIp: null, attributes: { [attributeKey]: attributeValue, broken: 1 } },
-      effective: { sha256: "a".repeat(64), status: "failed", error: errorText, at: "2026-10-13T09:00:00.000Z" },
+      effective: { sha256: "a".repeat(64), status: "failed", error: errorText, at: "2026-10-13T09:00:00.000Z", publication: null },
     };
     const outcomes: unknown[] = [];
     const attempt = async (call: () => Promise<unknown>) => outcomes.push(await call().catch((error: unknown) => error));

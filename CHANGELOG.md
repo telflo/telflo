@@ -36,6 +36,12 @@ release's images, Helm chart and Compose install are on its
   configuration failed, and it went back to the last one that worked. It
   counts in the fleet list's Configuration Sync and the fleet page's
   Version drift.
+- A collector's **Effective Version** is what it actually runs: after a
+  rollback, the version it went back to, while Target Version still
+  names the one assigned. The collectors grid shows "Effective: v<n>"
+  under Version when the two differ, and the Version tooltip now says it
+  is the last version sent. The API's collector replies carry it as
+  `effective.publishedVersionId` and `effective.version`.
 - **Retry configuration**, a button in a collector's details for a Rolled
   back or Failed collector, sends it the configuration again
   (`POST /api/v1/organizations/{organizationId}/fleets/{fleetId}/collectors/{collectorId}/retry`).

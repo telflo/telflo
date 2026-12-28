@@ -68,12 +68,17 @@ async function aFleet(
 }
 
 /** A published version of the organization's, of `configurationId` (a fresh one by default). */
-async function aPublication(organizationId: string, configurationId = randomUUID()): Promise<{ id: string; sha256: string }> {
+async function aPublication(
+  organizationId: string,
+  configurationId = randomUUID(),
+): Promise<{ id: string; sha256: string; configuration: { id: string; name: string }; version: { id: string; number: number; label: string | null } }> {
   const id = randomUUID();
   const yaml = `receivers: {}\n# ${id}\n`;
+  const configuration = { id: configurationId, name: "payments-gateway" };
+  const version = { id: randomUUID(), number: 1, label: null };
   const result = await client.postPublication(organizationId, id, {
-    configuration: { id: configurationId, name: "payments-gateway" },
-    version: { id: randomUUID(), number: 1, label: null },
+    configuration,
+    version,
     yaml,
     sha256: sha256Hex(yaml),
     publishedBy: null,
@@ -81,7 +86,7 @@ async function aPublication(organizationId: string, configurationId = randomUUID
     collector: { distribution: "otelcol-contrib", version: "0.162.0" },
   });
   expect(result.kind).toBe("created");
-  return { id, sha256: sha256Hex(yaml) };
+  return { id, sha256: sha256Hex(yaml), configuration, version };
 }
 
 /** An organization with a fleet holding a second group, and a collector in it (with an error). */
@@ -885,6 +890,32 @@ describe("collectors", () => {
       collector: { sync: "rolledBack" },
     });
     expect(await client.getFleet(organizationId, fleetId)).toMatchObject({ kind: "found", fleet: { summary: { rolledBack: 1, inSync: 0 } } });
+  });
+
+  it("reads what a collector runs: the served version on the served hash, the version rolled back to after a rollback, null when none is known", async () => {
+    const { organizationId, fleetId, collectorId } = await aWorld();
+    const assigned = await aPublication(organizationId);
+    const earlier = await aPublication(organizationId);
+    const effectiveOf = async () => {
+      const read = await client.getCollectorInstance(organizationId, fleetId, collectorId);
+      if (read.kind !== "found") throw new Error("expected found");
+      return read.collector.effective;
+    };
+
+    fake.setCollectorState(organizationId, collectorId, {
+      served: { kind: "publication", id: assigned.id },
+      effective: { sha256: assigned.sha256, status: "applied" },
+    });
+    expect((await effectiveOf())?.publication).toEqual({ id: assigned.id, configuration: assigned.configuration, version: assigned.version });
+
+    fake.setCollectorState(organizationId, collectorId, {
+      effective: { sha256: earlier.sha256, status: "applied", publication: { id: earlier.id } },
+      latestHistory: "rolled_back",
+    });
+    expect((await effectiveOf())?.publication).toEqual({ id: earlier.id, configuration: earlier.configuration, version: earlier.version });
+
+    fake.setCollectorState(organizationId, collectorId, { effective: { sha256: "c".repeat(64), status: "applied" }, latestHistory: null });
+    expect((await effectiveOf())?.publication).toBeNull();
   });
 
   it("pins collectors in bulk, naming the ids the fleet doesn't hold, and unpins them", async () => {

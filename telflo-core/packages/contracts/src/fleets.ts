@@ -41,6 +41,8 @@ import { FleetConfigRollbackSchema } from "./config-rollback.js";
  *     {kind: "version", publishedVersionId}      {kind: "publication", id}
  *     {kind: "version", publishedVersionId:      {kind: null, id: null}: the
  *      null}                                     published version deleted
+ *   collector.effective.publishedVersionId     collector.effective.publication.id
+ *     (null)                                     (publication null: unknown)
  *   usage.publishedVersions[]                  usage.publications[]
  *     .publishedVersionId                        .id
  *     .recorded {number, label}                  .version {number, label}
@@ -1312,12 +1314,22 @@ export const CollectorSchema = z
     pinnedVariableGroupId: uuid.nullable(),
     resolution: CollectorResolutionSchema.nullable(),
     served: CollectorServedSchema.nullable(),
+    /**
+     * What it last reported of the configuration it runs. `publishedVersionId`
+     * is the published version that hash is of: the served one, or after a
+     * rollback the one it rolled back to (while `resolution` and `served`
+     * still name the one assigned); null when none is known (bytes it was
+     * never sent, or a published version deleted). `version` is the
+     * platform's names for it, or null where the platform holds no live one.
+     */
     effective: z
       .object({
         sha256: z.string(),
         status: z.enum(["applied", "applying", "failed"]),
         error: z.string().nullable(),
         at: instant,
+        publishedVersionId: uuid.nullable(),
+        version: PublishedVersionSchema.nullable(),
       })
       .strict()
       .nullable(),

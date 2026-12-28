@@ -126,6 +126,7 @@ export function formatMilliseconds(milliseconds: number): string {
 export interface ModelPublication {
   id: string;
   sha256: string;
+  configuration: { id: string; name: string };
   version: { id: string; number: number; label: string | null };
   /** Whole milliseconds. */
   publishedAt: number;
@@ -214,8 +215,20 @@ export interface CollectorStateChanges {
     | { kind: "publication"; id: string; sha256?: string; at?: Date | null; variablesStamp?: number | null }
     | { kind: null; sha256: string; at?: Date | null; variablesStamp?: number | null }
     | null;
-  /** Its last reported status of what it was served (at defaults to now); null clears it. */
-  effective?: { sha256: string; status: "applied" | "applying" | "failed"; error?: string | null; at?: Date } | null;
+  /**
+   * Its last reported status of what it runs (at defaults to now); null clears
+   * it. `publication` is the published version that hash is of, as the
+   * server's effective.publication names it: by default the served one when
+   * it reports the served hash, else none; a test names one (a rollback's
+   * target), or null for none.
+   */
+  effective?: {
+    sha256: string;
+    status: "applied" | "applying" | "failed";
+    error?: string | null;
+    at?: Date;
+    publication?: { id: string } | null;
+  } | null;
   /** The status of its latest history row (STATE_MODEL's Sync reads it), or null for none. */
   latestHistory?: LatestHistory | null;
   /** The version of its latest history row (a retry answers the next one); 1 until set. */
@@ -348,7 +361,14 @@ interface StoredCollector {
   served: { ref: Ref | null; sha256: string; at: number | null } | null;
   /** The served-variables marker, the newest stamp it was served with, or null for none (0). */
   servedVariablesStamp: number | null;
-  effective: { sha256: string; status: "applied" | "applying" | "failed"; error: string | null; at: number } | null;
+  /** publicationId: the published version its hash is of as a test named it (null for none), or undefined to read it from served. */
+  effective: {
+    sha256: string;
+    status: "applied" | "applying" | "failed";
+    error: string | null;
+    at: number;
+    publicationId?: string | null;
+  } | null;
   /** Its latest history row's status, or null for no row. */
   latestHistory: LatestHistory | null;
   /** The version of its latest history row. */
@@ -1054,6 +1074,24 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
 
   const validAt = (t: StoredToken, now: number) => t.revokedAt === null && (t.expiresAt === null || t.expiresAt > now);
 
+  /**
+   * effective.publication: the published version of the hash it reports, the
+   * served one when it reports the served hash (else what a test named), or
+   * null when none is known or it was deleted (openapi.yaml's
+   * CollectorInstance.effective.publication).
+   */
+  function effectivePublicationJson(c: StoredCollector, effective: NonNullable<StoredCollector["effective"]>): JsonObject | null {
+    const id =
+      effective.publicationId !== undefined
+        ? effective.publicationId
+        : c.served !== null && c.served.ref !== null && c.served.sha256 === effective.sha256
+          ? c.served.ref.id
+          : null;
+    if (id === null) return null;
+    const p = options.publication(c.organizationId, id);
+    return p === undefined ? null : { id: p.id, configuration: { ...p.configuration }, version: { ...p.version } };
+  }
+
   function collectorJson(c: StoredCollector, now: number): JsonObject {
     const resolved = resolve(c);
     return {
@@ -1082,6 +1120,7 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
               status: c.effective.status,
               error: c.effective.error,
               at: formatMilliseconds(c.effective.at),
+              publication: effectivePublicationJson(c, c.effective),
             },
       reported: {
         collectorVersion: c.reported.collectorVersion,
@@ -2070,7 +2109,15 @@ export function createFleetModel(options: FleetModelOptions): FleetModel {
       c.effective =
         effective === null
           ? null
-          : { sha256: effective.sha256, status: effective.status, error: error === "" ? null : error, at: effective.at?.getTime() ?? now };
+          : {
+              sha256: effective.sha256,
+              status: effective.status,
+              error: error === "" ? null : error,
+              at: effective.at?.getTime() ?? now,
+              ...(effective.publication === undefined
+                ? {}
+                : { publicationId: effective.publication === null ? null : effective.publication.id.toLowerCase() }),
+            };
     }
     if (changes.latestHistory !== undefined) c.latestHistory = changes.latestHistory;
     if (changes.historyVersion !== undefined) c.historyVersion = changes.historyVersion;

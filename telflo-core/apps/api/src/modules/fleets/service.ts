@@ -627,6 +627,13 @@ function toCollectorServed(served: NonNullable<Opamp.CollectorInstance["served"]
   return { kind: "version", publishedVersionId: id, sha256, at, version: versionOf(id) };
 }
 
+/** What it runs: the published version its hash is of (after a rollback, the one rolled back to), or none known. */
+function toCollectorEffective(effective: NonNullable<Opamp.CollectorInstance["effective"]>, versionOf: VersionOf): NonNullable<Collector["effective"]> {
+  const { sha256, status, error, at, publication } = effective;
+  const publishedVersionId = publication?.id ?? null;
+  return { sha256, status, error, at, publishedVersionId, version: publishedVersionId === null ? null : versionOf(publishedVersionId) };
+}
+
 /** A fleet's collector, each published version it names with the platform's names beside it. */
 function toCollector(collector: Opamp.CollectorInstance, versionOf: VersionOf): Collector {
   const { pin, resolution, served, effective, reported } = collector;
@@ -640,8 +647,7 @@ function toCollector(collector: Opamp.CollectorInstance, versionOf: VersionOf): 
     pinnedVariableGroupId: collector.pinnedVariableGroupId,
     resolution: resolution === null ? null : toCollectorResolution(resolution, versionOf),
     served: served === null ? null : toCollectorServed(served, versionOf),
-    effective:
-      effective === null ? null : { sha256: effective.sha256, status: effective.status, error: effective.error, at: effective.at },
+    effective: effective === null ? null : toCollectorEffective(effective, versionOf),
     reported: {
       collectorVersion: reported.collectorVersion,
       ip: reported.ip,
@@ -658,12 +664,13 @@ function toCollector(collector: Opamp.CollectorInstance, versionOf: VersionOf): 
   };
 }
 
-/** The publication ids a collector names: its pin's, its resolution's and what it was served. */
+/** The publication ids a collector names: its pin's, its resolution's, what it was served and what it runs. */
 function publicationIdsOf(collector: Opamp.CollectorInstance): (string | null)[] {
   return [
     collector.pin?.kind === "publication" ? collector.pin.id : null,
     collector.resolution?.id ?? null,
     collector.served?.kind === "publication" ? collector.served.id : null,
+    collector.effective?.publication?.id ?? null,
   ];
 }
 

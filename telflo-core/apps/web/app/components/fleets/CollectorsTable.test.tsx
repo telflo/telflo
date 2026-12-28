@@ -29,7 +29,7 @@ import {
 } from "~/test/fleets.js";
 import { COLLECTOR_CONFIGURATION_LABELS, collectorConfigurationMeaning, UNASSIGNED_COLLECTOR_MEANING } from "./CollectorConfigurationCell.js";
 import { LIVENESS_LABELS, LIVENESS_WINDOWS } from "./CollectorStatusCell.js";
-import { CollectorsTable, VERSION_MEANINGS, type CollectorsTableProps } from "./CollectorsTable.js";
+import { CollectorsTable, EFFECTIVE_LINE_MEANING, showsEffectiveLine, VERSION_MEANINGS, type CollectorsTableProps } from "./CollectorsTable.js";
 import { DRIFT_MEANINGS } from "./ConfigurationSyncCell.js";
 
 // A server fleet's collectors grid. The server's `liveness` decides Status and
@@ -319,8 +319,15 @@ describe("CollectorsTable's columns", () => {
       ["nothing", null, "—", "nothing"],
     ] as const;
 
+    /** What a collector runs when it runs what it was sent: that version, none known when nothing was sent or it was deleted. */
+    const runningServed = (served: Collector["served"]): Collector["effective"] => ({
+      ...collector().effective!,
+      publishedVersionId: served?.publishedVersionId ?? null,
+      version: served?.version ?? null,
+    });
+
     it.each(FORMS.slice(1))("shows %s as %s, with no link", (_why, served, words) => {
-      renderTable([collector({ served })]);
+      renderTable([collector({ served, effective: runningServed(served) })]);
       const cell = cellOf("web-01", "Version");
       expect(within(cell).queryByRole("link")).toBeNull();
       expect(within(cell).getByText(words)).toHaveClass("text-muted-foreground");
@@ -330,7 +337,7 @@ describe("CollectorsTable's columns", () => {
     it.each(FORMS)(
       "says what the Version for %s means as tooltip text, on hover and on keyboard focus, and as screen-reader text",
       async (_why, served, words, form) => {
-        const { user } = renderTable([collector({ served })]);
+        const { user } = renderTable([collector({ served, effective: runningServed(served) })]);
         const cell = cellOf("web-01", "Version");
         const meaning = VERSION_MEANINGS[form];
         const trigger = (form === "version" ? within(cell).getByRole("link") : cell.querySelector("[tabindex='0']")) as HTMLElement;
@@ -366,9 +373,63 @@ describe("CollectorsTable's columns", () => {
 
     it("says the Version meanings' words", () => {
       expect(VERSION_MEANINGS).toEqual({
-        version: "Running: the last published version it was sent.",
+        version: "The last published version it was sent.",
         nothing: "Nothing sent yet: it runs its own file.",
-        deleted: "Running a version of a configuration since deleted.",
+        deleted: "The last version it was sent, of a configuration since deleted.",
+      });
+    });
+
+    describe("Effective: what it actually runs", () => {
+      const EARLIER_VERSION_ID = "d7e8f9a0-1b2c-4d3e-8f4a-5b6c7d8e9f01";
+      const EARLIER_PUBLISHED_ID = "e8f9a0b1-2c3d-4e4f-9a5b-6c7d8e9f0a12";
+      const rolledBack = (version: ReturnType<typeof publishedVersion> | null) =>
+        collector({
+          drift: "rolledBack",
+          effective: { ...collector().effective!, sha256: sha256Of("b"), publishedVersionId: EARLIER_PUBLISHED_ID, version },
+        });
+
+      it("shows no Effective line when it runs what it was sent, or nothing known", () => {
+        expect(showsEffectiveLine(collector())).toBe(false);
+        expect(showsEffectiveLine(collector({ effective: null }))).toBe(false);
+        expect(showsEffectiveLine(collector({ effective: { ...collector().effective!, publishedVersionId: null, version: null } }))).toBe(false);
+        renderTable([collector()]);
+        expect(within(cellOf("web-01", "Version")).queryByText("Effective:", { exact: false })).toBeNull();
+      });
+
+      it("after a rollback, shows 'Effective: v{n}' under the version sent, linked to the version it went back to", () => {
+        renderTable([rolledBack(publishedVersion({ versionNumber: 3, versionId: EARLIER_VERSION_ID }))]);
+        const cell = cellOf("web-01", "Version");
+        expect(within(cell).getByRole("link", { name: "checkout-otel @v4" })).toBeInTheDocument();
+        const effective = within(cell).getByRole("link", { name: "v3" });
+        expect(effective).toHaveAttribute("href", `/editor/${CONFIGURATION_ID}/${EARLIER_VERSION_ID}`);
+        expect(effective).not.toHaveAttribute("title");
+        expect(effective.parentElement).toHaveTextContent(`Effective: (${EFFECTIVE_LINE_MEANING}) v3`);
+      });
+
+      it("names the whole '{configurationName} @v{n}' when it runs another configuration's version", () => {
+        renderTable([
+          rolledBack(publishedVersion({ configurationId: "f9a0b1c2-3d4e-4f5a-8b6c-7d8e9f0a1b23", configurationName: "edge-otel", versionNumber: 2, versionId: EARLIER_VERSION_ID })),
+        ]);
+        expect(within(cellOf("web-01", "Version")).getByRole("link", { name: "edge-otel @v2" })).toBeInTheDocument();
+      });
+
+      it("says 'Effective: deleted configuration' for a version of a configuration since deleted, with no link", () => {
+        renderTable([rolledBack(null)]);
+        const cell = cellOf("web-01", "Version");
+        expect(within(cell).getByText("deleted configuration")).toBeInTheDocument();
+        expect(within(cell).getAllByRole("link")).toHaveLength(1);
+      });
+
+      it("says what Effective means as tooltip text on keyboard focus, and as screen-reader text", async () => {
+        renderTable([rolledBack(publishedVersion({ versionNumber: 3, versionId: EARLIER_VERSION_ID }))]);
+        const cell = cellOf("web-01", "Version");
+        const spoken = within(cell).getByText(`(${EFFECTIVE_LINE_MEANING})`, { exact: false });
+        expect(spoken).toHaveClass("sr-only");
+        const trigger = spoken.parentElement as HTMLElement;
+        expect(trigger).toHaveAttribute("tabindex", "0");
+        expect(trigger).not.toHaveAttribute("title");
+        act(() => trigger.focus());
+        expect(await screen.findByRole("tooltip")).toHaveTextContent(EFFECTIVE_LINE_MEANING);
       });
     });
 
@@ -550,6 +611,7 @@ describe("CollectorsTable's columns", () => {
           drift: "unassigned",
           liveness: "offline",
           served: null,
+          effective: null,
           reported: { collectorVersion: null, ip: own, hostIp: null, attributes: null },
         }),
         collector({
@@ -558,6 +620,8 @@ describe("CollectorsTable's columns", () => {
           groupId: GATEWAYS_GROUP_ID,
           drift: "drifted",
           served: { kind: "version", publishedVersionId: null, sha256: sha256Of("b"), at: null, version: null },
+          // It runs another version than the one sent: an Effective line, naming the configuration.
+          effective: { ...collector().effective!, version: publishedVersion({ configurationName }) },
           reported: { collectorVersion: null, ip: own, hostIp: null, attributes: null },
         }),
       ],
@@ -570,8 +634,9 @@ describe("CollectorsTable's columns", () => {
     expect(container.textContent).toContain(`${configurationName} @v4`);
     expect(container.textContent).toContain("Deleted configuration");
     for (const text of [name, groupName, configurationName, host, own]) expectNoAttributeHolds(text);
-    // Status, Configuration, Version and Last seen on each of the three rows: the Version's three forms among them.
-    expect(await expectNoAttributeHoldsInOpenTooltips(name, container)).toBe(12);
+    // Status, Configuration, Version and Last seen on each of the three rows (the Version's three forms among
+    // them), and the third row's Effective line: its trigger and its version's link.
+    expect(await expectNoAttributeHoldsInOpenTooltips(name, container)).toBe(14);
     for (const text of [groupName, configurationName, host, own]) await expectNoAttributeHoldsInOpenTooltips(text, container);
   });
 });
