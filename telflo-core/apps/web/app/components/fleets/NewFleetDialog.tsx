@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useRevalidator } from "react-router";
 import { toast } from "sonner";
 import {
@@ -7,7 +7,6 @@ import {
   FLEET_LABEL_MAXIMUM_LENGTH, FleetLabelSchema,
   rollbackFloorProblem,
   type Fleet,
-  type FleetConfigRollback,
   type FleetErrorCode,
   type FleetType,
 } from "@telflo/contracts";
@@ -30,14 +29,12 @@ import {
   ApiError,
   createFleet,
   getEnrollmentTokens,
-  getOrganizationSettings,
   isSessionEnded,
   revealEnrollmentToken,
   type FleetCreateOutcome,
 } from "~/lib/api-client.js";
 import { isOrganizationGone, isTermsAcceptanceRequired, useStillCurrent } from "~/lib/configurations.js";
 import {
-  FLEET_READ_TIMEOUT_MS,
   FLEET_WRITE_TIMEOUT_MS,
   fleetFieldProblemsOf,
   fleetRefusalMessage,
@@ -45,6 +42,7 @@ import {
   type FleetField,
 } from "~/lib/fleets.js";
 import { useOpeningKey } from "~/lib/hooks/use-opening-key.js";
+import { useOrganizationRollback } from "~/lib/hooks/use-organization-rollback.js";
 import { randomUuid } from "~/lib/ids.js";
 
 /*
@@ -208,26 +206,9 @@ function NewFleetSession({
   /** Whether any attempt of this session had an unknown outcome: never cleared, so a later `fleet_conflict` closes. */
   const hadUnknownOutcome = useRef(false);
   /** The organization's rollback mode, once read; null while loading or if the read failed. */
-  const [rollback, setRollback] = useState<FleetConfigRollback | null>(null);
+  const rollback = useOrganizationRollback(open, organizationId);
   // Reentry guard: a double Enter lands before the state re-renders.
   const creatingRef = useRef(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const sentIn = organizationId;
-    const guard = abortAfter(FLEET_READ_TIMEOUT_MS);
-    let dropped = false;
-    getOrganizationSettings(sentIn, { signal: guard.signal }).then(
-      (settings) => {
-        if (!dropped && isStillCurrent(sentIn)) setRollback(settings.configRollback);
-      },
-      () => undefined,
-    ).finally(() => guard.clear());
-    return () => {
-      dropped = true;
-      guard.abort();
-    };
-  }, [open, organizationId, isStillCurrent]);
 
   // Closed from outside while the tokens show (an organization switch closes it): the bearers leave the
   // session's state at once, not when the next opening replaces the session.

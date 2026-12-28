@@ -92,6 +92,7 @@ export function NewFleetDialogs({
       <FleetTypeChooserDialog
         open={chooserOpen}
         onOpenChange={setChooserOpen}
+        organizationId={organizationId}
         onSelect={(type) => {
           // The chooser's close leaves the focus to the create dialog, whose close gives it back.
           focus.handOff();
