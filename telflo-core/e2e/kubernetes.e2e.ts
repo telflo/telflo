@@ -115,7 +115,7 @@ function collectorRow(page: Page, name: string): Locator {
   return page.locator("tbody tr").filter({ has: page.getByRole("button", { name, exact: true }) });
 }
 
-/** A Collectors grid row's cell by column, on a Kubernetes fleet: Name 1, IP Address 2, Group 3 (the role's badge, then a gateway's name), Variable group 4, Status 5, Configuration 6, Target Version 7, Effective Version 8, Last seen 9. */
+/** A Collectors grid row's cell by column, on a Kubernetes fleet: Name 1, IP Address 2, Group 3 (the role's badge, then a gateway's name), Variable group 4, Status 5, Configuration 6, Target Version 7, Versions match 8, Effective Version 9, Last seen 10. */
 function collectorCell(page: Page, name: string, column: number): Locator {
   return collectorRow(page, name).locator("td").nth(column);
 }
@@ -467,6 +467,7 @@ test("collectors of each role: the one Group column, the Node row in the details
     "Status",
     "Configuration",
     "Target Version",
+    "Versions match",
     "Effective Version",
     "Last seen",
     "Actions",
@@ -478,8 +479,8 @@ test("collectors of each role: the one Group column, the Node row in the details
   for (const pod of [agentPod, clusterPod, gatewayPod]) {
     await expect(collectorCell(page, pod, 5)).toHaveText("Online (online: seen in the last minute)");
     await expect(collectorCell(page, pod, 6)).toHaveText(/^Nothing assigned \(nothing assigned: /);
-    await expect(collectorCell(page, pod, 9)).toHaveText(/^\d+ seconds? ago \(/);
-    await expect(collectorCell(page, pod, 9).locator("[aria-hidden='true']")).toHaveCount(0);
+    await expect(collectorCell(page, pod, 10)).toHaveText(/^\d+ seconds? ago \(/);
+    await expect(collectorCell(page, pod, 10).locator("[aria-hidden='true']")).toHaveCount(0);
   }
   // The node and the namespace aren't in the grid; the gateway's name is text in the masked shell; none in an attribute.
   expect(await placesOf(page, [gatewayName, namespace, nodeName])).toEqual([

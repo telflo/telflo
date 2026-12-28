@@ -7,7 +7,7 @@ import { Checkbox } from "~/components/ui/checkbox.js";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/components/ui/tooltip.js";
 import type { CollectorsListQuery, CollectorsSortColumn } from "~/lib/collectors.js";
 import { groupColumnText, KUBERNETES_ROLE_LABELS } from "~/lib/kubernetes-groups.js";
-import { CollectorConfigurationCell } from "./CollectorConfigurationCell.js";
+import { CollectorConfigurationCell, DRIFT_TEXT_CLASSES } from "./CollectorConfigurationCell.js";
 import { CollectorStatusCell } from "./CollectorStatusCell.js";
 import { LastSeenCell } from "./LastSeenCell.js";
 import { PublishedVersionLink } from "./PublishedVersionLink.js";
@@ -35,7 +35,10 @@ import { VariableGroupLink } from "./VariableGroupLink.js";
  *   a collector gone unseen never shows a green "In sync". Configuration
  *   sits after Status, before Version: Status keeps its place, and the sync
  *   sits beside the version it is about;
- * - Target Version and Effective Version, centered, each
+ * - Target Version and Effective Version, centered, with a narrow column
+ *   between them holding "=" when the collector runs its target and "≠"
+ *   when it doesn't (nothing when neither is known), in the Configuration
+ *   dot's color, its words for screen readers only; each version
  *   "{configurationName} @v{n}" linked to the editor (`PublishedVersionLink`,
  *   as the Groups tab's), "Deleted configuration" for a version the platform
  *   no longer holds, or a dash. Target Version is what resolves for the
@@ -183,6 +186,38 @@ function VersionCell({ version, empty, meaning }: { version: PublishedVersion | 
   );
 }
 
+/**
+ * Whether what a collector runs is its target: "same" when both name one
+ * published version, "different" when they don't (one of them unknown
+ * included), "none" when neither is known.
+ */
+export function versionMatch(collector: Pick<Collector, "resolution" | "effective">): "same" | "different" | "none" {
+  const target = collector.resolution?.publishedVersionId ?? null;
+  const ran = collector.effective?.publishedVersionId ?? null;
+  if (target === null && ran === null) return "none";
+  return target === ran ? "same" : "different";
+}
+
+/** The match column's screen-reader words, the sign itself hidden from assistive technology. */
+export const VERSION_MATCH_WORDS = { same: "Same version", different: "Different versions" } as const;
+
+/**
+ * The sign between Target Version and Effective Version: "=" for the same
+ * version, "≠" for different ones, nothing when neither is known; in the
+ * Configuration dot's color, so a rollback's "≠" is the warning's and a
+ * failure's "=" the failure's.
+ */
+function VersionMatchCell({ collector }: { collector: Collector }) {
+  const match = versionMatch(collector);
+  if (match === "none") return null;
+  return (
+    <span className={`font-mono text-[13px] font-semibold ${DRIFT_TEXT_CLASSES[collector.drift]}`}>
+      <span aria-hidden="true">{match === "same" ? "=" : "≠"}</span>
+      <span className="sr-only">{VERSION_MATCH_WORDS[match]}</span>
+    </span>
+  );
+}
+
 /** Target Version: what resolves for the collector, its pin else its group's version. */
 function TargetVersionCell({ resolution }: { resolution: Collector["resolution"] }) {
   return (
@@ -292,6 +327,9 @@ export function CollectorsTable({
               <th className={HEAD_CLASS}>Status</th>
               <th className={HEAD_CLASS}>Configuration</th>
               <th className={`${HEAD_BASE_CLASS} text-center`}>Target Version</th>
+              <th className={`${HEAD_BASE_CLASS} w-8 px-0 text-center`}>
+                <span className="sr-only">Versions match</span>
+              </th>
               <th className={`${HEAD_BASE_CLASS} text-center`}>Effective Version</th>
               <SortHeader column="lastSeen" label="Last seen" query={query} onSort={onSort} />
               <th className={HEAD_CLASS}>
@@ -365,6 +403,9 @@ export function CollectorsTable({
                     <div className="text-center">
                       <TargetVersionCell resolution={collector.resolution} />
                     </div>
+                  </td>
+                  <td className="w-8 px-0 py-2.5 text-center align-middle">
+                    <VersionMatchCell collector={collector} />
                   </td>
                   <td className={CELL_CLASS}>
                     <div className="text-center">

@@ -45,6 +45,16 @@ export const DRIFT_DOT_CLASSES: Record<Drift, string> = {
   unassigned: "bg-muted-foreground/40",
 };
 
+/** The same colors as text, for a mark that follows the configuration's state (the grid's version match sign). */
+export const DRIFT_TEXT_CLASSES: Record<Drift, string> = {
+  inSync: "text-ok",
+  pending: "text-warn",
+  rolledBack: "text-warn",
+  failed: "text-fail",
+  drifted: "text-fail",
+  unassigned: "text-muted-foreground",
+};
+
 export function CollectorConfigurationCell({ drift }: { drift: Drift }) {
   const meaning = collectorConfigurationMeaning(drift);
   return (

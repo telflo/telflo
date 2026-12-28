@@ -29,7 +29,7 @@ import {
 } from "~/test/fleets.js";
 import { COLLECTOR_CONFIGURATION_LABELS, collectorConfigurationMeaning, UNASSIGNED_COLLECTOR_MEANING } from "./CollectorConfigurationCell.js";
 import { LIVENESS_LABELS, LIVENESS_WINDOWS } from "./CollectorStatusCell.js";
-import { CollectorsTable, EFFECTIVE_MEANINGS, TARGET_MEANINGS, type CollectorsTableProps } from "./CollectorsTable.js";
+import { CollectorsTable, EFFECTIVE_MEANINGS, TARGET_MEANINGS, VERSION_MATCH_WORDS, versionMatch, type CollectorsTableProps } from "./CollectorsTable.js";
 import { DRIFT_MEANINGS } from "./ConfigurationSyncCell.js";
 
 // A server fleet's collectors grid. The server's `liveness` decides Status and
@@ -118,6 +118,7 @@ describe("CollectorsTable's columns", () => {
       "Status",
       "Configuration",
       "Target Version",
+      "Versions match",
       "Effective Version",
       "Last seen",
       "Actions",
@@ -406,6 +407,33 @@ describe("CollectorsTable's columns", () => {
       },
     );
 
+    it("says whether it runs its target between the two: '=' or '≠' in the Configuration dot's color, nothing when neither is known", () => {
+      const earlier = running({ publishedVersionId: EARLIER_PUBLISHED_ID, version: publishedVersion({ versionNumber: 3, versionId: EARLIER_VERSION_ID }) });
+      const rows: [string, Partial<Collector>, string | null, string | null, string | null][] = [
+        ["in-sync", {}, "=", VERSION_MATCH_WORDS.same, "text-ok"],
+        ["rolled-back", { drift: "rolledBack", effective: earlier }, "≠", VERSION_MATCH_WORDS.different, "text-warn"],
+        ["failing", { drift: "failed", effective: running({ status: "failed", error: "bad receiver" }) }, "=", VERSION_MATCH_WORDS.same, "text-fail"],
+        ["pending", { drift: "pending", effective: null }, "≠", VERSION_MATCH_WORDS.different, "text-warn"],
+        ["unassigned", { drift: "unassigned", resolution: null, effective: null }, null, null, null],
+      ];
+      renderTable(rows.map(([name, overrides], index) => collector({ ...overrides, name, id: `00000000-0000-4000-9000-00000000000${index}` })));
+      for (const [name, , sign, words, color] of rows) {
+        const cell = cellOf(name, "Versions match");
+        if (sign === null) {
+          expect(cell.textContent).toBe("");
+          continue;
+        }
+        expect(cell.textContent).toBe(`${sign}${words}`);
+        // The sign is hidden from assistive technology; its words are read instead.
+        expect(within(cell).getByText(sign)).toHaveAttribute("aria-hidden", "true");
+        expect(within(cell).getByText(words!)).toHaveClass("sr-only");
+        expect(within(cell).getByText(sign).parentElement).toHaveClass(color!);
+      }
+      expect(versionMatch(collector())).toBe("same");
+      expect(versionMatch(collector({ resolution: null }))).toBe("different");
+      expect(versionMatch(collector({ resolution: null, effective: null }))).toBe("none");
+    });
+
     it("says the Target Version meanings' words", () => {
       expect(TARGET_MEANINGS).toEqual({
         version: "Its target: its pin, else its group's published version.",
@@ -473,6 +501,7 @@ describe("CollectorsTable's columns", () => {
       expect(headers.map((header) => within(header).queryByRole("button")?.textContent ?? null)).toEqual([
         null,
         "Name",
+        null,
         null,
         null,
         null,
@@ -636,6 +665,7 @@ describe("CollectorsTable on a Kubernetes-supervisor fleet", () => {
       "Status",
       "Configuration",
       "Target Version",
+      "Versions match",
       "Effective Version",
       "Last seen",
       "Actions",
