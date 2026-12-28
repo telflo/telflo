@@ -53,6 +53,7 @@ base_values() { # <role> <group>
 base_values node node >"$tmp/node.yaml"
 base_values cluster cluster >"$tmp/cluster.yaml"
 base_values gateway "$GATEWAY" >"$tmp/gateway.yaml"
+printf 'configRollback: "supervisor_rollback"\n' >"$tmp/rollback.yaml"
 
 # A throwaway chart whose template parses a rendered manifest stream with
 # Helm's own fromYaml (sigs.k8s.io/yaml over a YAML 1.1 parser: what Helm reads
@@ -67,7 +68,8 @@ base_values gateway "$GATEWAY" >"$tmp/gateway.yaml"
 # mount's mountPath and a hostPath volume's path are also listed as fields
 # ("<kind> mountPath …", "<kind> hostPath …"), so their kind is checked. Of
 # the env, only the identity variables' values are listed (COLLECTOR_GROUP_ID,
-# OPAMP_ENDPOINT, OPAMP_ALLOW_INSECURE_CONNECTIONS, OPAMP_SERVER_NAME), every
+# OPAMP_ENDPOINT, OPAMP_ALLOW_INSECURE_CONNECTIONS, OPAMP_SERVER_NAME,
+# CONFIG_ROLLBACK_MODE), every
 # fieldRef's path and every secretKeyRef's name and key: never a Secret's
 # value. Each line is a YAML comment ("# L …") so the throwaway render itself
 # stays valid YAML. The listing goes to a file, never to the output.
@@ -97,7 +99,7 @@ cat >"$tmp/yaml11/templates/list.yaml" <<'TEMPLATE'
 {{- include "f" (list $k "image" (dig "image" "" $c)) }}
 {{- range $e := (dig "env" (list) $c) }}
 {{- $en := toString $e.name }}
-{{- if and (hasKey $e "value") (has $en (list "COLLECTOR_GROUP_ID" "OPAMP_ENDPOINT" "OPAMP_ALLOW_INSECURE_CONNECTIONS" "OPAMP_SERVER_NAME")) }}{{ include "f" (list $k (printf "env.%s.value" $en) $e.value) }}{{ end }}
+{{- if and (hasKey $e "value") (has $en (list "COLLECTOR_GROUP_ID" "OPAMP_ENDPOINT" "OPAMP_ALLOW_INSECURE_CONNECTIONS" "OPAMP_SERVER_NAME" "CONFIG_ROLLBACK_MODE")) }}{{ include "f" (list $k (printf "env.%s.value" $en) $e.value) }}{{ end }}
 {{- $fr := dig "valueFrom" "fieldRef" (dict) $e }}
 {{- if $fr }}{{ include "f" (list $k (printf "env.%s.fieldRef" $en) (dig "fieldPath" "" $fr)) }}{{ end }}
 {{- $ref := dig "valueFrom" "secretKeyRef" (dict) $e }}
@@ -616,6 +618,34 @@ identity() { # <role> <workload kind> <fullname> <insecure "true"|"false"> <helm
 run_case "node: the pod's identity variables" identity node DaemonSet "$NODE_O" false --set-string "fullnameOverride=$NODE_O"
 run_case "cluster: the pod's identity variables" identity cluster StatefulSet "$CLUSTER_O" false --set-string "fullnameOverride=$CLUSTER_O"
 run_case "gateway: the pod's identity variables, allowInsecure true" identity gateway StatefulSet "$GATEWAY" true --set allowInsecure=true
+
+# rollback_env <role> <workload kind> <expected value, or "" for none> <helm args...>: the collector's
+# CONFIG_ROLLBACK_MODE, set only when configRollback is (the image's entrypoint writes the supervisor's rollback keys
+# only for supervisor_rollback)
+rollback_env() {
+  local role="$1" kind="$2" want="$3"; shift 3
+  next_file
+  render_list "$f" -f "$tmp/$role.yaml" "$@" || return 1
+  if [ -z "$want" ]; then
+    ! grep -q 'CONFIG_ROLLBACK_MODE' "$f" && ! grep -q 'CONFIG_ROLLBACK_MODE' "$f.yaml" || return 1
+  else
+    has_line "$f" "$kind env.CONFIG_ROLLBACK_MODE.value string $want" || return 1
+    [ "$(grep -c "^$kind env\.CONFIG_ROLLBACK_MODE\.value " "$f")" = 1 ] || return 1
+  fi
+  all_strings "$f"
+}
+run_case "node: configRollback=supervisor_rollback sets CONFIG_ROLLBACK_MODE" rollback_env node DaemonSet supervisor_rollback \
+  --set configRollback=supervisor_rollback
+run_case "cluster: configRollback=supervisor_rollback sets CONFIG_ROLLBACK_MODE" rollback_env cluster StatefulSet supervisor_rollback \
+  --set configRollback=supervisor_rollback
+run_case "gateway: configRollback=supervisor_rollback sets CONFIG_ROLLBACK_MODE" rollback_env gateway StatefulSet supervisor_rollback \
+  --set configRollback=supervisor_rollback
+run_case "node: the default renders no CONFIG_ROLLBACK_MODE" rollback_env node DaemonSet ""
+run_case "cluster: the default renders no CONFIG_ROLLBACK_MODE" rollback_env cluster StatefulSet ""
+run_case "gateway: the default renders no CONFIG_ROLLBACK_MODE" rollback_env gateway StatefulSet ""
+run_case "node: configRollback empty renders no CONFIG_ROLLBACK_MODE" rollback_env node DaemonSet "" --set-string configRollback=
+run_case "cluster: the values' configRollback line sets CONFIG_ROLLBACK_MODE (the platform's values file)" rollback_env cluster StatefulSet \
+  supervisor_rollback -f "$tmp/rollback.yaml"
 
 # rules_are <listing> <expected rule lines...>: exactly these rules, no other
 rules_are() {

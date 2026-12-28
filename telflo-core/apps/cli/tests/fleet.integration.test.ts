@@ -221,6 +221,7 @@ describe("telflo fleet install (the command is a secret)", () => {
         allowInsecureConnections: settings.install.allowInsecureConnections,
         groupId,
         mounts: [],
+        configRollback: "telflo_rollback",
       },
       bearer: revealed[0]!,
       displayName: "edge 1",

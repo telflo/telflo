@@ -1295,16 +1295,18 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
   }
 
   /**
-   * A Linux bundle, for `installable`'s group and version: the method's
-   * templates read now, the binaries for the arch, every placeholder filled
-   * from `choices` (validated fields only), the settings and the catalog.
-   * No actor, no audit: the caller's.
+   * A Linux bundle, for `installable`'s group, version and fleet's mode: the
+   * method's templates read now, the binaries for the arch, every placeholder
+   * filled from `choices` (validated fields only), the settings, the catalog
+   * and the mode (`supervisor_rollback` writes the supervisor's rollback
+   * keys). No actor, no audit: the caller's.
    */
   async function renderBundle(
     read: InstallRead,
     ids: FleetIds,
     group: Opamp.CollectorGroup,
     version: InstallableVersion,
+    configRollback: FleetConfigRollback,
     choices: BundleChoices,
     operation: string,
   ): Promise<Buffer> {
@@ -1320,6 +1322,7 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       ...(choices.executablePath === undefined ? {} : { executablePath: choices.executablePath }),
       env: [...choices.env],
       collectorVersion: version.collectorVersion,
+      configRollback,
       otelcolContrib,
       opampSupervisor,
       offeredSupervisors: offeredBinaries.map((offeredVersion) => ({
@@ -2310,9 +2313,9 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       const ids = { organizationId: actor.context.organizationId, fleetId: fleetIdOf(fleetIdParam), groupId: groupIdOf(groupIdParam) };
       return admitted(actor, "write", async () => {
         const read = readAs(actor);
-        const { group, version } = await installable(read, ids, "server");
+        const { configRollback, group, version } = await installable(read, ids, "server");
         refuseVariablesNotOffered(version, request.env);
-        const archive = await renderBundle(read, ids, group, version, request, "installBundle");
+        const archive = await renderBundle(read, ids, group, version, configRollback, request, "installBundle");
         // Ids, the method and the arch only: never a path, a name or a value.
         await audit(actor, "fleet.install_bundle_downloaded", { type: "fleet", id: ids.fleetId }, {
           fleetId: ids.fleetId,
@@ -2511,7 +2514,7 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
       const read: InstallRead = (work) => withOrganization(link.organizationId, work);
       try {
         // The group's CURRENT version, templates and catalog, refused as the signed-in bundle.
-        const { group, version } = await installable(read, ids, "server");
+        const { configRollback, group, version } = await installable(read, ids, "server");
         const offered = new Set(requiredEnvVarNames(version.yaml));
         if (!link.choices.envNames.every((name) => offered.has(name))) throw downloadVariablesChanged();
         // The default token the link's command carries, still valid: a revoked one is 410.
@@ -2535,6 +2538,7 @@ export function createFleetsService(deps: FleetsServiceDependencies): IFleetsSer
             ids,
             group,
             version,
+            configRollback,
             {
               method: choices.method,
               arch: choices.arch,

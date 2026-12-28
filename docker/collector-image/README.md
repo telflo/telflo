@@ -66,20 +66,22 @@ container start: change a value and restart, with no rebuild.
 | `OPAMP_SERVER_NAME` | no | The collector's display name in the fleet. Without it, telflo names it. |
 | `OPAMP_ALLOW_INSECURE_CONNECTIONS` | no | `true` turns TLS off for a development OpAMP server. Defaults to `false`; keep it `false` in production. |
 | `COLLECTOR_GROUP_ID` | yes | The id of the collector group the collector joins when it first enrolls (reported as `telflo.collector_group_id`), from the fleet's install command or Helm values; moving it to another group later sticks. Required: the container refuses to start without it, or when it is blank after trimming white space (the OpAMP server trims it the same way), as the OpAMP server refuses a collector naming no group. |
+| `CONFIG_ROLLBACK_MODE` | no | `supervisor_rollback` in a fleet whose supervisor rolls back a failed configuration itself: the supervisor's configuration then asks for its automatic config rollback and declares it (`telflo.automatic_config_rollback`), which such a fleet requires. Any other value, or none, adds nothing. Images of collector 0.163.0 and later. |
 
 `POD_NAMESPACE`, `POD_NAME`, `NODE_NAME` and `HOST_IP` (optional) are reported
 as the collector's Kubernetes attributes when set.
 
 **On Kubernetes** a Kubernetes-supervisor fleet's **Install with Helm**
 installs this image with the platform's chart (`supervisor-collector`
-0.2.0, `charts/supervisor-collector/`, published as
+0.3.0, `charts/supervisor-collector/`, published as
 `oci://ghcr.io/telflo/telflo/charts/supervisor-collector`), whose values
 file the platform builds, and the chart sets every
 variable above: `OPAMP_TOKEN` from the release's Secret (the values'
 `token`, the fleet's default token as the reveal gives it: this image adds
 `Bearer `), `OPAMP_ENDPOINT`, `OPAMP_ALLOW_INSECURE_CONNECTIONS`,
 `COLLECTOR_GROUP_ID` (the values' `collectorGroupId`, which the platform
-always sets), `OPAMP_SERVER_NAME` the pod's name, and `POD_NAMESPACE`,
+always sets), `CONFIG_ROLLBACK_MODE` (the values' `configRollback`, set only
+in a `supervisor_rollback` fleet), `OPAMP_SERVER_NAME` the pod's name, and `POD_NAMESPACE`,
 `POD_NAME`, `NODE_NAME` and `HOST_IP` (the pod's IP) from the pod. The
 values' `collectorEnv` reaches the collector as pipeline environment
 variables (below). A pod reads the token only as it starts, so the chart

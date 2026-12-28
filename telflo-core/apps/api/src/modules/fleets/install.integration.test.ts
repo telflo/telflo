@@ -545,7 +545,7 @@ describe("the install routes", () => {
 
   describe("a Kubernetes group's Helm facts", () => {
     // The platform's own chart and image, the settings' defaults.
-    const CHART = { chartReference: "oci://ghcr.io/telflo/telflo/charts/supervisor-collector", chartVersion: "0.2.0", imageRepository: "ghcr.io/telflo/telflo/collector" };
+    const CHART = { chartReference: "oci://ghcr.io/telflo/telflo/charts/supervisor-collector", chartVersion: "0.3.0", imageRepository: "ghcr.io/telflo/telflo/collector" };
     const SERVER_FACTS = {
       imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
       endpoint: "https://opamp-agent-placeholder.invalid/v1/opamp",
@@ -739,6 +739,8 @@ describe("the install routes", () => {
       expect(config.server.tls).toEqual({ insecure_skip_verify: false, insecure: false });
       expect(config.agent.description.non_identifying_attributes["telflo.collector_group_id"]).toBe(world.defaultGroupId);
       expect(config.agent.executable).toBe("/etc/otelcol/otelcol-contrib");
+      // A telflo_rollback fleet's: none of the supervisor's rollback keys.
+      expect(files.get("supervisor-config.yaml")!.text).not.toMatch(/config_apply_timeout|automatic_config_rollback/);
       expect(operations()).toEqual(["getFleet", "getCollectorGroup"]);
     });
 
@@ -1146,7 +1148,17 @@ describe("the install routes", () => {
       const bundle = bundlePath(organizationId, fleet.fleetId, fleet.defaultGroupId);
       const facts = await send(admin, "GET", factsPath(organizationId, fleet.fleetId, fleet.defaultGroupId));
       expect(facts.json()).toMatchObject({ configRollback: "supervisor_rollback" });
-      expect((await send(admin, "POST", bundle, allInOne({ env: [] }))).statusCode).toBe(200);
+      const downloaded = await send(admin, "POST", bundle, allInOne({ env: [] }));
+      expect(downloaded.statusCode).toBe(200);
+      // The fleet's mode reaches the bundle: the supervisor's rollback keys, and the attribute declaring them.
+      const config = parse((await extracted(downloaded.rawPayload)).get("supervisor-config.yaml")!.text);
+      expect([config.agent.config_apply_timeout, config.agent.automatic_config_rollback]).toEqual(["30s", true]);
+      expect(config.agent.description.non_identifying_attributes["telflo.automatic_config_rollback"]).toBe("true");
+      const ownBinary = await send(admin, "POST", bundle, { method: "own-binary", arch: "amd64", rootPath: "/srv/otel", executablePath: "/opt/bin/otelcol-contrib", env: [] });
+      expect(ownBinary.statusCode).toBe(200);
+      const ownFiles = await extracted(ownBinary.rawPayload);
+      expect(parse(ownFiles.get("supervisor-config.yaml")!.text).agent.automatic_config_rollback).toBe(true);
+      expect(ownFiles.get("start_supervisor.sh")!.text).toContain("\nsupervisor_rollback='true'\n");
       expect((await group(await publicationOf(below.versionId))).kind).toBe("updated");
       expectRefusal(await send(admin, "POST", bundle, allInOne({ env: [] })), 409, FLOOR_CODE, LINUX_WORDS);
     });

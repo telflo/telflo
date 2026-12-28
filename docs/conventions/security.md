@@ -1268,8 +1268,12 @@ on its line, and never on a line that begins inside a quote, a heredoc or
 a backslash continuation; in YAML (`*.yaml`, `*.yml`), as the whole value
 of a mapping or sequence line, written as one double-quoted scalar (a
 value holding `"`, `\`, `$`, a control character or a Unicode line break
-refused, never escaped) or a lone `true`/`false`; in any other file (the
-README), as it is. It doesn't make a template's own commands safe.
+refused, never escaped) or a lone `true`/`false`, or, for a block of YAML
+lines (`SUPERVISOR_ROLLBACK_AGENT_LINES`,
+`SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES`), alone on its line, which becomes the
+renderer's own fixed lines at its indentation or nothing (its value is only
+whether they are written, so no other text can reach the YAML through it);
+in any other file (the README), as it is. It doesn't make a template's own commands safe.
 
 **The bundle's security** (the collector image's entrypoint keeps the same
 rules). Every value written into the supervisor's YAML as a string is a
@@ -1283,7 +1287,7 @@ never holds the bearer in its environment: the start script writes it into
 the supervisor's configuration and `opamp.env` (each 0600) and unsets
 `OPAMP_TOKEN` as soon as it has, before the downloads, the collector's
 `--version` and the supervisor (the image's entrypoint unsets it, with the
-install's four other variables, before its `exec`). The start script is
+install's five other variables, before its `exec`). The start script is
 mode 0700 (it holds the values typed for the configuration's variables).
 The binaries are downloaded over https only, checked by sha256, unpacked
 with `tar --no-same-owner` and installed root-owned, mode 0755. The root

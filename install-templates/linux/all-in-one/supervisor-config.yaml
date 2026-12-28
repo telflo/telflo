@@ -20,12 +20,14 @@ capabilities:
   accepts_remote_config: true
   accepts_opamp_connection_settings: true
 agent:
+  ${SUPERVISOR_ROLLBACK_AGENT_LINES}
   executable: ${ROOT_PATH}/otelcol-contrib
   config_files:
     - ${ROOT_PATH}/otelcol-config.yaml
   description:
     non_identifying_attributes:
       telflo.collector_group_id: ${COLLECTOR_GROUP_ID}
+      ${SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES}
       host.ip: ""
 storage:
   directory: ${ROOT_PATH}/opamp

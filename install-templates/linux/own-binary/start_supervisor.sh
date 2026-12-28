@@ -17,7 +17,9 @@ set -euo pipefail
 # this script and execs it; Telflo then manages the collector's
 # configuration over OpAMP. A collector whose version can't be read, or that
 # Telflo doesn't offer, gets the supervisor of the version the group's
-# published version is built for.
+# published version is built for. In a fleet where the supervisor rolls back
+# a failed configuration itself, it stops instead when that supervisor is
+# older than 0.157.0, the first that can.
 #
 # Telflo wrote the values below when it made the bundle, each one shell word
 # in single quotes. A template edited by an operator keeps that form: every
@@ -27,11 +29,12 @@ executable_path=${EXECUTABLE_PATH}
 default_supervisor_version=${OTELCOL_VERSION}
 default_supervisor_url=${OPAMPSUPERVISOR_DOWNLOAD_URL}
 default_supervisor_sha256=${OPAMPSUPERVISOR_SHA256}
+supervisor_rollback=${SUPERVISOR_ROLLBACK}
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # This script's own variables can't be changed by a configuration variable
 # of the same name (an export below then fails, naming it).
-readonly executable_path default_supervisor_version default_supervisor_url default_supervisor_sha256 script_dir
+readonly executable_path default_supervisor_version default_supervisor_url default_supervisor_sha256 supervisor_rollback script_dir
 readonly supervisor_config="$script_dir/supervisor-config.yaml"
 readonly token_file="$script_dir/opamp.env"
 
@@ -276,6 +279,35 @@ ${SUPERVISOR_VERSION_CASES}
     sup_sha="$default_supervisor_sha256"
     ;;
 esac
+
+# ----------------------------------------------------------------------
+# A fleet whose supervisor rolls back a failed configuration itself
+# (supervisor_rollback): the configuration asks the supervisor for it, which
+# only 0.157.0 and later can do, and Telflo enrolls no collector without it.
+# So an older supervisor is never started (nor downloaded). Each version is
+# major.minor.patch (Telflo's table and default hold no other), compared by
+# number; one of another form is never taken as new enough.
+# ----------------------------------------------------------------------
+version_at_least() { # <version> <floor>
+    local -a have want
+    local i
+    [[ "$1" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || return 1
+    have=("${BASH_REMATCH[@]:1}")
+    [[ "$2" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || return 1
+    want=("${BASH_REMATCH[@]:1}")
+    for i in 0 1 2; do
+        if [ "$((10#${have[i]}))" -ne "$((10#${want[i]}))" ]; then
+            [ "$((10#${have[i]}))" -gt "$((10#${want[i]}))" ]
+            return
+        fi
+    done
+    return 0
+}
+
+if [ "$supervisor_rollback" = true ] && ! version_at_least "$sup_ver" 0.157.0; then
+    echo "This fleet's rollback needs supervisor 0.157.0 or later; this collector would run v$sup_ver." >&2
+    exit 1
+fi
 
 # Downloaded only when none is here yet: once a supervisor is installed it is
 # left alone (the supervisor and the collector are loosely coupled). Delete

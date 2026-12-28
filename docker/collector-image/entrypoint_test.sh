@@ -373,6 +373,50 @@ check "no COLLECTOR_GROUP_ID" "! grep -q '^COLLECTOR_GROUP_ID=' '$env_file'"
 check "the Kubernetes variables kept" "grep -q '^POD_NAME=pod-1$' '$env_file'"
 check "the token still in the supervisor's configuration" "grep -qF 'Authorization: \"Bearer token-canary-91d3\"' '$cfg'"
 
+# --- 16b. CONFIG_ROLLBACK_MODE: only supervisor_rollback writes the
+# supervisor's rollback keys; it never reaches the supervisor's environment --
+rollback_keys='config_apply_timeout|automatic_config_rollback'
+render CONFIG_ROLLBACK_MODE=supervisor_rollback POD_NAME=pod-1
+check "supervisor_rollback: the agent's two keys, at the agent's indentation" \
+  "grep -qx '  config_apply_timeout: 30s' '$cfg' && grep -qx '  automatic_config_rollback: true' '$cfg'"
+check "supervisor_rollback: the keys directly under agent:" \
+  "[ \"\$(grep -A2 '^agent:\$' '$cfg' | tail -n 2 | tr '\n' '|')\" = '  config_apply_timeout: 30s|  automatic_config_rollback: true|' ]"
+check "supervisor_rollback: the attribute, a string, after the group" \
+  "[ \"\$(grep -A1 '^      telflo.collector_group_id: ' '$cfg' | tail -n 1)\" = '      telflo.automatic_config_rollback: \"true\"' ]"
+check "supervisor_rollback: each key once" \
+  "[ \"\$(grep -cE '$rollback_keys' '$cfg')\" = 3 ]"
+check "supervisor_rollback: the Kubernetes attribute still written" "reads_back k8s.pod.name pod-1"
+# Parsed by a YAML parser when one is at hand (python3's PyYAML or ruby's), each key's type checked:
+rollback_parses() { # <file>: the three keys, typed as the supervisor reads them
+  if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' 2>/dev/null; then
+    python3 -c 'import sys, yaml; c = yaml.safe_load(open(sys.argv[1])); a = c["agent"]; sys.exit(0 if a["config_apply_timeout"] == "30s" and a["automatic_config_rollback"] is True and a["description"]["non_identifying_attributes"]["telflo.automatic_config_rollback"] == "true" and a["executable"].endswith("/otelcol-contrib") else 1)' "$1"
+  else
+    ruby -ryaml -e 'c = YAML.safe_load(File.read(ARGV[0])); a = c["agent"]; exit((a["config_apply_timeout"] == "30s" && a["automatic_config_rollback"] == true && a["description"]["non_identifying_attributes"]["telflo.automatic_config_rollback"] == "true" && a["executable"].end_with?("/otelcol-contrib")) ? 0 : 1)' "$1" 2>/dev/null
+  fi
+}
+if { command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' 2>/dev/null; } || ruby -ryaml -e '' 2>/dev/null; then
+  check "supervisor_rollback: the configuration parses, each key typed as the supervisor reads it" "rollback_parses '$cfg'"
+else
+  echo "skip - supervisor_rollback: the configuration parses (no YAML parser: python3 with PyYAML, or ruby)"
+fi
+for mode in unset empty telflo_rollback no_rollback Supervisor_Rollback 'supervisor_rollback '; do
+  case "$mode" in
+    unset) render ;;
+    empty) render CONFIG_ROLLBACK_MODE= ;;
+    *) render CONFIG_ROLLBACK_MODE="$mode" ;;
+  esac
+  check "CONFIG_ROLLBACK_MODE '$mode': none of the three keys" "[ -f '$cfg' ] && ! grep -qE '$rollback_keys' '$cfg'"
+done
+# Byte-identical to a render with no CONFIG_ROLLBACK_MODE at all.
+render COLLECTOR_GROUP_ID=grp-same; cp "$cfg" "$tmp/without.yaml"
+render COLLECTOR_GROUP_ID=grp-same CONFIG_ROLLBACK_MODE=telflo_rollback
+check "telflo_rollback renders the configuration byte for byte as with no mode" "cmp -s '$tmp/without.yaml' '$cfg'"
+rm -f "$tmp/supervisor-env.txt"
+(APP_DIR="$tmp" SUPERVISOR_BIN="$tmp/supervisor" OPAMP_ENDPOINT=https://x OPAMP_TOKEN=t \
+  CONFIG_ROLLBACK_MODE=supervisor_rollback bash ./entrypoint.sh) >/dev/null 2>&1
+check "the supervisor ran (supervisor_rollback)" "[ -s '$tmp/supervisor-env.txt' ]"
+check "no CONFIG_ROLLBACK_MODE in the supervisor's environment" "! grep -q '^CONFIG_ROLLBACK_MODE=' '$tmp/supervisor-env.txt'"
+
 # --- 17. the host's name: the attributes' rule ---------------------------------
 for h in '${env:OPAMP_TOKEN}' 'a"b' 'a\b' 'a$b' "$(printf 'a\033b')" "$(printf 'a\302\205b')"; do
   printf '%s\n' "$h" > "$tmp/hostname-bad"

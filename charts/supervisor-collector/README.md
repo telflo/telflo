@@ -10,7 +10,7 @@ command, for example:
 
 ```
 helm upgrade --install 'telflo-node' 'oci://ghcr.io/telflo/telflo/charts/supervisor-collector' \
-  --version '0.2.0' \
+  --version '0.3.0' \
   -n 'observability' --create-namespace \
   -f 'telflo-node-values-1a2b3c4d.yaml' \
   --wait --timeout=120s
@@ -39,6 +39,7 @@ overwritten), and the platform's default chart version moves with it.
 | `collectorGroupId` | The collector group's id, a UUID (any case), required. The pods get it as `COLLECTOR_GROUP_ID`, which binds each collector to its group. |
 | `endpoint`, `token` | The OpAMP server's URL and the fleet's enrollment token, both required. The token is kept in the Secret `<fullname>-token` and reaches the pods as `OPAMP_TOKEN`. |
 | `allowInsecure` | `true` skips TLS verification to the OpAMP server (the platform sets it for `http` endpoints). Default `false`. |
+| `configRollback` | The fleet's config rollback mode, given to the pods as `CONFIG_ROLLBACK_MODE` when set: `supervisor_rollback` makes the image write the supervisor's own automatic config rollback (images of collector 0.163.0 and later). Default empty. |
 | `image.repository`, `image.tag`, `image.pullPolicy` | Default `ghcr.io/telflo/telflo/collector`, the tag `appVersion` (`0.162.0`) when empty, `IfNotPresent`. The platform always sets the tag to the group's collector version. |
 | `replicas` | The gateway's replicas (the Cluster always runs one). |
 | `resources` | The collector container's resources, every role. |
@@ -173,6 +174,7 @@ paths checked after a YAML 1.1 parse by Helm's own `fromYaml`;
 `checksum/token` on every workload and `checksum/collector-env` (keyed by the token: not the values' bare sha256, and another token another hash); each pod's
 identity variables (`COLLECTOR_GROUP_ID`, `OPAMP_ENDPOINT`,
 `OPAMP_ALLOW_INSECURE_CONNECTIONS`, the token's reference, the field
-references, `HOST_IP` the pod's IP), its mounts paired with its volumes and
+references, `HOST_IP` the pod's IP), `CONFIG_ROLLBACK_MODE` on every role
+only when `configRollback` is set, its mounts paired with its volumes and
 claims, and each ClusterRole's rules exactly; the image; `helm lint --strict`
 for each role. `tests/` is left out of the package (`.helmignore`).

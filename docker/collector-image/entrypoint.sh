@@ -27,15 +27,26 @@ set -euo pipefail
 #                                                start without one, or with
 #                                                one that is blank once
 #                                                trimmed
+#   CONFIG_ROLLBACK_MODE               optional  "supervisor_rollback" in a
+#                                                fleet whose supervisor rolls
+#                                                back a failed configuration
+#                                                itself: adds the supervisor's
+#                                                config_apply_timeout,
+#                                                automatic_config_rollback and
+#                                                the attribute
+#                                                telflo.automatic_config_rollback
+#                                                (the fleet enrolls no
+#                                                collector without them); any
+#                                                other value adds nothing
 #
 # POD_NAMESPACE, POD_NAME, NODE_NAME and HOST_IP (optional) are reported as
 # Kubernetes attributes when set.
 #
 # The supervisor reads the token from the configuration this script writes;
 # the collector it runs never has the bearer (or the other OPAMP_* variables,
-# or COLLECTOR_GROUP_ID) in its environment: they are unset before the
-# supervisor starts, so no `${env:OPAMP_TOKEN}` in a configuration the
-# collector expands can ever yield it.
+# COLLECTOR_GROUP_ID or CONFIG_ROLLBACK_MODE) in its environment: they are
+# unset before the supervisor starts, so no `${env:OPAMP_TOKEN}` in a
+# configuration the collector expands can ever yield it.
 #
 # APP_DIR, SUPERVISOR_BIN and HOSTNAME_FILE are overridable so
 # entrypoint_test.sh can exercise this script without Docker; the image
@@ -172,9 +183,21 @@ if [ -n "$server_name" ]; then
   name_header="    ServerName: $(yaml_quote "$server_name")"$'\n'
 fi
 
-# The agent's attributes: the group always (refused above when blank), then
-# each Kubernetes attribute that is set.
-attrs="      telflo.collector_group_id: $(yaml_quote "$COLLECTOR_GROUP_ID")"$'\n'
+# The supervisor's own automatic rollback of a failed configuration, only in
+# a supervisor_rollback fleet (exactly that value; anything else adds
+# nothing): fixed lines, never a variable's text. The attribute declares it
+# to the opamp-server, which enrolls a collector into such a fleet only with
+# it.
+agent_rollback=""
+rollback_attr=""
+if [ "${CONFIG_ROLLBACK_MODE:-}" = supervisor_rollback ]; then
+  agent_rollback="  config_apply_timeout: 30s"$'\n'"  automatic_config_rollback: true"$'\n'
+  rollback_attr='      telflo.automatic_config_rollback: "true"'$'\n'
+fi
+
+# The agent's attributes: the group always (refused above when blank), the
+# rollback's declaration when set, then each Kubernetes attribute that is set.
+attrs="      telflo.collector_group_id: $(yaml_quote "$COLLECTOR_GROUP_ID")"$'\n'"$rollback_attr"
 [ -n "${POD_NAMESPACE:-}" ] && attrs="${attrs}      k8s.namespace.name: $(yaml_quote "$POD_NAMESPACE")"$'\n'
 [ -n "${POD_NAME:-}" ]      && attrs="${attrs}      k8s.pod.name: $(yaml_quote "$POD_NAME")"$'\n'
 [ -n "${NODE_NAME:-}" ]     && attrs="${attrs}      k8s.node.name: $(yaml_quote "$NODE_NAME")"$'\n'
@@ -198,7 +221,7 @@ capabilities:
   accepts_remote_config: true
   accepts_opamp_connection_settings: true
 agent:
-  executable: $(yaml_quote "$APP_DIR/otelcol-contrib")
+${agent_rollback}  executable: $(yaml_quote "$APP_DIR/otelcol-contrib")
   config_files:
     - $(yaml_quote "$APP_DIR/otelcol-config.yaml")
 ${description_block}storage:
@@ -206,5 +229,5 @@ ${description_block}storage:
 EOF
 
 # Nothing the collector needs, and the bearer above all: see the header.
-unset OPAMP_TOKEN OPAMP_ENDPOINT OPAMP_SERVER_NAME OPAMP_ALLOW_INSECURE_CONNECTIONS COLLECTOR_GROUP_ID
+unset OPAMP_TOKEN OPAMP_ENDPOINT OPAMP_SERVER_NAME OPAMP_ALLOW_INSECURE_CONNECTIONS COLLECTOR_GROUP_ID CONFIG_ROLLBACK_MODE
 exec "$SUPERVISOR_BIN" --config "$SUPERVISOR_CONFIG"

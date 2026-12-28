@@ -19,7 +19,7 @@ import {
   RESERVED_INSTALL_ENV_NAMES,
   shellQuote,
 } from "./install.js";
-import { FleetConfigRollbackSchema } from "./config-rollback.js";
+import { FLEET_CONFIG_ROLLBACKS, FleetConfigRollbackSchema, type FleetConfigRollback } from "./config-rollback.js";
 import { QUICK_DEPLOY_URL_PATTERN } from "./quick-deploy.js";
 import { BEARER_PATTERN } from "./quick-deploy-command.js";
 
@@ -52,7 +52,7 @@ import { BEARER_PATTERN } from "./quick-deploy-command.js";
  * together.
  */
 export const DEFAULT_HELM_CHART_REFERENCE = "oci://ghcr.io/telflo/telflo/charts/supervisor-collector";
-export const DEFAULT_HELM_CHART_VERSION = "0.2.0";
+export const DEFAULT_HELM_CHART_VERSION = "0.3.0";
 
 /**
  * TELFLO_HELM_CHART_REFERENCE's form: an `oci://` reference of lowercase
@@ -351,6 +351,8 @@ export interface HelmValuesInput {
   collectorGroupId: string;
   image: { repository: string; tag: string };
   allowInsecure: boolean;
+  /** The fleet's mode: only `supervisor_rollback` is written (the chart's `configRollback`). */
+  configRollback: FleetConfigRollback;
   /** A gateway's; null for the Agent and the Cluster. */
   replicas: number | null;
   endpoint: string;
@@ -381,6 +383,7 @@ export function helmValuesInputOf(facts: HelmInstallFacts, bearer: string, env: 
     collectorGroupId: facts.groupId,
     image: { repository: imageRepository, tag: facts.collector.version },
     allowInsecure: facts.allowInsecureConnections,
+    configRollback: facts.configRollback,
     replicas,
     endpoint: facts.endpoint,
     token: bearer,
@@ -444,7 +447,9 @@ function checkedVariables(collectorEnv: readonly HelmEnvValue[]): readonly HelmE
  * The values file: a header comment, then the keys in this order — `role`,
  * `group`, `fullnameOverride` (the Agent and the Cluster only),
  * `collectorGroupId`, `image.repository`, `image.tag`, `allowInsecure`,
- * `replicas` (a gateway only), `endpoint`, `token`, `volumes` (each
+ * `configRollback` (only `"supervisor_rollback"`, only in that mode: the
+ * chart then sets the image's CONFIG_ROLLBACK_MODE), `replicas` (a gateway
+ * only), `endpoint`, `token`, `volumes` (each
  * `type: "hostPath"`) — and `collectorEnv` (the typed variables, their
  * names quoted keys, only when any: any shell name, a YAML 1.1 word too,
  * since the chart quotes them). Every string a double-quoted ASCII scalar;
@@ -471,6 +476,7 @@ export function helmValuesYaml(input: HelmValuesInput): string {
   }
   if (typeof image.tag !== "string" || !IMAGE_TAG.test(image.tag)) throw new HelmBuildError("image.tag");
   if (typeof allowInsecure !== "boolean") throw new HelmBuildError("allowInsecure");
+  if (!(FLEET_CONFIG_ROLLBACKS as readonly unknown[]).includes(input.configRollback)) throw new HelmBuildError("configRollback");
   if (typeof endpoint !== "string" || !AGENT_ENDPOINT_PATTERN.test(endpoint)) throw new HelmBuildError("endpoint");
   if (typeof token !== "string" || !BEARER_PATTERN.test(token)) throw new HelmBuildError("token");
   const collectorEnv = checkedVariables(input.collectorEnv);
@@ -486,6 +492,7 @@ export function helmValuesYaml(input: HelmValuesInput): string {
     `  tag: ${yamlString(image.tag, "image.tag")}`,
     `allowInsecure: ${allowInsecure ? "true" : "false"}`,
   ];
+  if (input.configRollback === "supervisor_rollback") lines.push(`configRollback: "supervisor_rollback"`);
   if (role === "gateway") lines.push(`replicas: ${String(replicas)}`);
   lines.push(`endpoint: ${yamlString(endpoint, "endpoint")}`, `token: ${yamlString(token, "token")}`);
   const checkedVolumes = settings.data.volumes;

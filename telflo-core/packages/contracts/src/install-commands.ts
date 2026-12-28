@@ -66,7 +66,7 @@ export interface IncludedEnvVar {
 }
 
 export interface ContainerCommandParts {
-  facts: Pick<InstallFacts, "imageTag" | "endpoint" | "allowInsecureConnections" | "groupId" | "mounts">;
+  facts: Pick<InstallFacts, "imageTag" | "endpoint" | "allowInsecureConnections" | "groupId" | "mounts" | "configRollback">;
   /** The reveal's bearer. */
   bearer: string;
   /** Trimmed and checked by `installDisplayNameProblem`; "" for none. */
@@ -85,8 +85,10 @@ export interface ContainerCommandParts {
  * only its owner and root can. Then `docker run`: the host mapping when the
  * endpoint names host.docker.internal (`DOCKER_HOST_MAPPING`), the image's
  * volume, a `-v` per group mount (`:ro` when read-only), the group's id, the
- * endpoint, whether insecure connections are allowed, the display name when
- * one is given (those four aren't secrets: `-e NAME='value'`),
+ * endpoint, whether insecure connections are allowed, the fleet's mode in a
+ * `supervisor_rollback` fleet only (`-e CONFIG_ROLLBACK_MODE=…`: the image's
+ * entrypoint then writes the supervisor's rollback keys), the display name
+ * when one is given (those five aren't secrets: `-e NAME='value'`),
  * `-e OPAMP_TOKEN`, a `-e NAME` per included variable, and the image last.
  * The assignments and `docker run` start their lines; its flags are indented.
  */
@@ -101,6 +103,7 @@ export function containerCommand({ facts, bearer, displayName, env }: ContainerC
   flags.push(`-e COLLECTOR_GROUP_ID=${shellQuote(facts.groupId)}`);
   flags.push(`-e OPAMP_ENDPOINT=${shellQuote(facts.endpoint)}`);
   flags.push(`-e OPAMP_ALLOW_INSECURE_CONNECTIONS=${shellQuote(facts.allowInsecureConnections ? "true" : "false")}`);
+  if (facts.configRollback === "supervisor_rollback") flags.push(`-e CONFIG_ROLLBACK_MODE=${shellQuote("supervisor_rollback")}`);
   if (displayName !== "") flags.push(`-e OPAMP_SERVER_NAME=${shellQuote(displayName)}`);
   flags.push("-e OPAMP_TOKEN");
   const written = new Set<string>();

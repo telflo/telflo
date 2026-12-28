@@ -28,7 +28,7 @@ describe("installBundleFileName", () => {
 });
 
 describe("the words", () => {
-  it("are the install's words, and the five reserved names", () => {
+  it("are the install's words, and the six reserved names", () => {
     expect(INSTALL_UNAVAILABLE_MESSAGE).toBe(
       "Installing isn't available right now: the install templates can't be read. Ask your administrator.",
     );
@@ -38,6 +38,7 @@ describe("the words", () => {
       "OPAMP_SERVER_NAME",
       "OPAMP_ALLOW_INSECURE_CONNECTIONS",
       "COLLECTOR_GROUP_ID",
+      "CONFIG_ROLLBACK_MODE",
     ]);
   });
 });
