@@ -443,7 +443,7 @@ describe("expectPublications", () => {
     await expect(expectPublications(client, organizationId, configurationId, { count: 2 }, { sleep: noWait })).resolves.toBeUndefined();
   });
 
-  it("asks again until the platform's clean-up has removed them", async () => {
+  it("asks again until the publications have been removed", async () => {
     const { organizationId, configurationId, put } = await publishedConfiguration();
     const publicationId = await put(1);
     const { waits, sleep } = recordingSleep(3, () => client.deletePublication(organizationId, publicationId));

@@ -16,8 +16,8 @@ release's images, Helm chart and Compose install are on its
   rollback" leaves it as it is. "Supervisor rolls back" has the
   collector's own supervisor go back (see below). A fleet's mode can't
   change afterwards; its header shows "Rollback: <mode>", and the New
-  Fleet dialogs show the mode the fleet will get. The public API is
-  unchanged.
+  Fleet dialogs show the mode the fleet will get. The public API's
+  replies are unchanged.
 - **Supervisor rolls back** installs write the supervisor's own rollback
   keys, `agent.config_apply_timeout: 30s` and
   `agent.automatic_config_rollback: true`, and the non-identifying
@@ -43,6 +43,9 @@ release's images, Helm chart and Compose install are on its
 
 ### Changed
 
+- telflo now needs opamp-server 0.4.0. Upgrade the opamp-server before
+  the API, or together with it, because this API can't read an older
+  opamp-server's fleets.
 - Existing fleets read "Telflo rolls back" after the opamp-server 0.4.0
   upgrade, the behavior they had.
 - Deleting a configuration no longer deletes its published versions from

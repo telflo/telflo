@@ -65,6 +65,19 @@ describe("NewKubernetesFleetDialog", () => {
     expect(requests[0]).not.toHaveProperty("configRollback");
   });
 
+  it("shows the image floor under the supervisor mode, and not under Telflo's", async () => {
+    vi.mocked(apiClient.getOrganizationSettings).mockResolvedValue({ publicInstallLinks: true, configRollback: "supervisor_rollback" });
+    await renderDialog();
+    expect(await screen.findByText("Rollback: Supervisor rolls back (your organization's setting)")).toBeInTheDocument();
+    expect(screen.getByText("Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.")).toBeInTheDocument();
+  });
+
+  it("shows no image floor under telflo_rollback", async () => {
+    await renderDialog();
+    expect(await screen.findByText("Rollback: Telflo rolls back (your organization's setting)")).toBeInTheDocument();
+    expect(screen.queryByText(/needs collector version/)).toBeNull();
+  });
+
   it("shows no rollback line while the read is pending, and still creates", async () => {
     vi.mocked(apiClient.getOrganizationSettings).mockImplementation(() => new Promise(() => undefined));
     const requests = serveCreates();

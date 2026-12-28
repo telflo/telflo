@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   CONFIG_ROLLBACK_LABELS,
   FLEET_LABEL_MAXIMUM_LENGTH, FleetLabelSchema,
+  rollbackFloorProblem,
   type Fleet,
   type FleetConfigRollback,
   type FleetErrorCode,
@@ -231,6 +232,9 @@ function NewFleetSession({
   // Closed from outside while the tokens show (an organization switch closes it): the bearers leave the
   // session's state at once, not when the next opening replaces the session.
   if (!open && stage.kind === "created") setStage({ kind: "done" });
+
+  /** The image floor's words for a Kubernetes fleet in the supervisor mode (no catalog version may meet it yet); Linux installs aren't blocked. */
+  const imageFloorProblem = rollback === null ? null : rollbackFloorProblem(rollback, "0.0.0", "image");
 
   const creating = stage.kind === "creating";
   /** Nothing but Done closes the dialog: while it works, and once the tokens show. */
@@ -500,6 +504,9 @@ function NewFleetSession({
                 <p className="text-xs text-muted-foreground">
                   Rollback: {CONFIG_ROLLBACK_LABELS[rollback]} (your organization's setting)
                 </p>
+              )}
+              {rollback !== null && type === "kubernetes-supervisor" && imageFloorProblem !== null && (
+                <p className="text-xs text-muted-foreground">{imageFloorProblem}</p>
               )}
 
               {locked && <DialogErrorAlert error={UNKNOWN_OUTCOME_MESSAGE} />}

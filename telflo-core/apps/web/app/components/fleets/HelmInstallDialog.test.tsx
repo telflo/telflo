@@ -392,6 +392,7 @@ describe("HelmInstallDialog's supervisor-rollback floor", () => {
     expect(dialog()).toHaveTextContent(HELM_INSTALL_DESCRIPTION_FLOORED);
     expect(dialog()).not.toHaveTextContent(HELM_INSTALL_DESCRIPTION);
     expect(dialog()).not.toHaveTextContent(HELM_INSTALL_DESCRIPTION_LINKS_OFF);
+    expect(HELM_INSTALL_DESCRIPTION_FLOORED).toBe("The group's collector version is too old for this fleet's rollback mode.");
     expect(HELM_INSTALL_DESCRIPTION_FLOORED).not.toMatch(/values\.yaml|helm upgrade|Quick Deploy|download/i);
   });
 

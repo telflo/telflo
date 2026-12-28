@@ -313,8 +313,8 @@ export interface ExpectedPublications {
 /**
  * Resolves once the server holds exactly `expected.count` snapshots of
  * `configurationId` under `organizationId`, each of `expected.versionNumber`
- * when given. It waits while the count differs (the platform's clean-up
- * runs after its response); a snapshot of another version fails at once,
+ * when given. It waits while the count differs (a removal can land
+ * after its response); a snapshot of another version fails at once,
  * and so does an answer other than a page (the organization stays
  * registered when a configuration is deleted).
  */

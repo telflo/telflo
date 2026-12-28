@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import type { InstallMethod } from "@telflo/contracts";
+import { SUPERVISOR_ROLLBACK_LINUX_FLOOR, type InstallMethod } from "@telflo/contracts";
 import {
   bundleValues,
   envExports,
@@ -88,6 +88,12 @@ afterEach(async () => {
 });
 
 describe("the repository's templates", () => {
+  it("own-binary's launcher holds the Linux supervisor-rollback floor", async () => {
+    const files = await createInstallTemplateLoader(REPOSITORY_TEMPLATES).load("own-binary");
+    const script = files.find((file) => file.name === "start_supervisor.sh");
+    expect(script?.text).toContain(SUPERVISOR_ROLLBACK_LINUX_FLOOR);
+  });
+
   it.each(["all-in-one", "own-binary"] as const)("%s: four files, every placeholder filled, nothing left a placeholder could be", async (method) => {
     const files = await rendered(method);
     expect([...files.keys()]).toEqual(["README.md", "otelcol-config.yaml", "start_supervisor.sh", "supervisor-config.yaml"]);

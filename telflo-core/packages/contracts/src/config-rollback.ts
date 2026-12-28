@@ -21,13 +21,6 @@ export const CONFIG_ROLLBACK_LABELS: Record<FleetConfigRollback, string> = {
   supervisor_rollback: "Supervisor rolls back",
 };
 
-export const CONFIG_ROLLBACK_DESCRIPTIONS: Record<FleetConfigRollback, string> = {
-  telflo_rollback: "When a collector fails to apply a configuration, Telflo sends it the last configuration that worked.",
-  supervisor_rollback:
-    "The collector's supervisor restores its last working configuration itself; Telflo records it. Needs collector version 0.157.0 or later.",
-  no_rollback: "A failed configuration is recorded and left in place.",
-};
-
 /** The first collector version whose supervisor can roll back itself, on a Linux install. */
 export const SUPERVISOR_ROLLBACK_LINUX_FLOOR = "0.157.0";
 
@@ -36,6 +29,12 @@ export const SUPERVISOR_ROLLBACK_LINUX_FLOOR = "0.157.0";
  * the supervisor's rollback keys (container and Helm installs).
  */
 export const SUPERVISOR_ROLLBACK_IMAGE_FLOOR = "0.163.0";
+
+export const CONFIG_ROLLBACK_DESCRIPTIONS: Record<FleetConfigRollback, string> = {
+  telflo_rollback: "When a collector fails to apply a configuration, Telflo sends it the last configuration that worked.",
+  supervisor_rollback: `The collector's supervisor restores its last working configuration itself; Telflo records it. Needs collector version ${SUPERVISOR_ROLLBACK_LINUX_FLOOR} or later on Linux, and ${SUPERVISOR_ROLLBACK_IMAGE_FLOOR} or later for containers and Kubernetes.`,
+  no_rollback: "A failed configuration is recorded and left in place.",
+};
 
 /** Which floor applies: a Linux install's, or an image's (container and Kubernetes). */
 export type RollbackInstallKind = "linux" | "image";

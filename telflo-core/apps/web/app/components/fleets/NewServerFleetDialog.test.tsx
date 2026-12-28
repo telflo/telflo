@@ -256,6 +256,13 @@ describe("NewServerFleetDialog", () => {
     expect(created.requests[0]).not.toHaveProperty("configRollback");
   });
 
+  it("never shows the image floor, even in the supervisor mode", async () => {
+    vi.mocked(apiClient.getOrganizationSettings).mockResolvedValue({ publicInstallLinks: true, configRollback: "supervisor_rollback" });
+    await renderDialog();
+    expect(await screen.findByText("Rollback: Supervisor rolls back (your organization's setting)")).toBeInTheDocument();
+    expect(screen.queryByText(/needs collector version/)).toBeNull();
+  });
+
   it("shows no rollback line while the read is pending, and creates without waiting", async () => {
     vi.mocked(apiClient.getOrganizationSettings).mockImplementation(() => new Promise(() => undefined));
     const created = serveCreates("created");

@@ -7,6 +7,7 @@ import {
   rollbackFloorProblem,
   rollbackKindOfFleet,
   SUPERVISOR_ROLLBACK_IMAGE_FLOOR,
+  SUPERVISOR_ROLLBACK_LINUX_FLOOR,
   versionAtLeast,
 } from "./config-rollback.js";
 
@@ -58,5 +59,14 @@ describe("modes", () => {
       expect(CONFIG_ROLLBACK_LABELS[mode]).toBeTruthy();
       expect(CONFIG_ROLLBACK_DESCRIPTIONS[mode]).toBeTruthy();
     }
+  });
+
+  it("words the supervisor mode with both floors", () => {
+    const words = CONFIG_ROLLBACK_DESCRIPTIONS.supervisor_rollback;
+    expect(words).toContain(SUPERVISOR_ROLLBACK_LINUX_FLOOR);
+    expect(words).toContain(SUPERVISOR_ROLLBACK_IMAGE_FLOOR);
+    expect(words).toBe(
+      "The collector's supervisor restores its last working configuration itself; Telflo records it. Needs collector version 0.157.0 or later on Linux, and 0.163.0 or later for containers and Kubernetes.",
+    );
   });
 });

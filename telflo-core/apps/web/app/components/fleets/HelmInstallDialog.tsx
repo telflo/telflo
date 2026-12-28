@@ -138,7 +138,7 @@ export const HELM_INSTALL_DESCRIPTION =
 export const HELM_INSTALL_DESCRIPTION_LINKS_OFF =
   "Choose a group, then download its values.yaml and run helm upgrade --install against your cluster.";
 /** The description while the chosen group is below the rollback floor: no download or command is offered. */
-export const HELM_INSTALL_DESCRIPTION_FLOORED = "Choose a group to see its Helm install.";
+export const HELM_INSTALL_DESCRIPTION_FLOORED = "The group's collector version is too old for this fleet's rollback mode.";
 export const HELM_LOAD_FAILED_MESSAGE = "Failed to load the install's details";
 export const HELM_BUILD_FAILED_MESSAGE = "Failed to build values.yaml";
 export const HELM_DOWNLOAD_FAILED_MESSAGE = "Failed to download values.yaml";
