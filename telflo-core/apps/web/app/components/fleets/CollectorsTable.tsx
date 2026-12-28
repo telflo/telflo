@@ -11,7 +11,7 @@ import { groupColumnText, KUBERNETES_ROLE_LABELS } from "~/lib/kubernetes-groups
 import { CollectorConfigurationCell } from "./CollectorConfigurationCell.js";
 import { CollectorStatusCell } from "./CollectorStatusCell.js";
 import { LastSeenCell } from "./LastSeenCell.js";
-import { editorPathOf, PublishedVersionLink } from "./PublishedVersionLink.js";
+import { COMPACT_LINK_CLASS, editorPathOf, PublishedVersionLink } from "./PublishedVersionLink.js";
 import { VariableGroupLink } from "./VariableGroupLink.js";
 
 /*
@@ -98,17 +98,37 @@ export const VERSION_MEANINGS: Record<ServedForm, string> = {
 /**
  * What a collector runs (`effective`), against what resolves for it: nothing
  * reported yet; bytes no known published version holds; a version of a
- * configuration since deleted; its target; an earlier version after a
- * rollback; another version (a new target not yet applied); or a version
- * while it has no target.
+ * configuration since deleted (or a published version deleted since it was
+ * sent); one it reports failing to apply, or still applying; its target; an
+ * earlier version after a rollback; another version (a new target not yet
+ * applied); or a version while it has no target.
  */
-export type EffectiveForm = "nothing" | "unknown" | "deleted" | "target" | "rolledBack" | "other" | "untargeted";
+export type EffectiveForm =
+  | "nothing"
+  | "unknown"
+  | "deleted"
+  | "failing"
+  | "applying"
+  | "target"
+  | "rolledBack"
+  | "other"
+  | "untargeted";
 
-/** Which form what a collector runs takes. */
-export function effectiveForm(collector: Pick<Collector, "effective" | "resolution" | "drift">): EffectiveForm {
-  const { effective, resolution, drift } = collector;
+/**
+ * Which form what a collector runs takes. Its reported hash is the one it
+ * tried, so a failure or an apply in progress names that version too: the
+ * status comes before any comparison with the target.
+ */
+export function effectiveForm(collector: Pick<Collector, "effective" | "resolution" | "served" | "drift">): EffectiveForm {
+  const { effective, resolution, served, drift } = collector;
   if (effective === null) return "nothing";
-  if (effective.publishedVersionId === null) return "unknown";
+  if (effective.publishedVersionId === null) {
+    // The bytes it was sent, their published version deleted since (the opamp-server then names none).
+    const sentAndDeleted = served !== null && served.publishedVersionId === null && served.sha256 === effective.sha256;
+    return sentAndDeleted ? "deleted" : "unknown";
+  }
+  if (effective.status === "failed") return "failing";
+  if (effective.status === "applying") return "applying";
   if (effective.version === null) return "deleted";
   if (resolution === null) return "untargeted";
   if (effective.publishedVersionId === resolution.publishedVersionId) return "target";
@@ -120,6 +140,8 @@ export const EFFECTIVE_MEANINGS: Record<EffectiveForm, string> = {
   nothing: "Nothing reported yet.",
   unknown: "Unknown: not a published version Telflo sent.",
   deleted: "Running a version of a configuration since deleted.",
+  failing: "Reports failing to apply this version.",
+  applying: "Applying this version.",
   target: "Running its target version.",
   rolledBack: "Rolled back: running an earlier version than its target.",
   other: "Running another version than its target.",
@@ -127,7 +149,7 @@ export const EFFECTIVE_MEANINGS: Record<EffectiveForm, string> = {
 };
 
 /** The grid's Effective line's tooltip and screen-reader text. */
-export const EFFECTIVE_LINE_MEANING = "Effective: the version it actually runs.";
+export const EFFECTIVE_LINE_MEANING = "The version it actually runs.";
 
 /**
  * Whether the grid shows an Effective line under Version: the collector runs
@@ -187,8 +209,8 @@ function EffectiveLine({ collector }: { collector: Collector }) {
       {version === null ? (
         <span>deleted configuration</span>
       ) : sameConfiguration ? (
-        <Link to={editorPathOf(version)} className="text-brand hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
-          v{version.versionNumber}
+        <Link to={editorPathOf(version)} className={COMPACT_LINK_CLASS}>
+          <span className="sr-only">Effective </span>v{version.versionNumber}
         </Link>
       ) : (
         <PublishedVersionLink version={version} />

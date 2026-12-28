@@ -32,6 +32,10 @@ export interface PublishedVersionLinkProps {
 const LINK_CLASS =
   "text-[13px] text-brand hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
 
+/** The link's look without its size, for a version named inside smaller text (the grid's Effective line). */
+export const COMPACT_LINK_CLASS =
+  "text-brand hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
+
 /** The editor's route for a version, its ids encoded. */
 export function editorPathOf(version: Pick<PublishedVersion, "configurationId" | "versionId">): string {
   return `/editor/${encodeURIComponent(version.configurationId)}/${encodeURIComponent(version.versionId)}`;

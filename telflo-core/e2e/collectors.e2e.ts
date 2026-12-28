@@ -286,8 +286,8 @@ test("a collector's details: its rows, attributes and error history, no imported
   await expect(details).toContainText(
     "No pin, and no published version on its group; it keeps running what it has: its own file, or the last published version it was sent.",
   );
-  // Its Effective Version: a dash, its meaning under it.
-  await expect(details).toContainText("—Nothing sent yet: it runs its own file.");
+  // Its Effective Version: a dash, its meaning under it (it was never sent a published version).
+  await expect(details).toContainText("—Unknown: not a published version Telflo sent.");
   await expect(details).not.toContainText(/import/i);
   await expect(details.getByRole("button", { name: "View YAML" })).toHaveCount(0);
   await expect(details.getByText(applyError)).toBeVisible();

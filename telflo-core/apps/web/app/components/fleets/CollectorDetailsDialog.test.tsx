@@ -329,7 +329,8 @@ describe("CollectorDetailsDialog's rows", () => {
       collector({
         resolution: null,
         served: { kind: "version", publishedVersionId: null, sha256: sha256Of("a"), at: null, version: null },
-        effective: { ...collector().effective!, version: null },
+        // As the opamp-server answers it: the published version deleted, so it names none for the hash it was sent.
+        effective: { ...collector().effective!, publishedVersionId: null, version: null },
       }),
     );
     await settled();
@@ -370,6 +371,20 @@ describe("CollectorDetailsDialog's rows", () => {
       "other",
     ],
     ["a version while it has no target", { resolution: null, drift: "unassigned" }, "checkout-otel @v4", "untargeted"],
+    // Its reported hash is the one it tried: a failure or an apply in progress names its target too.
+    ["its target, reporting it failed to apply it", { drift: "failed", effective: running({ status: "failed", error: "bad receiver" }) }, "checkout-otel @v4", "failing"],
+    ["its target, still applying it", { drift: "pending", effective: running({ status: "applying" }) }, "checkout-otel @v4", "applying"],
+    // A rolled-back collector whose effective names its target still runs its target.
+    ["its target after a rollback row", { drift: "rolledBack" }, "checkout-otel @v4", "target"],
+    [
+      "the bytes it was sent, their published version deleted since",
+      {
+        served: { kind: "version", publishedVersionId: null, sha256: sha256Of("a"), at: null, version: null },
+        effective: running({ publishedVersionId: null, version: null }),
+      },
+      "A deleted configuration's version",
+      "deleted",
+    ],
     ["a version of a configuration since deleted", { effective: running({ version: null }) }, "A deleted configuration's version", "deleted"],
     ["bytes no known published version holds", { effective: running({ publishedVersionId: null, version: null }) }, "—", "unknown"],
     ["nothing reported", { effective: null }, "—", "nothing"],
@@ -405,6 +420,8 @@ describe("CollectorDetailsDialog's rows", () => {
       nothing: "Nothing reported yet.",
       unknown: "Unknown: not a published version Telflo sent.",
       deleted: "Running a version of a configuration since deleted.",
+      failing: "Reports failing to apply this version.",
+      applying: "Applying this version.",
       target: "Running its target version.",
       rolledBack: "Rolled back: running an earlier version than its target.",
       other: "Running another version than its target.",

@@ -135,7 +135,17 @@ async function openInstall(page: Page, opener: Locator): Promise<InstallFacts> {
   expect(response.status()).toBe(200);
   expect(response.headers()["cache-control"]).toBe("no-store");
   const facts = (await response.json()) as InstallFacts;
-  expect(Object.keys(facts).sort()).toEqual(["allowInsecureConnections", "collector", "endpoint", "envVarNames", "groupId", "imageTag", "mounts", "mountsReadable"]);
+  expect(Object.keys(facts).sort()).toEqual([
+    "allowInsecureConnections",
+    "collector",
+    "configRollback",
+    "endpoint",
+    "envVarNames",
+    "groupId",
+    "imageTag",
+    "mounts",
+    "mountsReadable",
+  ]);
   // The facts the E2E API was started with (environment.ts), the image tag the version's collector's.
   expect(facts).toMatchObject({
     endpoint: E2E_OPAMP_AGENT_PUBLIC_URL,
@@ -143,6 +153,8 @@ async function openInstall(page: Page, opener: Locator): Promise<InstallFacts> {
     imageTag: `ghcr.io/telflo/telflo/collector:${facts.collector.version}`,
     // Every group here has mounts Telflo wrote, or none.
     mountsReadable: true,
+    // The organization's default mode, the fleet's from its create.
+    configRollback: "telflo_rollback",
   });
   await expect(installDialog(page).getByRole("button", { name: "Reveal & copy command" })).toBeVisible();
   return facts;
@@ -696,7 +708,7 @@ test("the Version column: the version served as \"{name} @v1\" linked to the edi
   await link.hover();
   const tooltip = page.getByRole("tooltip");
   await expect(tooltip).toContainText(`${longName} @v1`);
-  await expect(tooltip).toContainText("Running: the last published version it was sent.");
+  await expect(tooltip).toContainText("The last published version it was sent.");
   // The name is text only: in no attribute.
   expect((await placesOf(page, [longName]))[0]!.attributes).toEqual([]);
 });

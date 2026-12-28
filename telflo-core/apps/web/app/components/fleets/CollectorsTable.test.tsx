@@ -392,6 +392,8 @@ describe("CollectorsTable's columns", () => {
         expect(showsEffectiveLine(collector())).toBe(false);
         expect(showsEffectiveLine(collector({ effective: null }))).toBe(false);
         expect(showsEffectiveLine(collector({ effective: { ...collector().effective!, publishedVersionId: null, version: null } }))).toBe(false);
+        // Nothing sent (or its published version deleted) while it runs a known version: the line shows.
+        expect(showsEffectiveLine(collector({ served: null }))).toBe(true);
         renderTable([collector()]);
         expect(within(cellOf("web-01", "Version")).queryByText("Effective:", { exact: false })).toBeNull();
       });
@@ -400,10 +402,12 @@ describe("CollectorsTable's columns", () => {
         renderTable([rolledBack(publishedVersion({ versionNumber: 3, versionId: EARLIER_VERSION_ID }))]);
         const cell = cellOf("web-01", "Version");
         expect(within(cell).getByRole("link", { name: "checkout-otel @v4" })).toBeInTheDocument();
-        const effective = within(cell).getByRole("link", { name: "v3" });
+        // Named "Effective v{n}" in a list of links, by fixed screen-reader words inside it, no attribute.
+        const effective = within(cell).getByRole("link", { name: "Effective v3" });
         expect(effective).toHaveAttribute("href", `/editor/${CONFIGURATION_ID}/${EARLIER_VERSION_ID}`);
         expect(effective).not.toHaveAttribute("title");
-        expect(effective.parentElement).toHaveTextContent(`Effective: (${EFFECTIVE_LINE_MEANING}) v3`);
+        expect(effective).not.toHaveAttribute("aria-label");
+        expect(effective.parentElement).toHaveTextContent(`Effective: (${EFFECTIVE_LINE_MEANING}) Effective v3`);
       });
 
       it("names the whole '{configurationName} @v{n}' when it runs another configuration's version", () => {
