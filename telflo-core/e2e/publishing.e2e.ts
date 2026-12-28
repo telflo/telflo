@@ -418,7 +418,7 @@ test("the list shows Published and Draft on cards and in the Status column, and 
   await expect(row(teammatesPublished)).toBeVisible();
 });
 
-test("a teammate doesn't see the author's draft, sees and opens the published one but can't delete it; an admin deletes it, and the opamp-server then holds none of its snapshots", async ({
+test("a teammate doesn't see the author's draft, sees and opens the published one but can't delete it; an admin deletes it, and the opamp-server keeps its snapshots", async ({
   page,
   newContext,
 }) => {
@@ -477,6 +477,8 @@ test("a teammate doesn't see the author's draft, sees and opens the published on
   await signedInto(adminPage, admin, group.organizationId);
   await open(adminPage, "/app");
   await expect(cardNames(adminPage)).toHaveText([publishedName]);
+  const snapshotsBefore = (await fakeSnapshots(group.organizationId, shared.id)).length;
+  expect(snapshotsBefore).toBeGreaterThan(0);
   const target = card(adminPage, publishedName);
   await target.hover();
   await target.getByRole("button", { name: "Delete", exact: true }).click();
@@ -487,8 +489,8 @@ test("a teammate doesn't see the author's draft, sees and opens the published on
   await expect(cardNames(adminPage)).toHaveCount(0);
   const row = (await findConfigurations(group.organizationId)).find((candidate) => candidate.id === shared.id);
   expect(row?.deleted_at).toBeInstanceOf(Date);
-  // The clean-up runs after the response.
-  await expect.poll(async () => (await fakeSnapshots(group.organizationId, shared.id)).length).toBe(0);
+  // The opamp-server keeps its published snapshots: since 0.4.0 it has no way to delete them, and the platform asks none.
+  expect((await fakeSnapshots(group.organizationId, shared.id)).length).toBe(snapshotsBefore);
   // The draft is untouched, and still the author's alone.
   expect((await findConfigurations(group.organizationId)).find((candidate) => candidate.id === draft.id)?.deleted_at).toBeNull();
 });
