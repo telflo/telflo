@@ -5,7 +5,7 @@ Every release, newest first, in the
 release's images, Helm chart and Compose install are on its
 [GitHub release](https://github.com/telflo/telflo/releases).
 
-## Unreleased
+## 0.2.11 - 2026-12-29
 
 ### Added
 
@@ -50,11 +50,18 @@ release's images, Helm chart and Compose install are on its
 
 ### Changed
 
-- telflo now needs opamp-server 0.4.0. Upgrade the opamp-server before
-  the API, or together with it, because this API can't read an older
-  opamp-server's fleets.
-- Existing fleets read "Telflo rolls back" after the opamp-server 0.4.0
-  upgrade, the behavior they had.
+- The opamp-server is 0.4.0 (was 0.3.3), in the Helm chart, the Compose
+  install and the development stack, and telflo now needs it. The chart
+  and the Compose install upgrade both together; if you run the
+  opamp-server yourself, upgrade it before the API or with it, because
+  this API can't read an older opamp-server's fleets. Its `opamp.outcome`
+  span attribute changed (`config_redelivered` is gone): a dashboard or
+  alert keyed on it must change.
+- **Rollbacks are on for existing fleets.** After the opamp-server 0.4.0
+  upgrade every existing fleet reads "Telflo rolls back": a collector that
+  fails a new configuration is sent the last one it ran. Before, it was
+  left failing. A fleet's mode can't change; to keep the old behavior,
+  create a fleet in "No rollback" mode and move its collectors there.
 - Deleting a configuration no longer deletes its published versions from
   the opamp-server, which 0.4.0 removed the endpoint for.
 
