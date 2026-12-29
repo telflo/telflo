@@ -4252,7 +4252,7 @@ for helm_group_id in "$k8s_default_group_id" "$k8s_gateway_id"; do
 done
 
 helm_agent_facts="$qd_dir/helm-agent-facts.json"
-step "read the Agent's Helm facts: GET .../groups/:groupId/install answers no-store, no bearer, $install_image, this stack's endpoint, chart $HELM_CHART_VERSION, release telflo-node in telflo-collectors, fullnameOverride ${k8s_fleet_id:0:8}-default, no replicas, no volumes"
+step "read the Agent's Helm facts: GET .../groups/:groupId/install answers no-store, no bearer, $install_image, this stack's endpoint, chart $HELM_CHART_VERSION, release telflo-node in telflo-collectors, fullnameOverride ${k8s_fleet_id:0:8}-default, no replicas, no volumes, rollback telflo_rollback"
 platform GET "$K8S_FLEET_URL/groups/$k8s_default_group_id/install"
 [ "$status" = "200" ] || fail "reading the Agent's Helm facts returned HTTP $status: $(reply_code)"
 no_store || fail "the Agent's Helm facts, carrying configuration text, aren't Cache-Control: no-store"
@@ -4264,9 +4264,10 @@ fi
     --arg o "${k8s_fleet_id:0:8}-default" '
     (.allowInsecureConnections | type) == "boolean" and del(.allowInsecureConnections) == {
       imageTag: $image, endpoint: $endpoint, collector: {distribution: "otelcol-contrib", version: $v}, envVarNames: [], groupId: $g,
+      configRollback: "telflo_rollback",
       helm: {chartReference: $chart, chartVersion: $chartVersion, imageRepository: $repository, release: "telflo-node", fullnameOverride: $o,
         role: "node", namespace: "telflo-collectors", replicas: null, volumes: []}}')" = "true" ] ||
-  fail "the Agent's Helm facts aren't its group's, this stack's endpoint ($server_url), $install_image, chart $HELM_CHART_REFERENCE $HELM_CHART_VERSION and fullnameOverride ${k8s_fleet_id:0:8}-default (TELFLO_COLLECTOR_IMAGE_REPOSITORY and TELFLO_HELM_CHART_* must be the defaults for these steps): $(reply_json -c '{imageTag, endpoint, groupId, envVarNames, helm: (.helm | {chartReference, chartVersion, imageRepository, fullnameOverride, role, replicas})}')"
+  fail "the Agent's Helm facts aren't its group's, this stack's endpoint ($server_url), $install_image, chart $HELM_CHART_REFERENCE $HELM_CHART_VERSION and fullnameOverride ${k8s_fleet_id:0:8}-default (TELFLO_COLLECTOR_IMAGE_REPOSITORY and TELFLO_HELM_CHART_* must be the defaults for these steps): $(reply_json -c '{imageTag, endpoint, groupId, envVarNames, configRollback, helm: (.helm | {chartReference, chartVersion, imageRepository, fullnameOverride, role, replicas})}')"
 (umask 077 && cp "$PLATFORM_REPLY_BODY" "$helm_agent_facts")
 
 step "read the gateway's Helm facts: no-store, no bearer, its release gw-smoke, no fullnameOverride, role gateway, namespace, 2 replicas and its volume as saved"
