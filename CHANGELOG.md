@@ -65,6 +65,13 @@ release's images, Helm chart and Compose install are on its
 - Deleting a configuration no longer deletes its published versions from
   the opamp-server, which 0.4.0 removed the endpoint for.
 
+### Fixed
+
+- Duplicating a component with a name other than a number, such as
+  `otlp/edge`, labeled the copy "OTLP (edge) (2)" on the canvas, and the
+  label changed to "OTLP (2)" after a reload. The copy is labeled
+  "OTLP (2)" from the start.
+
 ## 0.2.10 - 2026-12-19
 
 ### Changed

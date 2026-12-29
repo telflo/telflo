@@ -5,6 +5,7 @@ import {
   buildYamlName,
   componentKey,
   getNextInstanceName,
+  INSTANCE_SUFFIX,
   SECTION_OF_TYPE,
   sharedConfigIdOf,
 } from "./node-operations.js";
@@ -250,8 +251,7 @@ export function adoption(
  * without a trailing " (…)", then " (name)"; the base alone for no name).
  */
 export function instanceLabel(label: string, instanceName: string | undefined): string {
-  const base = label.replace(/ \(.*\)$/, "");
-  return instanceName ? buildInstanceLabel(base, instanceName) : base;
+  return instanceName ? buildInstanceLabel(label, instanceName) : label.replace(INSTANCE_SUFFIX, "");
 }
 
 // ── The layout's signature ──────────────────────────────────────────────────

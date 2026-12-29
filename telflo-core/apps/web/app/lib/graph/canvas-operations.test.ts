@@ -119,6 +119,10 @@ describe("canvas operations", () => {
     expect(instanceLabel("OTLP", "edge")).toBe("OTLP (edge)");
     expect(instanceLabel("OTLP (edge)", "core")).toBe("OTLP (core)");
     expect(instanceLabel("OTLP (edge)", undefined)).toBe("OTLP");
+    // A typed name can hold brackets: all of the old one goes, and the new one is kept whole.
+    expect(instanceLabel("OTLP", "a (b)")).toBe("OTLP (a (b))");
+    expect(instanceLabel("OTLP (a (b))", "x)")).toBe("OTLP (x))");
+    expect(instanceLabel("OTLP (x))", undefined)).toBe("OTLP");
   });
 
   describe("the layout's signature", () => {
