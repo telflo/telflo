@@ -33,7 +33,7 @@ allowInsecure: false
 # CONFIG_ROLLBACK_MODE (only when set). "supervisor_rollback": the image's
 # entrypoint adds the supervisor's own automatic config rollback and the
 # attribute declaring it, which such a fleet requires (an image of collector
-# version 0.163.0 or later). Empty (the default) or any other value: none of
+# version 0.159.0 or later, as published from telflo 0.2.11 on). Empty (the default) or any other value: none of
 # them, as every other mode requires. Set by the platform's Install with Helm
 # values.
 configRollback: ""

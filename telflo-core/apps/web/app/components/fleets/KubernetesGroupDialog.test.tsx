@@ -303,9 +303,10 @@ describe("KubernetesGroupDialog's titles and words", () => {
 });
 
 describe("KubernetesGroupDialog's supervisor-rollback floor", () => {
-  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
+  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.159.0 or later for container and Kubernetes installs.";
 
-  it("shows a 0.162.0 version disabled with the image words in a supervisor_rollback fleet", async () => {
+  it("shows a 0.158.0 version disabled with the image words in a supervisor_rollback fleet", async () => {
+    api.versions = api.versions.map((version) => ({ ...version, collectorVersion: "0.158.0" }));
     const { user } = await renderDialog(agentRow(), { configRollback: "supervisor_rollback" });
     await user.click(combobox("Configuration"));
     await user.click(await screen.findByRole("option", { name: "checkout-otel" }));

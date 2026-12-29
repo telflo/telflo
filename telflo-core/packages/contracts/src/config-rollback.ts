@@ -25,10 +25,12 @@ export const CONFIG_ROLLBACK_LABELS: Record<FleetConfigRollback, string> = {
 export const SUPERVISOR_ROLLBACK_LINUX_FLOOR = "0.157.0";
 
 /**
- * The first collector version whose image carries the entrypoint that writes
- * the supervisor's rollback keys (container and Helm installs).
+ * The oldest collector version whose published image carries the entrypoint
+ * that writes the supervisor's rollback keys (container and Helm installs):
+ * the offered versions' images, 0.159.0 to 0.162.0, were republished with it
+ * for 0.2.11; the deprecated 0.157.0 and 0.158.0 weren't.
  */
-export const SUPERVISOR_ROLLBACK_IMAGE_FLOOR = "0.163.0";
+export const SUPERVISOR_ROLLBACK_IMAGE_FLOOR = "0.159.0";
 
 export const CONFIG_ROLLBACK_DESCRIPTIONS: Record<FleetConfigRollback, string> = {
   telflo_rollback: "When a collector fails to apply a configuration, Telflo sends it the last configuration that worked.",

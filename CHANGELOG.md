@@ -23,9 +23,8 @@ release's images, Helm chart and Compose install are on its
   `agent.automatic_config_rollback: true`, and the non-identifying
   attribute `telflo.supervisor_rollback: "true"`. The other modes
   write none of them. The collector version has a floor: 0.157.0 on
-  Linux; 0.163.0 on containers and Kubernetes, the first image built with
-  the entrypoint that reads the mode (`CONFIG_ROLLBACK_MODE`, a name no
-  group variable can take). An assignment below the floor is refused
+  Linux; 0.159.0 on containers and Kubernetes, whose images read the mode
+  (`CONFIG_ROLLBACK_MODE`, a name no group variable can take). An assignment below the floor is refused
   (400), and so is an install below it (409); the pickers and install
   sections show the floors. The supervisor-collector chart is 0.3.0, with
   a new value, `configRollback`. A set of your own install templates needs
@@ -64,6 +63,16 @@ release's images, Helm chart and Compose install are on its
   create a fleet in "No rollback" mode and move its collectors there.
 - Deleting a configuration no longer deletes its published versions from
   the opamp-server, which 0.4.0 removed the endpoint for.
+- **The collector images for 0.159.0 to 0.162.0 were republished** under
+  the same tags, with the entrypoint that reads `CONFIG_ROLLBACK_MODE`, so
+  "Supervisor rolls back" works for container and Kubernetes installs. A
+  machine or Kubernetes node that already holds one of these images keeps
+  its old copy, and a "Supervisor rolls back" collector started from it is
+  refused by the opamp-server. Remove the old copy before installing one:
+  `docker image rm ghcr.io/telflo/telflo/collector:<version>` on a Docker
+  host, or remove the image from each node's container runtime (for
+  example `crictl rmi ghcr.io/telflo/telflo/collector:<version>`) on
+  Kubernetes. Collectors in the other modes are unaffected.
 
 ### Fixed
 

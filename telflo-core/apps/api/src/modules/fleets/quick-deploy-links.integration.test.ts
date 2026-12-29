@@ -300,7 +300,7 @@ describe("the quick-deploy links' routes", () => {
       collector: { distribution: "otelcol-contrib", version: collectorVersion },
     });
     expect(result.kind).toBe("created");
-    return { configurationId: configuration.id, versionId: version.id };
+    return { configurationId: configuration.id, versionId: version.id, publicationId };
   };
 
   /** An admin and a contributor, a server fleet whose Default group is assigned a published version, and a second, unassigned group. */
@@ -1205,7 +1205,7 @@ describe("the quick-deploy links' routes", () => {
   });
 
   describe("the supervisor-rollback floor on the public download", () => {
-    const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
+    const IMAGE_WORDS = "Supervisor rollback needs collector version 0.159.0 or later for container and Kubernetes installs.";
 
     /** The fleet answering as a supervisor_rollback one from now on (its mode is fixed at create: the link was made before). */
     const answeringSupervisorRollback = () => {
@@ -1215,11 +1215,16 @@ describe("the quick-deploy links' routes", () => {
       };
     };
 
-    it("a Helm values download for a Kubernetes group on 0.162.0 is 409 with the image words and no values file", async () => {
+    it("a Helm values download for a Kubernetes group moved to 0.158.0, below the image floor, is 409 with the image words and no values file", async () => {
       const world = await aKubernetesWorld();
       const response = await send(world.admin, "POST", createPath(world.organizationId, world.fleetId, world.gatewayId), helmRequest());
       expect(response.statusCode).toBe(201);
       const { url } = response.json<{ url: string }>();
+      // The gateway's version set past the platform's checks, after the link was made.
+      const below = await publishedVersion(world.organizationId, world.admin.userId, "0.158.0", KUBERNETES_YAML);
+      expect(
+        (await opamp.client.updateCollectorGroup(world.organizationId, world.fleetId, world.gatewayId, { assignedPublicationId: below.publicationId })).kind,
+      ).toBe("updated");
       answeringSupervisorRollback();
       const download = await server.inject({ method: "GET", url: new URL(url).pathname });
       expect(download.statusCode).toBe(409);

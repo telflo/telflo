@@ -66,7 +66,7 @@ container start: change a value and restart, with no rebuild.
 | `OPAMP_SERVER_NAME` | no | The collector's display name in the fleet. Without it, telflo names it. |
 | `OPAMP_ALLOW_INSECURE_CONNECTIONS` | no | `true` turns TLS off for a development OpAMP server. Defaults to `false`; keep it `false` in production. |
 | `COLLECTOR_GROUP_ID` | yes | The id of the collector group the collector joins when it first enrolls (reported as `telflo.collector_group_id`), from the fleet's install command or Helm values; moving it to another group later sticks. Required: the container refuses to start without it, or when it is blank after trimming white space (the OpAMP server trims it the same way), as the OpAMP server refuses a collector naming no group. |
-| `CONFIG_ROLLBACK_MODE` | no | `supervisor_rollback` in a fleet whose supervisor rolls back a failed configuration itself: the supervisor's configuration then asks for its automatic config rollback and declares it (`telflo.supervisor_rollback`), which such a fleet requires. Any other value, or none, adds nothing. Images of collector 0.163.0 and later. |
+| `CONFIG_ROLLBACK_MODE` | no | `supervisor_rollback` in a fleet whose supervisor rolls back a failed configuration itself: the supervisor's configuration then asks for its automatic config rollback and declares it (`telflo.supervisor_rollback`), which such a fleet requires. Any other value, or none, adds nothing. Images of collector 0.159.0 and later, as published from telflo 0.2.11 on (an older copy of the same tag ignores it). |
 
 `POD_NAMESPACE`, `POD_NAME`, `NODE_NAME` and `HOST_IP` (optional) are reported
 as the collector's Kubernetes attributes when set.

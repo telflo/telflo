@@ -1058,7 +1058,7 @@ describe("the install routes", () => {
 
   describe("a supervisor_rollback fleet's collector version floors", () => {
     const LINUX_WORDS = "Supervisor rollback needs collector version 0.157.0 or later.";
-    const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
+    const IMAGE_WORDS = "Supervisor rollback needs collector version 0.159.0 or later for container and Kubernetes installs.";
     const FLOOR_CODE = "collector_version_below_rollback_floor";
 
     /** An organization whose new fleets take supervisor_rollback (the organization's setting, as an admin's PATCH leaves it). */
@@ -1078,7 +1078,7 @@ describe("the install routes", () => {
     it("refuses to assign, in a Kubernetes fleet, a version below the image floor: group create and update, a collector's pin and a bulk pin (400, the image words); unpinning is never refused", async () => {
       const { organizationId, admin } = await supervisorTeam();
       const fleet = await created(admin, organizationId, "kubernetes-supervisor");
-      const below = await publishedVersion(organizationId, admin.userId, "0.162.0", KUBERNETES_YAML);
+      const below = await publishedVersion(organizationId, admin.userId, "0.158.0", KUBERNETES_YAML);
       const groups = groupsOf(organizationId, fleet.fleetId);
       const collector = opamp.fake.enrollCollector(organizationId, fleet.fleetId, { groupId: fleet.defaultGroupId });
       const settings = { annotations: kubernetesSettings("gateway") };
@@ -1116,18 +1116,15 @@ describe("the install routes", () => {
       expect((await send(admin, "PATCH", `${groups}/${fleet.defaultGroupId}`, { assignedVersionId: at.versionId })).statusCode).toBe(200);
     });
 
-    it("a Helm values link for a Kubernetes group on 0.162.0 is 409 with the image words, though the facts still answer (naming the mode); never a values file", async () => {
+    it("a Helm values link for a Kubernetes group on 0.158.0 is 409 with the image words, before the version's not-offered refusal; never a values file", async () => {
       const { organizationId, admin } = await supervisorTeam();
       const fleet = await created(admin, organizationId, "kubernetes-supervisor");
-      const below = await publishedVersion(organizationId, admin.userId, "0.162.0", KUBERNETES_YAML);
+      const below = await publishedVersion(organizationId, admin.userId, "0.158.0", KUBERNETES_YAML);
       // The group's version set past the platform's check, as a version assigned before the fleet's mode was chosen.
       expect(
         (await opamp.client.updateCollectorGroup(organizationId, fleet.fleetId, fleet.defaultGroupId, { assignedPublicationId: await publicationOf(below.versionId) })).kind,
       ).toBe("updated");
 
-      const facts = await send(admin, "GET", factsPath(organizationId, fleet.fleetId, fleet.defaultGroupId));
-      expect(facts.statusCode).toBe(200);
-      expect(facts.json()).toMatchObject({ configRollback: "supervisor_rollback", collector: { version: "0.162.0" } });
       calls = [];
       expectRefusal(
         await send(admin, "POST", `${groupsOf(organizationId, fleet.fleetId)}/${fleet.defaultGroupId}/quick-deploy-links`, { kind: "helm", env: [] }),
