@@ -740,7 +740,7 @@ describe("the install routes", () => {
       expect(config.agent.description.non_identifying_attributes["telflo.collector_group_id"]).toBe(world.defaultGroupId);
       expect(config.agent.executable).toBe("/etc/otelcol/otelcol-contrib");
       // A telflo_rollback fleet's: none of the supervisor's rollback keys.
-      expect(files.get("supervisor-config.yaml")!.text).not.toMatch(/config_apply_timeout|automatic_config_rollback/);
+      expect(files.get("supervisor-config.yaml")!.text).not.toMatch(/config_apply_timeout|automatic_config_rollback|telflo\.supervisor_rollback/);
       expect(operations()).toEqual(["getFleet", "getCollectorGroup"]);
     });
 
@@ -1153,7 +1153,7 @@ describe("the install routes", () => {
       // The fleet's mode reaches the bundle: the supervisor's rollback keys, and the attribute declaring them.
       const config = parse((await extracted(downloaded.rawPayload)).get("supervisor-config.yaml")!.text);
       expect([config.agent.config_apply_timeout, config.agent.automatic_config_rollback]).toEqual(["30s", true]);
-      expect(config.agent.description.non_identifying_attributes["telflo.automatic_config_rollback"]).toBe("true");
+      expect(config.agent.description.non_identifying_attributes["telflo.supervisor_rollback"]).toBe("true");
       const ownBinary = await send(admin, "POST", bundle, { method: "own-binary", arch: "amd64", rootPath: "/srv/otel", executablePath: "/opt/bin/otelcol-contrib", env: [] });
       expect(ownBinary.statusCode).toBe(200);
       const ownFiles = await extracted(ownBinary.rawPayload);

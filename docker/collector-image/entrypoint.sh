@@ -34,7 +34,7 @@ set -euo pipefail
 #                                                config_apply_timeout,
 #                                                automatic_config_rollback and
 #                                                the attribute
-#                                                telflo.automatic_config_rollback
+#                                                telflo.supervisor_rollback
 #                                                (the fleet enrolls no
 #                                                collector without them); any
 #                                                other value adds nothing
@@ -192,7 +192,7 @@ agent_rollback=""
 rollback_attr=""
 if [ "${CONFIG_ROLLBACK_MODE:-}" = supervisor_rollback ]; then
   agent_rollback="  config_apply_timeout: 30s"$'\n'"  automatic_config_rollback: true"$'\n'
-  rollback_attr='      telflo.automatic_config_rollback: "true"'$'\n'
+  rollback_attr='      telflo.supervisor_rollback: "true"'$'\n'
 fi
 
 # The agent's attributes: the group always (refused above when blank), the

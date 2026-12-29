@@ -782,7 +782,7 @@ storage:
 
 describe("the supervisor's rollback keys (SUPERVISOR_ROLLBACK_AGENT_LINES, SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES)", () => {
   const AGENT_LINES = "\n  config_apply_timeout: 30s\n  automatic_config_rollback: true\n";
-  const ATTRIBUTE_LINE = '\n      telflo.automatic_config_rollback: "true"\n';
+  const ATTRIBUTE_LINE = '\n      telflo.supervisor_rollback: "true"\n';
 
   it.each(["all-in-one", "own-binary"] as const)("%s, supervisor_rollback: the three keys at their indentation, and the YAML parses", async (method) => {
     const text = fileOf(await rendered(method, { configRollback: "supervisor_rollback" }), "supervisor-config.yaml");
@@ -794,7 +794,7 @@ describe("the supervisor's rollback keys (SUPERVISOR_ROLLBACK_AGENT_LINES, SUPER
     // A string, as the other attributes (the opamp-server takes "true" or a boolean true).
     expect(config.agent.description.non_identifying_attributes).toEqual({
       "telflo.collector_group_id": GROUP_ID,
-      "telflo.automatic_config_rollback": "true",
+      "telflo.supervisor_rollback": "true",
       "host.ip": "",
     });
     expect(config.agent.config_files).toHaveLength(1);
@@ -808,7 +808,7 @@ describe("the supervisor's rollback keys (SUPERVISOR_ROLLBACK_AGENT_LINES, SUPER
     ["own-binary", "no_rollback"],
   ] as const)("%s, %s: none of the three keys", async (method, configRollback) => {
     const text = fileOf(await rendered(method, { configRollback }), "supervisor-config.yaml");
-    expect(text).not.toMatch(/config_apply_timeout|automatic_config_rollback/);
+    expect(text).not.toMatch(/config_apply_timeout|automatic_config_rollback|telflo\.supervisor_rollback/);
     const config = parse(text);
     expect(Object.keys(config.agent)).toEqual(["executable", "config_files", "description"]);
     expect(config.agent.description.non_identifying_attributes).toEqual({ "telflo.collector_group_id": GROUP_ID, "host.ip": "" });
@@ -838,7 +838,7 @@ describe("the supervisor's rollback keys (SUPERVISOR_ROLLBACK_AGENT_LINES, SUPER
     );
     expect(renderTemplate("x.yaml", text, { SUPERVISOR_ROLLBACK_AGENT_LINES: false })).toBe("a:\n    b: 1\n");
     expect(renderTemplate("x.yaml", "c:\n  ${SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES}\n", { SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES: true })).toBe(
-      'c:\n  telflo.automatic_config_rollback: "true"\n',
+      'c:\n  telflo.supervisor_rollback: "true"\n',
     );
   });
 

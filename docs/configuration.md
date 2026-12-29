@@ -706,7 +706,7 @@ each on a line of its own, under `agent:` and under
 `non_identifying_attributes:`. In a fleet whose Configuration rollback is
 "Supervisor rolls back" they become the supervisor's rollback keys
 (`config_apply_timeout: 30s`, `automatic_config_rollback: true` and the
-attribute `telflo.automatic_config_rollback: "true"`), and in any other
+attribute `telflo.supervisor_rollback: "true"`), and in any other
 fleet they become nothing. Without them the opamp-server won't enroll the
 collectors of a "Supervisor rolls back" fleet. `own-binary`'s
 `start_supervisor.sh` also reads `${SUPERVISOR_ROLLBACK}`, and stops a

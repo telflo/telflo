@@ -67,7 +67,7 @@ export type PlaceholderKind = "string" | "boolean" | "shell-lines" | "yaml-lines
  */
 const YAML_LINES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   SUPERVISOR_ROLLBACK_AGENT_LINES: Object.freeze(["config_apply_timeout: 30s", "automatic_config_rollback: true"]),
-  SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES: Object.freeze(['telflo.automatic_config_rollback: "true"']),
+  SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES: Object.freeze(['telflo.supervisor_rollback: "true"']),
 });
 
 const SHARED: Record<string, PlaceholderKind> = {

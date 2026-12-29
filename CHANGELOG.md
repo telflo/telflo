@@ -21,7 +21,7 @@ release's images, Helm chart and Compose install are on its
 - **Supervisor rolls back** installs write the supervisor's own rollback
   keys, `agent.config_apply_timeout: 30s` and
   `agent.automatic_config_rollback: true`, and the non-identifying
-  attribute `telflo.automatic_config_rollback: "true"`. The other modes
+  attribute `telflo.supervisor_rollback: "true"`. The other modes
   write none of them. The collector version has a floor: 0.157.0 on
   Linux; 0.163.0 on containers and Kubernetes, the first image built with
   the entrypoint that reads the mode (`CONFIG_ROLLBACK_MODE`, a name no
