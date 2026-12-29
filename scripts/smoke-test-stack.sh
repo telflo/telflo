@@ -184,7 +184,7 @@
 # rename and before its delete, through the gateway as its signed-in admin
 # (the cookie jar and X-Telflo-CSRF), a configuration of its own is published
 # and its versions' list (filter=published) answers exactly that version, its
-# id, number, label and published date only; a fleet is created
+# id, number, label, published date and collector version only; a fleet is created
 # with an id the script chose (201, no-store, both bearers) and again with
 # the same id (200, the fleet without bearers), listed and read; the
 # published version is assigned to its Default group by its version id
@@ -2797,13 +2797,13 @@ platform POST "$GROUP_CONFIGURATIONS_URL/$managed_configuration_id/versions/$man
   fail "publishing the managed configuration returned HTTP $status: $(head -c 500 <<<"$body")"
 managed_yaml_sha256=$(jq -j -n --arg yaml "$MANAGED_YAML" '$yaml' | sha256_of)
 
-step "list the configuration's published versions: GET .../configurations/:configurationId/versions?filter=published answers exactly version 1, its id, number, label and published date only"
+step "list the configuration's published versions: GET .../configurations/:configurationId/versions?filter=published answers exactly version 1, its id, number, label, published date and collector version only"
 platform GET "$GROUP_CONFIGURATIONS_URL/$managed_configuration_id/versions?filter=published"
 [ "$status" = "200" ] || fail "listing the managed configuration's published versions returned HTTP $status: $(reply_code)"
 [ "$(reply_json --arg id "$managed_version_id" '(.versions | length) == 1 and .versions[0].id == $id and .versions[0].versionNumber == 1 and (.versions[0].publishedAt | type) == "string"')" = "true" ] ||
   fail "the managed configuration's published versions aren't exactly its version 1: $(reply_json -c '[.versions[]? | {id, versionNumber, publishedAt}]')"
-[ "$(reply_json '[.versions[] | keys == ["id", "label", "publishedAt", "versionNumber"]] | all')" = "true" ] ||
-  fail "the managed configuration's versions' list carries more than each version's id, number, label and published date: $(reply_json -c '[.versions[]? | keys]')"
+[ "$(reply_json '[.versions[] | keys == ["collectorVersion", "id", "label", "publishedAt", "versionNumber"]] | all')" = "true" ] ||
+  fail "the managed configuration's versions' list carries more than each version's id, number, label, published date and collector version: $(reply_json -c '[.versions[]? | keys]')"
 
 # The id a browser chooses for a safe retry: a random UUID v4,
 # from /dev/urandom so neither uuidgen nor a GNU date is needed. Recorded

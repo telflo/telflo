@@ -49,6 +49,7 @@ const FACTS: ContainerCommandParts["facts"] = {
   allowInsecureConnections: false,
   groupId: "3d4e5f60-7182-4394-aa5b-6c7d8e9fa0b1",
   mounts: [],
+  configRollback: "telflo_rollback",
 };
 
 const MOUNTS: DockerMount[] = [
