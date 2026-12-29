@@ -474,6 +474,37 @@ test("an OTLP exporter dropped on a version pinned to 0.162.0 is written otlp_gr
   await expect(unsavedBadge(page)).toBeHidden();
 });
 
+test("a named component's copy is labelled with its own name only, and keeps that label after a reload", async ({
+  page,
+}) => {
+  await openSeeded(page, STARTER_CONFIGURATION_YAML.replaceAll(/\bbatch\b/g, "batch/prod"));
+  await waitForCanvas(page);
+  const named = componentNodes(page).filter({ hasText: "Batch (prod)" });
+  const copies = componentNodes(page).filter({ hasText: "Batch (2)" });
+  await expect(named).toHaveCount(3);
+
+  await named.first().click();
+  await page.getByRole("button", { name: "Duplicate (Ctrl+D)" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").first().click();
+  await page.getByRole("option", { name: /^traces$/i }).click();
+  await dialog.getByRole("button", { name: "Duplicate", exact: true }).click();
+
+  // Not "Batch (prod) (2)": the copy's name replaces the original's.
+  await expect(copies).toHaveCount(1);
+  await expect(componentNodes(page).filter({ hasText: "(prod) (2)" })).toHaveCount(0);
+  expect(await editorText(page)).toContain("\n  batch/2:\n");
+
+  await saveButton(page).click();
+  await expect(page.getByText("Saved configuration")).toBeVisible();
+  await page.reload();
+  await waitForHydration(page);
+  await waitForCanvas(page);
+
+  await expect(copies).toHaveCount(1);
+  await expect(named).toHaveCount(3);
+});
+
 test("Backspace on a selected node asks first: Cancel keeps it, Delete removes it, and Cmd/Ctrl+Z brings back the text and the node; Backspace never navigates", async ({
   page,
 }) => {
