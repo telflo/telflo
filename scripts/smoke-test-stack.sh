@@ -4296,9 +4296,9 @@ platform POST "$GROUP_FLEETS_URL/$managed_fleet_id/groups/$managed_default_group
 helm_refused 409 fleet_type_not_installable "$FLEET_TYPE_NOT_HELM_INSTALLABLE_WORDS" ||
   fail "a Helm link on edge-b1's server fleet answered HTTP $status $(qd_reply_code), not 409 fleet_type_not_installable in the server direction's words"
 
-step "the organization's settings: GET .../settings answers publicInstallLinks true (the default)"
+step "the organization's settings: GET .../settings answers publicInstallLinks true and configRollback telflo_rollback (the defaults)"
 platform GET "$HELM_SETTINGS_URL"
-[ "$status" = "200" ] && [ "$(reply_json -c '.')" = '{"publicInstallLinks":true}' ] ||
+[ "$status" = "200" ] && [ "$(reply_json '. == {publicInstallLinks: true, configRollback: "telflo_rollback"}')" = "true" ] ||
   fail "reading the organization's settings returned HTTP $status: $(reply_code) $(reply_json -c 'if type == "object" then keys else type end')"
 
 step "make a Helm values link for the Agent: POST .../groups/:groupId/quick-deploy-links {kind: helm} answers 201, no-store, its url, the default token's id and its choices by kind"
@@ -4370,7 +4370,7 @@ if reply_holds "$helm_secret" || reply_holds "tqd_" || reply_holds "$helm_token"
 
 step "turn the organization's public install links off: PATCH .../settings answers false; the Helm link's download is then 403 \"$LINKS_DISABLED_DOWNLOAD_WORDS\" in plain text, a Helm and a Linux link's create 409 public_install_links_disabled, and the count stays 1"
 platform PATCH "$HELM_SETTINGS_URL" '{"publicInstallLinks": false}'
-[ "$status" = "200" ] && [ "$(reply_json -c '.')" = '{"publicInstallLinks":false}' ] || fail "turning the public install links off returned HTTP $status: $(reply_code)"
+[ "$status" = "200" ] && [ "$(reply_json '. == {publicInstallLinks: false, configRollback: "telflo_rollback"}')" = "true" ] || fail "turning the public install links off returned HTTP $status: $(reply_code)"
 platform GET "$HELM_SETTINGS_URL"
 [ "$status" = "200" ] && [ "$(reply_json '.publicInstallLinks')" = "false" ] || fail "the settings once turned off (HTTP $status) don't read publicInstallLinks false"
 qd_public_get "$helm_url" helm-off "$helm_public_api_url"
@@ -4390,7 +4390,7 @@ platform GET "$HELM_LINKS_URL"
 
 step "turn them on again: PATCH .../settings answers true, and the Helm link's download, from a client container on the compose network, is 200 text/yaml again, with a token of its own (revealed anew)"
 platform PATCH "$HELM_SETTINGS_URL" '{"publicInstallLinks": true}'
-[ "$status" = "200" ] && [ "$(reply_json -c '.')" = '{"publicInstallLinks":true}' ] || fail "turning the public install links on again returned HTTP $status: $(reply_code)"
+[ "$status" = "200" ] && [ "$(reply_json '. == {publicInstallLinks: true, configRollback: "telflo_rollback"}')" = "true" ] || fail "turning the public install links on again returned HTTP $status: $(reply_code)"
 helm_first_token=$helm_token
 helm_client_get "$helm_url" helm-on "$helm_public_api_url"
 qd_search "the second Helm download's headers" "$qd_dir/helm-on.headers"
