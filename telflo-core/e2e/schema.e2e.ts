@@ -264,11 +264,11 @@ async function pickVersion(page: Page, version: string): Promise<void> {
 }
 
 /** Waits until completion under `extensions:` offers `name` (the pin's schema in effect: completion is off without one). */
-async function expectOffered(page: Page, prefix: string, name: string): Promise<string[]> {
+async function expectOffered(page: Page, prefix: string, name: string, line = EXTENSION_LINE): Promise<string[]> {
   let shown: string[] = [];
   await expect
     .poll(async () => {
-      shown = labels(await offered(page, EXTENSION_LINE, prefix));
+      shown = labels(await offered(page, line, prefix));
       return shown;
     })
     .toContain(name);
@@ -478,7 +478,8 @@ test("with completion and hover open, every widget is inside the editor's replay
   const note = `quokka${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   const { configurationId } = await seedSignedIn(page, configurationLines({ note }).join("\n"), NEW_PIN);
   await openYaml(page, configurationId);
-  const typed = "basic";
+  // A receiver whose suggestion carries a description, so completion's details pane opens (basic_auth's has none).
+  const typed = "awss";
   // Words the text holds and the editor shows, and the schema's address.
   const forbidden = [
     note,
@@ -492,8 +493,8 @@ test("with completion and hover open, every widget is inside the editor's replay
   ];
 
   // Completion with its details pane open (Ctrl+Space again toggles it).
-  await expectOffered(page, typed, "basic_auth");
-  await cursorAtEndOfLine(page, EXTENSION_LINE);
+  await expectOffered(page, typed, "aws_s3", COMPLETION_LINE);
+  await cursorAtEndOfLine(page, COMPLETION_LINE);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Space");
   await expect(page.locator(".monaco-editor .suggest-widget.visible .monaco-list-row").first()).toBeVisible();
@@ -504,8 +505,8 @@ test("with completion and hover open, every widget is inside the editor's replay
   }).toPass({ timeout: 15_000 });
   await expectReplayPlacement(page, ["suggest-widget", "suggest-details"], forbidden);
   await page.keyboard.press("Escape");
-  // The typed prefix away again: `basic` above `health_check:` reads as a key spanning two lines, a syntax error.
-  await rewriteLine(page, EXTENSION_LINE, "  ");
+  // The typed prefix away again: `awss` above `otlp:` reads as a key spanning two lines, a syntax error.
+  await rewriteLine(page, COMPLETION_LINE, "  ");
   // A typed space asks for completion (monaco-yaml's trigger character): closed, so hover can show.
   await page.keyboard.press("Escape");
   await expect(page.locator(".monaco-editor .suggest-widget.visible")).toHaveCount(0);

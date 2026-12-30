@@ -71,9 +71,18 @@ export async function loadSeededFlowsMigrations(): Promise<SeededFlowsMigration[
 export const SEEDED_PIN_MOVES = ["1700000000048_seeded_flows_on_0_166.js"] as const;
 
 /** What a migration that moves seeded flows' pins exports beside up and down. */
-interface SeededPinMove {
+export interface SeededPinMove {
   /** A seeded flow's pin once the migration has run. */
   pinAfterMove(slug: string, pin: string): string;
+  /** Its move, as its up runs it: each seeded flow still at its seeded pin. */
+  seededPinsUp(): string;
+}
+
+/** Every migration that moves seeded flows' pins, in the order they run. */
+export async function loadSeededPinMoves(): Promise<SeededPinMove[]> {
+  const moves: SeededPinMove[] = [];
+  for (const file of SEEDED_PIN_MOVES) moves.push((await import(migrationUrl(file))) as SeededPinMove);
+  return moves;
 }
 
 /**
@@ -81,8 +90,7 @@ interface SeededPinMove {
  * seeding migration's, in the order they run, with each later move of its pin.
  */
 export async function loadSeededFlows(): Promise<readonly SeededFlow[]> {
-  const moves: SeededPinMove[] = [];
-  for (const file of SEEDED_PIN_MOVES) moves.push((await import(migrationUrl(file))) as SeededPinMove);
+  const moves = await loadSeededPinMoves();
   return (await loadSeededFlowsMigrations())
     .flatMap((migration) => migration.seededFlows)
     .map((flow) => {

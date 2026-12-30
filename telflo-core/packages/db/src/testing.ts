@@ -33,6 +33,7 @@ import { APPLICATION_ROLE } from "./application-role.js";
 import { testDatabaseUrl, testMigrationDatabaseUrl } from "./test-database.js";
 import {
   loadSeededFlowsMigrations,
+  loadSeededPinMoves,
   migrationUrl,
   type SeededFlow,
   type SeededFlowsMigration,
@@ -259,13 +260,18 @@ export { loadSeededFlows } from "./seeded-flows-migrations.js";
 
 /**
  * Inserts the seeded flows into `db` exactly as the migrations that seed
- * them do (each on conflict (slug) do nothing), in their order, as the
+ * them do (each on conflict (slug) do nothing), in their order, then moves
+ * their pins as the later migrations do (1700000000048, to 0.166.0), as the
  * owner: `truncateAll` empties them, and a test or the browser tests'
  * global setup that needs them calls this afterwards.
  */
 export async function insertSeededFlows(db: Kysely<Database>): Promise<void> {
   for (const migration of await loadSeededFlowsMigrations()) {
     await sql.raw(migration.seededFlowsInsert()).execute(db);
+  }
+  // Then each later move of their pins, as the migrations leave them.
+  for (const move of await loadSeededPinMoves()) {
+    await sql.raw(move.seededPinsUp()).execute(db);
   }
 }
 

@@ -908,14 +908,23 @@ describe("the flows migration", () => {
         ]);
       });
 
-      it("insertSeededFlows puts the migrations' 20 flows back after truncateAll, and a second call inserts nothing", async () => {
+      it("insertSeededFlows puts the migrations' 20 flows back after truncateAll, each on its pin as migration 048 moved it, and a second call inserts nothing", async () => {
         expect(await ownerDb.selectFrom("flows").select("slug").execute()).toEqual([]);
         await insertSeededFlows(ownerDb);
         await insertSeededFlows(ownerDb);
-        const rows = await ownerDb.selectFrom("flows").select(["slug", "yaml_content"]).orderBy("sort_order").execute();
+        const rows = await ownerDb
+          .selectFrom("flows")
+          .select(["slug", "yaml_content", "collector_version"])
+          .orderBy("sort_order")
+          .execute();
         expect(rows).toEqual(
-          (await loadSeededFlows()).map((flow) => ({ slug: flow.slug, yaml_content: flow.yaml_content })),
+          (await loadSeededFlows()).map((flow) => ({
+            slug: flow.slug,
+            yaml_content: flow.yaml_content,
+            collector_version: flow.collector_version,
+          })),
         );
+        expect(new Set(rows.map((row) => row.collector_version))).toEqual(new Set(["0.166.0"]));
       });
     });
 
