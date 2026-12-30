@@ -490,13 +490,13 @@ describe("InstallDialog's refusals", () => {
 });
 
 describe("InstallDialog's supervisor-rollback floors", () => {
-  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.159.0 or later for container and Kubernetes installs.";
+  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
   const LINUX_WORDS = "Supervisor rollback needs collector version 0.157.0 or later.";
   const supervisorOn = (version: string) =>
     installFacts({ configRollback: "supervisor_rollback", collector: { distribution: "otelcol-contrib", version } });
 
-  it("shows the image words in place of the container command on 0.158.0, with no reveal or preview", async () => {
-    api.facts = () => supervisorOn("0.158.0");
+  it("shows the image words in place of the container command on 0.162.0, with no reveal or preview", async () => {
+    api.facts = () => supervisorOn("0.162.0");
     serve();
     await renderDialog();
     expect(await screen.findByText(IMAGE_WORDS)).toBeInTheDocument();
@@ -514,8 +514,8 @@ describe("InstallDialog's supervisor-rollback floors", () => {
     expect(revealButton()).toBeEnabled();
   });
 
-  it("offers the container command in supervisor_rollback from 0.159.0", async () => {
-    api.facts = () => supervisorOn("0.159.0");
+  it("offers the container command in supervisor_rollback from 0.163.0", async () => {
+    api.facts = () => supervisorOn("0.163.0");
     serve();
     await renderDialog();
     await loaded();

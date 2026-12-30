@@ -69,7 +69,7 @@ describe("NewKubernetesFleetDialog", () => {
     vi.mocked(apiClient.getOrganizationSettings).mockResolvedValue({ publicInstallLinks: true, configRollback: "supervisor_rollback" });
     await renderDialog();
     expect(await screen.findByText("Rollback: Supervisor rolls back (your organization's setting)")).toBeInTheDocument();
-    expect(screen.getByText("Supervisor rollback needs collector version 0.159.0 or later for container and Kubernetes installs.")).toBeInTheDocument();
+    expect(screen.getByText("Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.")).toBeInTheDocument();
   });
 
   it("shows no image floor under telflo_rollback", async () => {

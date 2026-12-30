@@ -373,13 +373,13 @@ describe("HelmInstallDialog's reads and Group select", () => {
 });
 
 describe("HelmInstallDialog's supervisor-rollback floor", () => {
-  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.159.0 or later for container and Kubernetes installs.";
+  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
 
-  it("shows the image words and no download or Quick Deploy button on 0.158.0 in supervisor_rollback", async () => {
+  it("shows the image words and no download or Quick Deploy button on 0.162.0 in supervisor_rollback", async () => {
     api.facts = () => ({
       ...agentHelmFacts(),
       configRollback: "supervisor_rollback",
-      collector: { distribution: "otelcol-contrib", version: "0.158.0" },
+      collector: { distribution: "otelcol-contrib", version: "0.162.0" },
     });
     serve();
     await renderDialog({ groupId: DEFAULT_GROUP_ID });
@@ -398,7 +398,7 @@ describe("HelmInstallDialog's supervisor-rollback floor", () => {
 
   it("hides the links-off note on a floored install, and shows it on an unfloored one", async () => {
     api.settings = () => ({ publicInstallLinks: false, configRollback: "telflo_rollback" });
-    api.facts = () => ({ ...agentHelmFacts(), configRollback: "supervisor_rollback", collector: { distribution: "otelcol-contrib", version: "0.158.0" } });
+    api.facts = () => ({ ...agentHelmFacts(), configRollback: "supervisor_rollback", collector: { distribution: "otelcol-contrib", version: "0.162.0" } });
     serve();
     await renderDialog({ groupId: DEFAULT_GROUP_ID });
     await loaded();
@@ -430,7 +430,7 @@ describe("HelmInstallDialog's supervisor-rollback floor", () => {
     api.facts = () => ({
       ...agentHelmFacts(),
       configRollback: "supervisor_rollback",
-      collector: { distribution: "otelcol-contrib", version: "0.159.0" },
+      collector: { distribution: "otelcol-contrib", version: "0.163.0" },
     });
     serve();
     await renderDialog({ groupId: DEFAULT_GROUP_ID });

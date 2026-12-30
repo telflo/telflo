@@ -35,8 +35,7 @@ describe("rollbackFloorProblem", () => {
       "Supervisor rollback needs collector version 0.157.0 or later.",
     );
     expect(rollbackFloorProblem("supervisor_rollback", "0.162.0", "linux")).toBeNull();
-    expect(rollbackFloorProblem("supervisor_rollback", "0.159.0", "image")).toBeNull();
-    expect(rollbackFloorProblem("supervisor_rollback", "0.158.0", "image")).toBe(
+    expect(rollbackFloorProblem("supervisor_rollback", "0.162.0", "image")).toBe(
       `Supervisor rollback needs collector version ${SUPERVISOR_ROLLBACK_IMAGE_FLOOR} or later for container and Kubernetes installs.`,
     );
   });
@@ -67,7 +66,7 @@ describe("modes", () => {
     expect(words).toContain(SUPERVISOR_ROLLBACK_LINUX_FLOOR);
     expect(words).toContain(SUPERVISOR_ROLLBACK_IMAGE_FLOOR);
     expect(words).toBe(
-      "The collector's supervisor restores its last working configuration itself; Telflo records it. Needs collector version 0.157.0 or later on Linux, and 0.159.0 or later for containers and Kubernetes.",
+      "The collector's supervisor restores its last working configuration itself; Telflo records it. Needs collector version 0.157.0 or later on Linux, and 0.163.0 or later for containers and Kubernetes.",
     );
   });
 });

@@ -704,12 +704,18 @@ describe("the public fleets, groups and install routes", () => {
       expect(loggedAny([bearer, VALUE, org.write.slice(3)])).toBe(false);
     });
 
-    it("a supervisor_rollback server fleet's group on 0.162.0, an offered version at or past both floors: docker and linux are 201", async () => {
+    it("a supervisor_rollback server fleet's group on 0.162.0: docker is 409 collector_version_below_rollback_floor with the image words, no bearer revealed; linux (the 0.157.0 floor) is 201", async () => {
       const org = await organization();
       await ownerDb.updateTable("organizations").set({ config_rollback_mode: "supervisor_rollback" }).where("id", "=", org.id).execute();
       const { fleet } = await serverWorld(org);
+      const mark = bearers.length;
       const docker = await call("POST", ROUTE.install, org.write, { fleetId: fleet.id, payload: { platform: "docker", env: [{ name: "NGINX_ENV", value: VALUE }] } });
-      expect(docker.statusCode).toBe(201);
+      expect(docker.statusCode).toBe(409);
+      expect(docker.json<{ error: { code: string; message: string } }>().error).toMatchObject({
+        code: "collector_version_below_rollback_floor",
+        message: "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.",
+      });
+      expect(bearers.length).toBe(mark);
       const linux = await call("POST", ROUTE.install, org.write, {
         fleetId: fleet.id,
         payload: { platform: "linux", arch: "amd64", rootPath: "/opt/telflo/", systemd: true, env: [{ name: "NGINX_ENV", value: VALUE }] },
