@@ -482,16 +482,16 @@ describe("InstallDialog's refusals", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await act(async () => facts.resolve(installFacts()));
     // The next opening reads afresh.
-    api.facts = () => installFacts({ imageTag: "ghcr.io/telflo/telflo/collector:0.162.0" });
+    api.facts = () => installFacts({ imageTag: "ghcr.io/telflo/telflo/collector:0.166.0" });
     await user.click(screen.getByRole("button", { name: "open install" }));
     await loaded();
-    expect(dialog()).toHaveTextContent("ghcr.io/telflo/telflo/collector:0.162.0");
+    expect(dialog()).toHaveTextContent("ghcr.io/telflo/telflo/collector:0.166.0");
   });
 });
 
 describe("InstallDialog's supervisor-rollback floors", () => {
   const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
-  const LINUX_WORDS = "Supervisor rollback needs collector version 0.157.0 or later.";
+  const LINUX_WORDS = "Supervisor rollback needs collector version 0.161.0 or later.";
   const supervisorOn = (version: string) =>
     installFacts({ configRollback: "supervisor_rollback", collector: { distribution: "otelcol-contrib", version } });
 
@@ -505,8 +505,8 @@ describe("InstallDialog's supervisor-rollback floors", () => {
     expect(within(dialog()).getByRole("alert")).toHaveTextContent(IMAGE_WORDS);
   });
 
-  it("leaves a telflo_rollback container install on 0.162.0 unchanged", async () => {
-    api.facts = () => installFacts({ collector: { distribution: "otelcol-contrib", version: "0.162.0" } });
+  it("leaves a telflo_rollback container install on 0.166.0 unchanged", async () => {
+    api.facts = () => installFacts({ collector: { distribution: "otelcol-contrib", version: "0.166.0" } });
     serve();
     await renderDialog();
     await loaded();
@@ -522,7 +522,7 @@ describe("InstallDialog's supervisor-rollback floors", () => {
     expect(within(dialog()).queryByText(IMAGE_WORDS)).toBeNull();
   });
 
-  it("shows the Linux words and no download or Quick Deploy on a Linux method below 0.157.0", async () => {
+  it("shows the Linux words and no download or Quick Deploy on a Linux method below 0.161.0", async () => {
     api.facts = () => supervisorOn("0.150.0");
     serve();
     const user = await renderDialog();
@@ -534,8 +534,8 @@ describe("InstallDialog's supervisor-rollback floors", () => {
     expect(screen.queryByRole("button", { name: /Quick Deploy/ })).toBeNull();
   });
 
-  it("leaves a Linux method in supervisor_rollback at 0.157.0 unchanged", async () => {
-    api.facts = () => supervisorOn("0.157.0");
+  it("leaves a Linux method in supervisor_rollback at 0.161.0 unchanged", async () => {
+    api.facts = () => supervisorOn("0.161.0");
     serve();
     const user = await renderDialog();
     await screen.findByText(IMAGE_WORDS);
@@ -563,7 +563,7 @@ describe("InstallDialog's container method", () => {
         "  -e OPAMP_ENDPOINT='wss://opamp.example.com/v1/opamp' \\",
         "  -e OPAMP_ALLOW_INSECURE_CONNECTIONS='false' \\",
         "  -e OPAMP_TOKEN \\",
-        "  'ghcr.io/telflo/telflo/collector:0.159.0'",
+        "  'ghcr.io/telflo/telflo/collector:0.163.2'",
       ].join("\n"),
     );
     expect(preview.closest(".ph-no-capture")).not.toBeNull();
@@ -1313,7 +1313,7 @@ describe("InstallDialog's Linux methods", () => {
   });
 
   it.each([
-    ["a retired version's binaries for the arch", new ApiError("collector_version_not_offered", "Collector v0.159.0 has no arm64 binaries to install. Choose the other arch, or publish a version that has them.", { status: 409 }), "Collector v0.159.0 has no arm64 binaries to install."],
+    ["a retired version's binaries for the arch", new ApiError("collector_version_not_offered", "Collector v0.163.2 has no arm64 binaries to install. Choose the other arch, or publish a version that has them.", { status: 409 }), "Collector v0.163.2 has no arm64 binaries to install."],
     ["the templates unreadable", new ApiError("install_unavailable", INSTALL_UNAVAILABLE_MESSAGE, { status: 503 }), INSTALL_UNAVAILABLE_MESSAGE],
     ["an unknown outcome", new ApiError("network_error", "fetch failed"), FLEETS_UNAVAILABLE_MESSAGE],
   ])("shows %s inline, keeping the form", async (_why, failure, words) => {
@@ -1896,8 +1896,8 @@ describe("InstallDialog's Quick Deploy (", () => {
     ["a rate limit", new ApiError("rate_limited", "Too many requests. Try again in 30 seconds.", { status: 429 }), "Too many requests. Try again in 30 seconds."],
     [
       "a retired version's binaries for the arch",
-      new ApiError("collector_version_not_offered", "Collector v0.159.0 has no amd64 binaries to install.", { status: 409 }),
-      "Collector v0.159.0 has no amd64 binaries to install.",
+      new ApiError("collector_version_not_offered", "Collector v0.163.2 has no amd64 binaries to install.", { status: 409 }),
+      "Collector v0.163.2 has no amd64 binaries to install.",
     ],
     ["an unknown outcome", new ApiError("network_error", "fetch failed"), FLEETS_UNAVAILABLE_MESSAGE],
     [

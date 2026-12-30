@@ -46,7 +46,7 @@ bundles both.
 | Kubernetes, for the Helm chart | 1.25 or later | kind (Kubernetes 1.35), minikube |
 | Helm | 3 or later | |
 | PostgreSQL | 18, run by the install itself (the Compose file's and the chart's) | 18.7 |
-| OpenTelemetry Collector | `otelcol-contrib` 0.159.0 to 0.162.0, run by the OpAMP Supervisor | 0.162.0 |
+| OpenTelemetry Collector | `otelcol-contrib` 0.162.0 to 0.166.0, run by the OpAMP Supervisor | 0.166.0 |
 | Images | `linux/amd64` and `linux/arm64`, non-root | |
 | Browsers | current Chrome, Firefox and Safari | Chromium, Firefox and WebKit |
 

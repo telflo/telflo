@@ -942,7 +942,7 @@ describe("the OTLP receiver shows the text", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("values as the text writes them, and the collector's defaults as placeholders and hints (v0.162.0)", async () => {
+  it("values as the text writes them, and the collector's defaults as placeholders and hints (v0.166.0)", async () => {
     const user = renderForm(RECEIVER, receiver);
     await openSection(user, "Performance");
     expect(field("Max Receive Message Size")).toHaveValue("0750");
@@ -965,7 +965,7 @@ describe("the OTLP receiver shows the text", () => {
     expect(text()).toBe(OTLP);
   });
 
-  it("has no Profiles URL Path: the collector has no profiles_url_path at v0.162.0, and one in the text is left alone", async () => {
+  it("has no Profiles URL Path: the collector has no profiles_url_path at v0.166.0, and one in the text is left alone", async () => {
     const withProfiles = OTLP.replace(
       "        traces_url_path: /traces # custom\n",
       "        traces_url_path: /traces # custom\n        profiles_url_path: /p # unknown to the collector\n",

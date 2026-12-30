@@ -160,10 +160,10 @@ describe("QueueTestRunRequestSchema", () => {
     signal: "logs",
     durationSeconds: 5,
     yaml: "receivers: {}\n",
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
   };
   const { inputFileId: _file, ...noInput } = valid;
-  const definition = { definitionId: DEFINITION_ID, yaml: "receivers: {}\n", collectorVersion: "0.162.0" };
+  const definition = { definitionId: DEFINITION_ID, yaml: "receivers: {}\n", collectorVersion: "0.166.0" };
 
   it("accepts a run of the caller's file, a re-run of a run and a template's run, each through the one-off branch", () => {
     for (const request of [valid, { ...noInput, sourceRunId: RUN_ID }, { ...noInput, templateId: TEMPLATE_ID }]) {
@@ -198,7 +198,7 @@ describe("QueueTestRunRequestSchema", () => {
     ["text over 262,144 characters", { yaml: "a".repeat(262_145) }],
     ["text with a control character", { yaml: "a: b\u0007\n" }],
     ["text with a lone surrogate", { yaml: "a: \ud800\n" }],
-    ["a malformed collector version", { collectorVersion: "v0.162.0" }],
+    ["a malformed collector version", { collectorVersion: "v0.166.0" }],
     ["an unknown field", { distribution: "otelcol-contrib" }],
     ["a definition mixed into a file's run", { definitionId: DEFINITION_ID }],
     ["a definition in place of the file, with the one-off fields", { inputFileId: undefined, definitionId: DEFINITION_ID }],
@@ -216,7 +216,7 @@ describe("QueueTestRunRequestSchema", () => {
     ["empty text", { yaml: "" }],
     ["text with a control character", { yaml: "a: b\u0007\n" }],
     ["no pin", { collectorVersion: undefined }],
-    ["a malformed collector version", { collectorVersion: "v0.162.0" }],
+    ["a malformed collector version", { collectorVersion: "v0.166.0" }],
     ["a pipeline (the definition names its own)", { pipeline: "logs" }],
     ["a signal", { signal: "logs" }],
     ["a duration", { durationSeconds: 5 }],
@@ -251,7 +251,7 @@ describe("the responses", () => {
     pipeline: "logs",
     signal: "logs",
     durationSeconds: 5,
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
     queuedByUserId: FILE_ID,
     inputName: "app-logs.json",
     errorCode: null,

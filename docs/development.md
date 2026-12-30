@@ -374,7 +374,7 @@ Docker Desktop reaches (set it to `http://localhost:51234/opamp/api/v1` for
 a collector run natively). The bearers' key is the committed development
 file `docker/opamp-server/development-encryption-key`. The smoke test then
 creates a fleet through the management API, starts real collectors (the
-OpAMP supervisor 0.162.0 with `otelcol-contrib`, `docker/smoke-collector/`)
+OpAMP supervisor 0.166.0 with `otelcol-contrib`, `docker/smoke-collector/`)
 with its default token, and sees them take the rotate token, one apply a
 published version and another, with nothing assigned, poll through a second
 replica and be sent no configuration, and a revoked token refused on both

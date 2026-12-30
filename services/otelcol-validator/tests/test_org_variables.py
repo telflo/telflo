@@ -368,7 +368,7 @@ def test_the_bound_is_1_mib_of_utf8_exactly(extra: int, refused: bool) -> None:
 
 def _recording_collector(binary_dir: Path, record: Path) -> None:
     """A collector that copies the text it was given (its `--config=` file)."""
-    write_collector(binary_dir, "0.162.0", f'cp "${{2#--config=}}" {record}\nexit 0\n')
+    write_collector(binary_dir, "0.166.0", f'cp "${{2#--config=}}" {record}\nexit 0\n')
 
 
 def test_the_values_reach_the_check_and_are_filled_in(binary_dir: Path, tmp_path: Path) -> None:
@@ -391,7 +391,7 @@ def test_the_longest_body_the_platform_sends_is_accepted_under_the_cap(binary_di
     150 names of 128 characters, each a value of 1,024 four-byte characters
     (the longest), sent unescaped as the platform sends them: about 1.61 MiB,
     under 2 MiB."""
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     head = "receivers: {}\n# "
     text = head + "\U0001f600" * (MAX_YAML_CHARACTERS - len(head) - 1) + "\n"
     assert len(text) == MAX_YAML_CHARACTERS

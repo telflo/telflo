@@ -30,8 +30,8 @@ const PASSWORD = "a-sufficiently-long-password";
 
 /** The committed catalog's distribution, its default version, another it offers, and one it deprecated. */
 const CONTRIB = "otelcol-contrib";
-const CONTRIB_DEFAULT = "0.162.0";
-const OFFERED = "0.161.0";
+const CONTRIB_DEFAULT = "0.166.0";
+const OFFERED = "0.165.0";
 const DEPRECATED = "0.147.0";
 
 const NOT_FOUND = { error: { code: "flow_not_found", message: "Flow not found" } };
@@ -87,7 +87,7 @@ function bodyOf(row: Selectable<FlowsTable>) {
  * The flows endpoints against Postgres. Every flow here is the test's own,
  * slugged `test-…`, inserted as the tables' owner or created through the API:
  * truncateAll empties the seeded ones before every test. The catalog is the
- * committed one: Contrib, offering 0.159.0 to 0.162.0, with 0.147.0
+ * committed one: Contrib, offering 0.163.2 to 0.166.0, with 0.147.0
  * deprecated.
  */
 describe("the flows endpoints", () => {
@@ -246,7 +246,7 @@ describe("the flows endpoints", () => {
     ...overrides,
   });
 
-  it("the committed catalog offers 0.161.0 and 0.162.0 and deprecated 0.147.0, as these tests assume", async () => {
+  it("the committed catalog offers 0.165.0 and 0.166.0 and deprecated 0.147.0, as these tests assume", async () => {
     const rows = await databases.ownerDb
       .selectFrom("collector_versions")
       .select(["version", "deprecated"])

@@ -248,7 +248,7 @@ test("a collector's details: its rows, attributes and error history, no imported
   const applyError = `canary-apply-error-${canary}`;
   const collector = await enrollFakeCollector(organizationId, fleetId, {
     name,
-    reported: { collectorVersion: "0.162.0", ip: "10.0.0.7", hostIp: "192.168.1.7", attributes: { "host.name": attributeValue } },
+    reported: { collectorVersion: "0.166.0", ip: "10.0.0.7", hostIp: "192.168.1.7", attributes: { "host.name": attributeValue } },
   });
   // Nothing assigned: it runs its own file, whose apply it reports failing.
   await setFakeCollectorState(organizationId, collector.id, {

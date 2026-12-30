@@ -52,7 +52,7 @@ function aPublication(overrides: Partial<PublicationRequest> = {}): PublicationR
     sha256: sha256Hex(yaml),
     publishedBy: { id: randomUUID(), email: "ana@acme.io" },
     publishedAt: "2026-10-03T14:02:11.000Z",
-    collector: { distribution: "otelcol-contrib", version: "0.161.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.165.0" },
     ...overrides,
   };
 }
@@ -366,7 +366,7 @@ describe("postPublication", () => {
         publishedBy: publication.publishedBy,
         publishedAt: "2026-10-03T14:02:11.000Z",
         receivedAt: RECEIVED_AT,
-        collector: { distribution: "otelcol-contrib", version: "0.161.0" },
+        collector: { distribution: "otelcol-contrib", version: "0.165.0" },
       },
     });
   });
@@ -448,7 +448,7 @@ describe("postPublication", () => {
     ["the actor", (p: PublicationRequest) => ({ ...p, publishedBy: null })],
     ["publishedAt by a millisecond", (p: PublicationRequest) => ({ ...p, publishedAt: "2026-10-03T14:02:11.001Z" })],
     ["the collector's distribution", (p: PublicationRequest) => ({ ...p, collector: { ...p.collector, distribution: "otelcol-k8s" } })],
-    ["the collector's version", (p: PublicationRequest) => ({ ...p, collector: { ...p.collector, version: "0.162.0" } })],
+    ["the collector's version", (p: PublicationRequest) => ({ ...p, collector: { ...p.collector, version: "0.166.0" } })],
   ])("answers conflict for the same id with a different body: %s", async (_label, change) => {
     const organizationId = await anOrganization();
     const publication = aPublication();
@@ -732,7 +732,7 @@ describe("answers no caller can handle", () => {
     ["null, as a server of the previous release answers it", null, "collector"],
     ["without its version", { distribution: "otelcol-contrib" }, "collector.version"],
     ["with a version that isn't major.minor.patch", { distribution: "otelcol-contrib", version: "0.162" }, "collector.version"],
-    ["with a distribution in capitals", { distribution: "Otelcol-Contrib", version: "0.162.0" }, "collector.distribution"],
+    ["with a distribution in capitals", { distribution: "Otelcol-Contrib", version: "0.166.0" }, "collector.distribution"],
   ])("throws for a reply whose collector is %s, naming the field only", async (_label, collector, field) => {
     const organizationId = await anOrganization();
     const id = randomUUID();

@@ -276,7 +276,7 @@ describe("the quick-deploy links' routes", () => {
     };
   };
 
-  const publishedVersion = async (organizationId: string, creatorUserId: string, collectorVersion = "0.162.0", yaml = YAML) => {
+  const publishedVersion = async (organizationId: string, creatorUserId: string, collectorVersion = "0.166.0", yaml = YAML) => {
     const configuration = await addConfiguration(ownerDb, { organizationId, created_by_user_id: creatorUserId, name: `nginx-logs-${randomUUID()}` });
     const version = await addConfigurationVersion(ownerDb, {
       configurationId: configuration.id,
@@ -300,7 +300,7 @@ describe("the quick-deploy links' routes", () => {
       collector: { distribution: "otelcol-contrib", version: collectorVersion },
     });
     expect(result.kind).toBe("created");
-    return { configurationId: configuration.id, versionId: version.id };
+    return { configurationId: configuration.id, versionId: version.id, publicationId };
   };
 
   /** An admin and a contributor, a server fleet whose Default group is assigned a published version, and a second, unassigned group. */
@@ -363,7 +363,7 @@ describe("the quick-deploy links' routes", () => {
     const { organizationId, person: admin } = await member("admin");
     const { person: contributor } = await member("contributor", organizationId);
     const fleet = await created(admin, organizationId, "kubernetes-supervisor");
-    const published = await publishedVersion(organizationId, admin.userId, "0.162.0", KUBERNETES_YAML);
+    const published = await publishedVersion(organizationId, admin.userId, "0.166.0", KUBERNETES_YAML);
     const groups = `${fleetPath(organizationId, fleet.fleetId)}/groups`;
     const gateway = await send(admin, "POST", groups, {
       name: "traces-sampling",
@@ -498,7 +498,7 @@ describe("the quick-deploy links' routes", () => {
         await send(world.admin, "POST", createPath(world.organizationId, world.fleetId, world.defaultGroupId), linkRequest({ arch: "arm64" })),
         409,
         "collector_version_not_offered",
-        "Collector v0.162.0 has no arm64 binaries to install. Choose the other arch, or publish a version that has them.",
+        "Collector v0.166.0 has no arm64 binaries to install. Choose the other arch, or publish a version that has them.",
       );
       expect(operations()).toEqual(["getFleet", "getCollectorGroup"]);
       expect(await ownerDb.selectFrom("quick_deploy_links").selectAll().execute()).toEqual([]);
@@ -1215,11 +1215,16 @@ describe("the quick-deploy links' routes", () => {
       };
     };
 
-    it("a Helm values download for a Kubernetes group on 0.162.0 is 409 with the image words and no values file", async () => {
+    it("a Helm values download for a Kubernetes group moved to 0.162.0, below the image floor, is 409 with the image words and no values file", async () => {
       const world = await aKubernetesWorld();
       const response = await send(world.admin, "POST", createPath(world.organizationId, world.fleetId, world.gatewayId), helmRequest());
       expect(response.statusCode).toBe(201);
       const { url } = response.json<{ url: string }>();
+      // The gateway's version set past the platform's checks, after the link was made.
+      const below = await publishedVersion(world.organizationId, world.admin.userId, "0.162.0", KUBERNETES_YAML);
+      expect(
+        (await opamp.client.updateCollectorGroup(world.organizationId, world.fleetId, world.gatewayId, { assignedPublicationId: below.publicationId })).kind,
+      ).toBe("updated");
       answeringSupervisorRollback();
       const download = await server.inject({ method: "GET", url: new URL(url).pathname });
       expect(download.statusCode).toBe(409);
@@ -1229,7 +1234,7 @@ describe("the quick-deploy links' routes", () => {
       expect(download.body).not.toContain(VALUE);
     });
 
-    it("a Linux Quick Deploy download for a server group on 0.162.0 still serves (the Linux floor is 0.157.0)", async () => {
+    it("a Linux Quick Deploy download for a server group on 0.166.0 still serves (the Linux floor is 0.161.0)", async () => {
       const world = await aWorld();
       const { url } = await made(world);
       answeringSupervisorRollback();

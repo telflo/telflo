@@ -19,7 +19,7 @@ set -euo pipefail
 # Telflo doesn't offer, gets the supervisor of the version the group's
 # published version is built for. In a fleet where the supervisor rolls back
 # a failed configuration itself, it stops instead when that supervisor is
-# older than 0.157.0, the first that can.
+# older than 0.161.0, the first that can with this configuration.
 #
 # Telflo wrote the values below when it made the bundle, each one shell word
 # in single quotes. A template edited by an operator keeps that form: every
@@ -283,7 +283,10 @@ esac
 # ----------------------------------------------------------------------
 # A fleet whose supervisor rolls back a failed configuration itself
 # (supervisor_rollback): the configuration asks the supervisor for it, which
-# only 0.157.0 and later can do, and Telflo enrolls no collector without it.
+# only 0.161.0 and later can do with this configuration (an older one keeps no
+# last working configuration without the capability that reported remote
+# config status, which Telflo never sets), and Telflo enrolls no collector
+# without it.
 # So an older supervisor is never started (nor downloaded). Each version is
 # major.minor.patch (Telflo's table and default hold no other), compared by
 # number; one of another form is never taken as new enough.
@@ -304,8 +307,8 @@ version_at_least() { # <version> <floor>
     return 0
 }
 
-if [ "$supervisor_rollback" = true ] && ! version_at_least "$sup_ver" 0.157.0; then
-    echo "This fleet's rollback needs supervisor 0.157.0 or later; this collector would run v$sup_ver." >&2
+if [ "$supervisor_rollback" = true ] && ! version_at_least "$sup_ver" 0.161.0; then
+    echo "This fleet's rollback needs supervisor 0.161.0 or later; this collector would run v$sup_ver." >&2
     exit 1
 fi
 

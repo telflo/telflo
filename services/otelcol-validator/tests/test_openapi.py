@@ -76,7 +76,7 @@ EXERCISED: set[tuple[str, str, int]] = set()
 def started(binary_dir: Path) -> Iterator[TestClient]:
     write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         'if grep -q nosuchexporter "${2#--config=}"; then\n'
         "  echo 'Error: failed to get config: cannot unmarshal the configuration: decoding failed due to the "
         "following error(s):' >&2\n"
@@ -101,7 +101,7 @@ def _record(path: str, method: str, resp) -> None:  # noqa: ANN001
 
 def test_every_documented_answer_is_produced_and_conforms(started: TestClient, monkeypatch) -> None:
     client = started
-    url = "/validator/v1/validate/otelcol-contrib/0.162.0"
+    url = "/validator/v1/validate/otelcol-contrib/0.166.0"
 
     # GET /health 200
     _record(HEALTH, "get", client.get(HEALTH))
@@ -128,7 +128,7 @@ def test_every_documented_answer_is_produced_and_conforms(started: TestClient, m
 
     # 400: path and body
     for bad in (
-        _post(client, "/validator/v1/validate/Not_Valid/0.162.0", {"yaml": "a: 1"}),
+        _post(client, "/validator/v1/validate/Not_Valid/0.166.0", {"yaml": "a: 1"}),
         _post(client, "/validator/v1/validate/otelcol-contrib/latest", {"yaml": "a: 1"}),
         _post(client, url, ["a list"]),
         _post(client, url, {"yaml": ""}),
@@ -153,7 +153,7 @@ def test_every_documented_answer_is_produced_and_conforms(started: TestClient, m
     _record(VALIDATE, "post", big)
 
     # 503: not held, and busy
-    _record(VALIDATE, "post", _post(client, "/validator/v1/validate/otelcol-contrib/0.161.0", {"yaml": "a: 1"}))
+    _record(VALIDATE, "post", _post(client, "/validator/v1/validate/otelcol-contrib/0.165.0", {"yaml": "a: 1"}))
     client.app.state.slots = asyncio.Semaphore(0)
     busy = _post(client, url, {"yaml": "a: 1"})
     assert busy.json()["error"]["code"] == "validator_busy"
@@ -188,11 +188,11 @@ def test_a_path_no_route_has_answers_the_documented_envelope(started: TestClient
 
 
 async def test_a_streamed_413_conforms(binary_dir: Path) -> None:
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     app = create_app(make_settings(binary_dir))
 
     result = await call_asgi(
-        app, "POST", "/validator/v1/validate/otelcol-contrib/0.162.0", auth_headers(), [b"x" * 6_000_000] * 2
+        app, "POST", "/validator/v1/validate/otelcol-contrib/0.166.0", auth_headers(), [b"x" * 6_000_000] * 2
     )
 
     assert result.status == 413
@@ -248,7 +248,7 @@ def test_the_document_is_openapi_3_1_with_bearer_security() -> None:
 def test_the_schema_refuses_what_the_validator_never_answers() -> None:
     """The contract is strict enough to catch a regression: `raw`, a
     snake_case path, `valid` with errors, or `invalid` without any."""
-    base = {"valid": True, "errors": [], "requirements": [], "distribution": "otelcol-contrib", "version": "0.162.0"}
+    base = {"valid": True, "errors": [], "requirements": [], "distribution": "otelcol-contrib", "version": "0.166.0"}
     pointer = "components/schemas/ValidateResponse"
     _check(pointer, base)
     for broken in (

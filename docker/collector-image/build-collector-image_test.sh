@@ -167,49 +167,49 @@ has() { printf '%s\n' "$out" | grep -qF -- "$1"; }
 # --- 1. arguments --------------------------------------------------------------
 run
 check "no version refused" "[ $rc -eq 2 ] && has 'a version is required'"
-run 0.162.0 --bogus
+run 0.166.0 --bogus
 check "an unknown flag refused" "[ $rc -eq 2 ] && has 'unknown option: --bogus'"
-run v0.162.0 --platform linux/arm64 --dry-run
+run v0.166.0 --platform linux/arm64 --dry-run
 check "a version not x.y.z refused" "[ $rc -eq 2 ] && has 'must be x.y.z'"
-run 0.162.0 0.161.0 --dry-run
+run 0.166.0 0.165.0 --dry-run
 check "two versions refused" "[ $rc -eq 2 ] && has 'one version only'"
-run 0.162.0 --platform
+run 0.166.0 --platform
 check "--platform without a value refused" "[ $rc -eq 2 ] && has '--platform needs a value'"
-run 0.162.0 --platform windows/amd64 --dry-run
+run 0.166.0 --platform windows/amd64 --dry-run
 check "a platform other than linux amd64/arm64 refused" "[ $rc -eq 2 ] && has '--platform must be'"
-run 0.162.0 --platform linux/amd64,linux/arm64 --dry-run
+run 0.166.0 --platform linux/amd64,linux/arm64 --dry-run
 check "two platforms for a local build refused" "[ $rc -eq 2 ] && has '--platform must be'"
-run 0.162.0 --push --builder owner-builder --dry-run
+run 0.166.0 --push --builder owner-builder --dry-run
 check "--push refused as an unknown option, naming --build-oci and --push-oci" \
   "[ $rc -eq 2 ] && has 'unknown option: --push' && has '--build-oci <dir>' && has '--push-oci <dir>'"
-run 0.162.0 --build-oci "$tmp" --dry-run
+run 0.166.0 --build-oci "$tmp" --dry-run
 check "--build-oci without --builder refused" "[ $rc -eq 2 ] && has '--build-oci needs --builder'"
-run 0.162.0 --build-oci "$tmp" --builder owner-builder --platform linux/amd64 --dry-run
+run 0.166.0 --build-oci "$tmp" --builder owner-builder --platform linux/amd64 --dry-run
 check "--build-oci with one platform refused" "[ $rc -eq 2 ] && has '--build-oci builds both platforms'"
-run 0.162.0 --build-oci "$tmp" --push-oci "$tmp"
+run 0.166.0 --build-oci "$tmp" --push-oci "$tmp"
 check "--build-oci with --push-oci refused" "[ $rc -eq 2 ] && has 'one of --build-oci or --push-oci'"
-run 0.162.0 --push-oci "$tmp" --builder owner-builder
+run 0.166.0 --push-oci "$tmp" --builder owner-builder
 check "--push-oci with --builder refused" "[ $rc -eq 2 ] && has '--push-oci builds nothing'"
-run 0.162.0 --push-oci "$tmp" --dry-run
+run 0.166.0 --push-oci "$tmp" --dry-run
 check "--push-oci with --dry-run refused" "[ $rc -eq 2 ] && has '--dry-run goes with a local build or --build-oci'"
-run 0.162.0 --push-oci
+run 0.166.0 --push-oci
 check "--push-oci without a folder refused" "[ $rc -eq 2 ] && has '--push-oci needs a folder'"
-run 0.162.0 --build-oci "$tmp/none" --builder owner-builder --dry-run
+run 0.166.0 --build-oci "$tmp/none" --builder owner-builder --dry-run
 check "a --build-oci folder that doesn't exist refused" "[ $rc -eq 2 ] && has 'must be an existing directory'"
-run 0.162.0 --platform linux/arm64 --no-attest --dry-run
+run 0.166.0 --platform linux/arm64 --no-attest --dry-run
 check "--no-attest without --build-oci refused" "[ $rc -eq 2 ] && has '--no-attest goes with --build-oci only'"
-run 0.162.0 --platform linux/arm64 --registry 127.0.0.1:5000 --dry-run
+run 0.166.0 --platform linux/arm64 --registry 127.0.0.1:5000 --dry-run
 check "--registry with a local build refused" "[ $rc -eq 2 ] && has '--registry goes with --push-oci'"
 for bad in docker.io ghcr.io/telflo/platform ghcr.io/telflo/collector 10.0.0.1:5000 localhost 127.0.0.1:0; do
-  run 0.162.0 --push-oci "$tmp" --registry "$bad"
+  run 0.166.0 --push-oci "$tmp" --registry "$bad"
   check "--registry '$bad' refused (only ghcr.io or a loopback registry)" "[ $rc -eq 2 ] && has '--registry must be ghcr.io or a loopback registry'"
 done
-run 0.162.0 --platform linux/arm64 --builder 'bad name' --dry-run
+run 0.166.0 --platform linux/arm64 --builder 'bad name' --dry-run
 check "a malformed builder name refused" "[ $rc -eq 2 ] && has 'the builder'"
 clear_logs
-out="$(env DOCKER_CONFIG="$tmp/docker" TELFLO_COLLECTOR_IMAGE_REPOSITORY='GHCR.io/Bad' "$shell" "$script" 0.162.0 --platform linux/arm64 --dry-run 2>&1)"; rc=$?
+out="$(env DOCKER_CONFIG="$tmp/docker" TELFLO_COLLECTOR_IMAGE_REPOSITORY='GHCR.io/Bad' "$shell" "$script" 0.166.0 --platform linux/arm64 --dry-run 2>&1)"; rc=$?
 check "a malformed repository refused" "[ $rc -ne 0 ] && has 'TELFLO_COLLECTOR_IMAGE_REPOSITORY must match'"
-run 0.162.0 --platform linux/arm64 --replace --dry-run
+run 0.166.0 --platform linux/arm64 --replace --dry-run
 check "--replace refused as an unknown option" "[ $rc -eq 2 ] && has 'unknown option: --replace' && has '--push-oci <dir>'"
 check "no docker or crane call for a refused argument" "[ ! -s '$logs/docker-calls.log' ] && no_crane"
 
@@ -221,7 +221,7 @@ check "a deprecated version refused" "[ $rc -eq 1 ] && has 'version 0.158.0 is d
 check "nothing built for a refused version" "! has 'would build'"
 
 # --- 3. the catalog's values are the build's arguments ------------------------
-expected="$(python3 -I - "$catalogue" 0.162.0 <<'PY'
+expected="$(python3 -I - "$catalogue" 0.166.0 <<'PY'
 import json, sys
 entry = next(v for v in json.load(open(sys.argv[1]))["versions"] if v["version"] == sys.argv[2])
 for name, binary in (("OTELCOL", "otelcolContrib"), ("SUPERVISOR", "opampSupervisor")):
@@ -231,51 +231,51 @@ for name, binary in (("OTELCOL", "otelcolContrib"), ("SUPERVISOR", "opampSupervi
         print("%s_SHA256_%s=%s" % (name, arch.upper(), item["sha256"]))
 PY
 )"
-run 0.162.0 --platform linux/arm64 --dry-run
+run 0.166.0 --platform linux/arm64 --dry-run
 check "a local build: one platform, the tag, desktop-linux, --load" \
-  "[ $rc -eq 0 ] && has 'would build ghcr.io/telflo/telflo/collector:0.162.0 for linux/arm64 through builder desktop-linux (--load)'"
+  "[ $rc -eq 0 ] && has 'would build ghcr.io/telflo/telflo/collector:0.166.0 for linux/arm64 through builder desktop-linux (--load)'"
 check "the catalog's eight URLs and sha256 passed as build args" \
   "[ \"\$(printf '%s\n' \"\$out\" | grep -E '^(OTELCOL|SUPERVISOR)_' | sort)\" = \"\$(printf '%s\n' \"\$expected\" | sort)\" ] && [ \$(printf '%s\n' \"\$expected\" | wc -l) -eq 8 ]"
 clear_logs
 out="$(env DOCKER_CONFIG="$tmp/docker" BUILDX_BUILDER=other-builder TELFLO_COLLECTOR_IMAGE_REPOSITORY=registry.example:5000/mirror/collector \
-  "$shell" "$script" 0.161.0 --platform linux/amd64 --dry-run 2>&1)"; rc=$?
+  "$shell" "$script" 0.165.0 --platform linux/amd64 --dry-run 2>&1)"; rc=$?
 check "BUILDX_BUILDER and the repository setting honored" \
-  "[ $rc -eq 0 ] && has 'would build registry.example:5000/mirror/collector:0.161.0 for linux/amd64 through builder other-builder (--load)'"
+  "[ $rc -eq 0 ] && has 'would build registry.example:5000/mirror/collector:0.165.0 for linux/amd64 through builder other-builder (--load)'"
 
 # --- 4. a catalog whose values aren't the catalog's formats --------------------
 bad_catalogue() { # <python expression mutating entry `e`> -> path of a scratch copy
   python3 -I - "$catalogue" "$tmp/catalogue.json" "$1" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))
-e = next(v for v in data["versions"] if v["version"] == "0.162.0")
+e = next(v for v in data["versions"] if v["version"] == "0.166.0")
 exec(sys.argv[3])
 json.dump(data, open(sys.argv[2], "w"))
 PY
 }
 run_bad() { # <python mutation>
   bad_catalogue "$1"
-  out="$(DOCKER_CONFIG="$tmp/docker" TELFLO_COLLECTOR_CATALOGUE="$tmp/catalogue.json" "$shell" "$script" 0.162.0 --platform linux/arm64 --dry-run 2>&1)"; rc=$?
+  out="$(DOCKER_CONFIG="$tmp/docker" TELFLO_COLLECTOR_CATALOGUE="$tmp/catalogue.json" "$shell" "$script" 0.166.0 --platform linux/arm64 --dry-run 2>&1)"; rc=$?
 }
 run_bad 'e["otelcolContrib"]["linux_arm64"]["sha256"] = "F" * 64'
 check "an uppercase sha256 refused" "[ $rc -eq 1 ] && has 'sha256 is not 64 lowercase hex digits'"
 run_bad 'e["opampSupervisor"]["linux_amd64"]["sha256"] = "a" * 63'
 check "a short sha256 refused" "[ $rc -eq 1 ] && has 'sha256 is not 64 lowercase hex digits'"
-run_bad 'e["otelcolContrib"]["linux_amd64"]["downloadUrl"] = "https://example.com/otelcol-contrib_0.162.0_linux_amd64.tar.gz"'
+run_bad 'e["otelcolContrib"]["linux_amd64"]["downloadUrl"] = "https://example.com/otelcol-contrib_0.166.0_linux_amd64.tar.gz"'
 check "a URL off upstream's releases refused" "[ $rc -eq 1 ] && has 'not under upstream'"
-run_bad 'e["opampSupervisor"]["linux_arm64"]["downloadUrl"] = "http://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/x/opampsupervisor_0.162.0_linux_arm64"'
+run_bad 'e["opampSupervisor"]["linux_arm64"]["downloadUrl"] = "http://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/x/opampsupervisor_0.166.0_linux_arm64"'
 check "a plain-http URL refused" "[ $rc -eq 1 ] && has 'not under upstream'"
-run_bad 'e["opampSupervisor"]["linux_arm64"]["downloadUrl"] = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/../../../evil/opampsupervisor_0.162.0_linux_arm64"'
+run_bad 'e["opampSupervisor"]["linux_arm64"]["downloadUrl"] = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/../../../evil/opampsupervisor_0.166.0_linux_arm64"'
 check "a URL climbing out with .. refused" "[ $rc -eq 1 ] && has 'not under upstream'"
-run_bad 'e["opampSupervisor"]["linux_arm64"]["downloadUrl"] = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/%2e%2e/%2e%2e/%2e%2e/evil/opampsupervisor_0.162.0_linux_arm64"'
+run_bad 'e["opampSupervisor"]["linux_arm64"]["downloadUrl"] = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/%2e%2e/%2e%2e/%2e%2e/evil/opampsupervisor_0.166.0_linux_arm64"'
 check "a URL climbing out with %2e%2e refused" "[ $rc -eq 1 ] && has 'not under upstream'"
 run_bad 'e["opampSupervisor"]["linux_arm64"]["downloadUrl"] = e["opampSupervisor"]["linux_arm64"]["downloadUrl"].replace("%2F", "%2f")'
 check "a percent-escape other than %2F refused" "[ $rc -eq 1 ] && has 'not under upstream'"
-run_bad 'e["otelcolContrib"]["linux_arm64"]["downloadUrl"] = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.162.0/otelcol-contrib_0.162.0_linux_arm64.tar.gz\n--build-arg X=1"'
+run_bad 'e["otelcolContrib"]["linux_arm64"]["downloadUrl"] = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.166.0/otelcol-contrib_0.166.0_linux_arm64.tar.gz\n--build-arg X=1"'
 check "a URL with a line break refused" "[ $rc -eq 1 ] && has 'not under upstream'"
-run_bad 'e["otelcolContrib"]["linux_amd64"]["downloadUrl"] = e["otelcolContrib"]["linux_amd64"]["downloadUrl"].replace("0.162.0", "0.161.0")'
-check "another version's binary refused" "[ $rc -eq 1 ] && has 'is not otelcol-contrib_0.162.0_linux_amd64.tar.gz'"
+run_bad 'e["otelcolContrib"]["linux_amd64"]["downloadUrl"] = e["otelcolContrib"]["linux_amd64"]["downloadUrl"].replace("0.166.0", "0.165.0")'
+check "another version's binary refused" "[ $rc -eq 1 ] && has 'is not otelcol-contrib_0.166.0_linux_amd64.tar.gz'"
 run_bad 'e["opampSupervisor"]["linux_arm64"]["downloadUrl"] = e["opampSupervisor"]["linux_amd64"]["downloadUrl"]'
-check "another platform's binary refused" "[ $rc -eq 1 ] && has 'is not opampsupervisor_0.162.0_linux_arm64'"
+check "another platform's binary refused" "[ $rc -eq 1 ] && has 'is not opampsupervisor_0.166.0_linux_arm64'"
 run_bad 'del e["opampSupervisor"]["linux_amd64"]'
 check "a missing binary refused" "[ $rc -eq 1 ] && has 'no opampSupervisor linux_amd64 binary'"
 run_bad 'e["deprecated"] = None'
@@ -296,18 +296,18 @@ bash_check() { # <url> <file name>: runs the script's own check_url
 }
 base='https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download'
 check "bash checks extracted" "grep -q '^check_url()' '$tmp/checks.sh' && grep -q '^URL_RE=' '$tmp/checks.sh'"
-bash_check "$base/cmd%2Fopampsupervisor%2Fv0.162.0/opampsupervisor_0.162.0_linux_arm64" opampsupervisor_0.162.0_linux_arm64
+bash_check "$base/cmd%2Fopampsupervisor%2Fv0.166.0/opampsupervisor_0.166.0_linux_arm64" opampsupervisor_0.166.0_linux_arm64
 check "bash check_url: upstream's %2F passes" "[ $rc -eq 0 ]"
-bash_check "$base/%2e%2e/%2e%2e/evil/opampsupervisor_0.162.0_linux_arm64" opampsupervisor_0.162.0_linux_arm64
+bash_check "$base/%2e%2e/%2e%2e/evil/opampsupervisor_0.166.0_linux_arm64" opampsupervisor_0.166.0_linux_arm64
 check "bash check_url: %2e%2e refused" "[ $rc -ne 0 ] && has 'not an upstream release URL'"
-bash_check "$base/cmd%2fopampsupervisor%2fv0.162.0/opampsupervisor_0.162.0_linux_arm64" opampsupervisor_0.162.0_linux_arm64
+bash_check "$base/cmd%2fopampsupervisor%2fv0.166.0/opampsupervisor_0.166.0_linux_arm64" opampsupervisor_0.166.0_linux_arm64
 check "bash check_url: a lowercase %2f refused" "[ $rc -ne 0 ] && has 'not an upstream release URL'"
-bash_check "$base/../evil/opampsupervisor_0.162.0_linux_arm64" opampsupervisor_0.162.0_linux_arm64
+bash_check "$base/../evil/opampsupervisor_0.166.0_linux_arm64" opampsupervisor_0.166.0_linux_arm64
 check "bash check_url: .. refused" "[ $rc -ne 0 ] && has 'not an upstream release URL'"
-bash_check "https://example.com/opampsupervisor_0.162.0_linux_arm64" opampsupervisor_0.162.0_linux_arm64
+bash_check "https://example.com/opampsupervisor_0.166.0_linux_arm64" opampsupervisor_0.166.0_linux_arm64
 check "bash check_url: another host refused" "[ $rc -ne 0 ] && has 'not an upstream release URL'"
-bash_check "$base/v0.161.0/otelcol-contrib_0.161.0_linux_arm64.tar.gz" otelcol-contrib_0.162.0_linux_arm64.tar.gz
-check "bash check_url: another version's file refused" "[ $rc -ne 0 ] && has 'is not otelcol-contrib_0.162.0_linux_arm64.tar.gz'"
+bash_check "$base/v0.165.0/otelcol-contrib_0.165.0_linux_arm64.tar.gz" otelcol-contrib_0.166.0_linux_arm64.tar.gz
+check "bash check_url: another version's file refused" "[ $rc -ne 0 ] && has 'is not otelcol-contrib_0.166.0_linux_arm64.tar.gz'"
 
 # --- 6. the exact docker command ----------------------------------------------
 # expected_argv <root> <revision> <platform> <builder> <tag> <--load|--push> [<context>]:
@@ -340,25 +340,25 @@ PY
 }
 head_revision="$(git -C "$root" rev-parse HEAD 2>/dev/null || echo unknown)"
 
-run 0.162.0 --platform linux/arm64 --dry-run
-want="$(expected_argv "$root" "$head_revision" linux/arm64 desktop-linux ghcr.io/telflo/telflo/collector:0.162.0 --load)"
+run 0.166.0 --platform linux/arm64 --dry-run
+want="$(expected_argv "$root" "$head_revision" linux/arm64 desktop-linux ghcr.io/telflo/telflo/collector:0.166.0 --load)"
 check "a local dry run prints the exact command (labels, platform, tag, --load), one quoted argument a line" \
   "[ $rc -eq 0 ] && [ \"\$argv_out\" = \"\$want\" ]"
 check "the new default repository ghcr.io/telflo/telflo/collector" \
-  "printf '%s\n' \"\$argv_out\" | grep -qx 'ghcr.io/telflo/telflo/collector:0.162.0'"
+  "printf '%s\n' \"\$argv_out\" | grep -qx 'ghcr.io/telflo/telflo/collector:0.166.0'"
 check "the labels: source this repository, the collector's version, git HEAD" \
-  "printf '%s\n' \"\$argv_out\" | grep -qx 'org.opencontainers.image.source=https://github.com/telflo/telflo' && printf '%s\n' \"\$argv_out\" | grep -qx 'org.opencontainers.image.version=0.162.0' && printf '%s\n' \"\$argv_out\" | grep -qx \"org.opencontainers.image.revision=\$head_revision\""
+  "printf '%s\n' \"\$argv_out\" | grep -qx 'org.opencontainers.image.source=https://github.com/telflo/telflo' && printf '%s\n' \"\$argv_out\" | grep -qx 'org.opencontainers.image.version=0.166.0' && printf '%s\n' \"\$argv_out\" | grep -qx \"org.opencontainers.image.revision=\$head_revision\""
 check "no latest tag" "! printf '%s\n' \"\$argv_out\" | grep -q ':latest'"
 eval "decoded=( $(printf '%s\n' "$argv_out" | tr '\n' ' ') )"
 check "the printed lines are shell-quoted: read back by the shell they are the arguments" \
-  "[ \"\${decoded[23]}\" = '--label' ] && [ \"\${decoded[32]}\" = 'org.opencontainers.image.description=otelcol-contrib 0.162.0 under the OpAMP supervisor, for the Telflo platform' ] && [ \${#decoded[@]} -eq 37 ]"
+  "[ \"\${decoded[23]}\" = '--label' ] && [ \"\${decoded[32]}\" = 'org.opencontainers.image.description=otelcol-contrib 0.166.0 under the OpAMP supervisor, for the Telflo platform' ] && [ \${#decoded[@]} -eq 37 ]"
 check "a dry run runs no build (docker asked only for its contexts)" \
   "no_build && no_imagetools && ! grep -vq '^context inspect' '$logs/docker-calls.log'"
 dry_local="$argv_out"
-run 0.162.0 --platform linux/arm64
+run 0.166.0 --platform linux/arm64
 check "a local build runs exactly the printed command" \
   "[ $rc -eq 0 ] && [ \"\$(cat '$logs/build-argv')\" = \"\$dry_local\" ] && called 'buildx --builder desktop-linux inspect'"
-STANDIN_DRIVER=docker-container run 0.162.0 --platform linux/arm64
+STANDIN_DRIVER=docker-container run 0.166.0 --platform linux/arm64
 check "a local build through a docker-container builder refused, nothing built" \
   "[ $rc -eq 1 ] && has \"uses the 'docker-container' driver\" && no_build"
 
@@ -370,8 +370,8 @@ cp "$tmp/docker/config.json" "$ctx_config/config.json"
 printf '{"Name":"ctx-builder","Metadata":{},"Endpoints":{"docker":{"Host":"unix:///nonexistent-telflo-test.sock","SkipTLSVerify":false}}}' \
   >"$ctx_config/contexts/meta/$ctx_hash/meta.json"
 if [ -n "$real_docker" ]; then
-  TEST_DOCKER_CONFIG="$ctx_config" run 0.162.0 --platform linux/amd64 --builder ctx-builder --dry-run
-  want="$(expected_argv "$root" "$head_revision" linux/amd64 ctx-builder ghcr.io/telflo/telflo/collector:0.162.0 --load ctx-builder)"
+  TEST_DOCKER_CONFIG="$ctx_config" run 0.166.0 --platform linux/amd64 --builder ctx-builder --dry-run
+  want="$(expected_argv "$root" "$head_revision" linux/amd64 ctx-builder ghcr.io/telflo/telflo/collector:0.166.0 --load ctx-builder)"
   check "a builder named after a Docker context: docker --context <it> (local dry run)" \
     "[ $rc -eq 0 ] && [ \"\$argv_out\" = \"\$want\" ]"
 else
@@ -436,7 +436,7 @@ expected_oci_argv() { # <revision> <folder> [no-attest]
   local rev="$1" dir="$2"
   local -a a
   a=(docker buildx --builder owner-builder build --platform linux/amd64,linux/arm64)
-  while IFS= read -r line; do a=("${a[@]}" --build-arg "$line"); done <<<"$(python3 -I - "$catalogue" 0.162.0 <<'PY'
+  while IFS= read -r line; do a=("${a[@]}" --build-arg "$line"); done <<<"$(python3 -I - "$catalogue" 0.166.0 <<'PY'
 import json, sys
 entry = next(v for v in json.load(open(sys.argv[1]))["versions"] if v["version"] == sys.argv[2])
 for name, binary in (("OTELCOL", "otelcolContrib"), ("SUPERVISOR", "opampSupervisor")):
@@ -448,45 +448,45 @@ PY
 )"
   a=("${a[@]}"
     --label "org.opencontainers.image.source=https://github.com/telflo/telflo"
-    --label "org.opencontainers.image.version=0.162.0"
+    --label "org.opencontainers.image.version=0.166.0"
     --label "org.opencontainers.image.revision=$rev"
     --label "org.opencontainers.image.title=Telflo platform collector"
-    --label "org.opencontainers.image.description=otelcol-contrib 0.162.0 under the OpAMP supervisor, for the Telflo platform")
+    --label "org.opencontainers.image.description=otelcol-contrib 0.166.0 under the OpAMP supervisor, for the Telflo platform")
   if [ "${3:-}" = no-attest ]; then a=("${a[@]}" --provenance=false)
   else a=("${a[@]}" --provenance=mode=max --attest "type=sbom,generator=$SBOM"); fi
-  a=("${a[@]}" --output "type=oci,dest=$dir/collector-0.162.0.oci.tar.partial" --metadata-file "TMP_DIR/metadata.json" "TMP_DIR/source/docker/collector-image")
+  a=("${a[@]}" --output "type=oci,dest=$dir/collector-0.166.0.oci.tar.partial" --metadata-file "TMP_DIR/metadata.json" "TMP_DIR/source/docker/collector-image")
   printf '%q\n' "${a[@]}"
 }
 
-prun 0.162.0 --build-oci "$oci" --builder owner-builder --dry-run
+prun 0.166.0 --build-oci "$oci" --builder owner-builder --dry-run
 check "--build-oci: both platforms through the named builder, into <dir>/collector-<v>.oci.tar" \
-  "[ $rc -eq 0 ] && has 'would build ghcr.io/telflo/telflo/collector:0.162.0 for linux/amd64,linux/arm64 through builder owner-builder into $oci/collector-0.162.0.oci.tar'"
+  "[ $rc -eq 0 ] && has 'would build ghcr.io/telflo/telflo/collector:0.166.0 for linux/amd64,linux/arm64 through builder owner-builder into $oci/collector-0.166.0.oci.tar'"
 check "a --build-oci dry run prints the exact command (both platforms, labels, attestations with the pinned SBOM generator, the OCI archive, HEAD's extracted context)" \
   "[ \"\$(printf '%s\n' \"\$argv_out\" | normalise_tmp)\" = \"\$(expected_oci_argv '$repo_revision' '$oci')\" ] && printf '%s\n' \"\$argv_out\" | tail -n 1 | grep -qE \"\$oci_context_re\""
 check "a --build-oci dry run asks the registry (crane digest) for the tag, builds nothing" \
-  "grep -qx 'digest ghcr.io/telflo/telflo/collector:0.162.0 ' '$logs/crane-calls.log' && has 'is not in the registry yet' && no_build && ! printf '%s\n' \"\$argv_out\" | grep -qE -- '^--(tag|load|push)\$'"
+  "grep -qx 'digest ghcr.io/telflo/telflo/collector:0.166.0 ' '$logs/crane-calls.log' && has 'is not in the registry yet' && no_build && ! printf '%s\n' \"\$argv_out\" | grep -qE -- '^--(tag|load|push)\$'"
 check "the caller's DOCKER_CONFIG used as given (crane read it)" "grep -qx '$tmp/docker' '$logs/crane-config.log'"
 dry_oci="$argv_out"
-prun 0.162.0 --build-oci "$oci" --builder owner-builder
+prun 0.166.0 --build-oci "$oci" --builder owner-builder
 check "--build-oci runs exactly the printed command" \
   "[ $rc -eq 0 ] && same_oci \"\$(cat '$logs/build-argv')\" \"\$dry_oci\""
 check "--build-oci writes collector-<v>.oci.tar and collector-<v>.digest (one line, the archive's index digest), no .partial" \
-  "[ -f '$oci/collector-0.162.0.oci.tar' ] && [ ! -e '$oci/collector-0.162.0.oci.tar.partial' ] && grep -qxE 'sha256:[0-9a-f]{64}' '$oci/collector-0.162.0.digest' && tar -xOf '$oci/collector-0.162.0.oci.tar' index.json | grep -qF \"\$(cat '$oci/collector-0.162.0.digest')\" && has \"collector-0.162.0 \$(cat '$oci/collector-0.162.0.digest')\""
+  "[ -f '$oci/collector-0.166.0.oci.tar' ] && [ ! -e '$oci/collector-0.166.0.oci.tar.partial' ] && grep -qxE 'sha256:[0-9a-f]{64}' '$oci/collector-0.166.0.digest' && tar -xOf '$oci/collector-0.166.0.oci.tar' index.json | grep -qF \"\$(cat '$oci/collector-0.166.0.digest')\" && has \"collector-0.166.0 \$(cat '$oci/collector-0.166.0.digest')\""
 check "the extracted context is removed afterwards" "[ -z \"\$(ls -A '$tmp/scratch')\" ]"
-prun 0.162.0 --build-oci "$oci" --builder owner-builder
+prun 0.166.0 --build-oci "$oci" --builder owner-builder
 check "an existing archive refused before anything builds (never overwritten)" \
-  "[ $rc -eq 1 ] && has 'collector-0.162.0.oci.tar exists: --build-oci never overwrites' && no_build"
+  "[ $rc -eq 1 ] && has 'collector-0.166.0.oci.tar exists: --build-oci never overwrites' && no_build"
 oci_b="$tmp/oci-b"; mkdir -p "$oci_b"
-prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 dry_oci_b="$argv_out"
-prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --no-attest --dry-run
+prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --no-attest --dry-run
 check "--no-attest: --provenance=false and no --attest" \
   "[ $rc -eq 0 ] && [ \"\$(printf '%s\n' \"\$argv_out\" | normalise_tmp)\" = \"\$(expected_oci_argv '$repo_revision' '$oci_b' no-attest)\" ]"
-STANDIN_BUILD_EXIT=3 prun 0.162.0 --build-oci "$oci_b" --builder owner-builder
+STANDIN_BUILD_EXIT=3 prun 0.166.0 --build-oci "$oci_b" --builder owner-builder
 check "a failed build leaves no archive and no digest file" "[ $rc -eq 1 ] && has 'no archive written' && [ -z \"\$(ls -A '$oci_b')\" ]"
-STANDIN_BUILDX=v0.8.2 prun 0.162.0 --build-oci "$oci_b" --builder owner-builder
+STANDIN_BUILDX=v0.8.2 prun 0.166.0 --build-oci "$oci_b" --builder owner-builder
 check "a buildx too old to attest refused" "[ $rc -eq 1 ] && has \"can't attest\" && no_build"
-STANDIN_DRIVER=docker prun 0.162.0 --build-oci "$oci_b" --builder desktop-linux
+STANDIN_DRIVER=docker prun 0.166.0 --build-oci "$oci_b" --builder desktop-linux
 check "--build-oci refuses a docker-driver builder" "[ $rc -eq 1 ] && has \"uses the 'docker' driver\" && no_build"
 
 # --build-oci builds from the commit itself: files the repository ignores
@@ -497,32 +497,32 @@ echo ignored >"$repo/docker/collector-image/.DS_Store"
 echo ignored >"$repo/docker/collector-image/build/x"
 head_files="$(git -C "$repo" ls-tree -r --name-only HEAD docker/collector-image | sed 's#^docker/collector-image/##' | sort)"
 oci_c="$tmp/oci-c"; mkdir -p "$oci_c"
-prun 0.162.0 --build-oci "$oci_c" --builder owner-builder
+prun 0.166.0 --build-oci "$oci_c" --builder owner-builder
 check "--build-oci's build context is HEAD's docker/collector-image: ignored .env, .DS_Store, build/x left out" \
   "[ $rc -eq 0 ] && [ -z \"\$(git -C '$repo' status --porcelain)\" ] && [ -n \"\$head_files\" ] && [ \"\$(cat '$logs/build-context-files')\" = \"\$head_files\" ] && ! grep -qE '^(\.env|\.DS_Store|build/x)\$' '$logs/build-context-files'"
 rm -rf "$repo/docker/collector-image/build" "$repo/docker/collector-image/.env" "$repo/docker/collector-image/.DS_Store"
 
 clear_logs
 mkdir -p "$tmp/oci-d"
-out="$(env -u DOCKER_CONFIG -u TELFLO_COLLECTOR_IMAGE_REPOSITORY -u TELFLO_COLLECTOR_CATALOGUE TMPDIR="$tmp/scratch" "$shell" "$repo_script" 0.162.0 --build-oci "$tmp/oci-d" --builder owner-builder 2>&1)"; rc=$?
+out="$(env -u DOCKER_CONFIG -u TELFLO_COLLECTOR_IMAGE_REPOSITORY -u TELFLO_COLLECTOR_CATALOGUE TMPDIR="$tmp/scratch" "$shell" "$repo_script" 0.166.0 --build-oci "$tmp/oci-d" --builder owner-builder 2>&1)"; rc=$?
 check "DOCKER_CONFIG unset: --build-oci builds with a temporary one holding no login, removed afterwards" \
   "[ $rc -eq 0 ] && has 'DOCKER_CONFIG is unset' && [ \"\$(sed -n 2p '$logs/build-env')\" = '{\"auths\":{\"telflo-publish.invalid\":{}}}' ] && [ -z \"\$(ls -A '$tmp/scratch')\" ]"
 
 # The registry's answers (crane digest).
-STANDIN_CRANE=present prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+STANDIN_CRANE=present prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "a tag the registry holds refused (dry run)" "[ $rc -eq 1 ] && has 'exists in the registry' && [ -z \"\$argv_out\" ]"
-STANDIN_CRANE=denied prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+STANDIN_CRANE=denied prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "any other answer: the dry run says it can't tell (crane's error line), prints the command" \
-  "[ $rc -eq 0 ] && has \"can't tell whether ghcr.io/telflo/telflo/collector:0.162.0 exists\" && has 'DENIED' && ! has 'No matching credentials' && [ -n \"\$argv_out\" ]"
-STANDIN_CRANE=name-unknown prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run --registry 127.0.0.1:5999
+  "[ $rc -eq 0 ] && has \"can't tell whether ghcr.io/telflo/telflo/collector:0.166.0 exists\" && has 'DENIED' && ! has 'No matching credentials' && [ -n \"\$argv_out\" ]"
+STANDIN_CRANE=name-unknown prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run --registry 127.0.0.1:5999
 check "NAME_UNKNOWN is absent; --registry names <registry>/telflo/telflo/collector" \
-  "[ $rc -eq 0 ] && grep -qx 'digest 127.0.0.1:5999/telflo/telflo/collector:0.162.0 ' '$logs/crane-calls.log' && has 'is not in the registry yet'"
+  "[ $rc -eq 0 ] && grep -qx 'digest 127.0.0.1:5999/telflo/telflo/collector:0.166.0 ' '$logs/crane-calls.log' && has 'is not in the registry yet'"
 
 # Only ghcr.io/telflo/telflo/collector.
 repo_case() { # <name> <repository> <mode args...>
   local name="$1" repository="$2"; shift 2
   clear_logs
-  out="$(env DOCKER_CONFIG="$tmp/docker" TMPDIR="$tmp/scratch" TELFLO_COLLECTOR_IMAGE_REPOSITORY="$repository" "$shell" "$repo_script" 0.162.0 "$@" 2>&1)"; rc=$?
+  out="$(env DOCKER_CONFIG="$tmp/docker" TMPDIR="$tmp/scratch" TELFLO_COLLECTOR_IMAGE_REPOSITORY="$repository" "$shell" "$repo_script" 0.166.0 "$@" 2>&1)"; rc=$?
   check "$name" "[ $rc -eq 1 ] && [ ! -s '$logs/docker-calls.log' ] && no_crane"
 }
 repo_case "the older ghcr.io/telflo/collector refused with --build-oci, before docker or crane is asked anything" ghcr.io/telflo/collector --build-oci "$oci_b" --builder owner-builder --dry-run
@@ -532,18 +532,18 @@ repo_case "the old ghcr.io/telflo/platform/collector refused with --push-oci" gh
 check "  (only ghcr.io/telflo/telflo/collector)" "has 'publishes only to ghcr.io/telflo/telflo/collector'"
 repo_case "any other repository refused with --build-oci" registry.example:5000/mirror/collector --build-oci "$oci_b" --builder owner-builder
 clear_logs
-out="$(env DOCKER_CONFIG="$tmp/docker" TELFLO_COLLECTOR_IMAGE_REPOSITORY=ghcr.io/telflo/collector "$shell" "$repo_script" 0.162.0 --platform linux/arm64 --dry-run 2>&1)"; rc=$?
-check "the older ghcr.io/telflo/collector still allowed for a local build" "[ $rc -eq 0 ] && has 'would build ghcr.io/telflo/collector:0.162.0'"
+out="$(env DOCKER_CONFIG="$tmp/docker" TELFLO_COLLECTOR_IMAGE_REPOSITORY=ghcr.io/telflo/collector "$shell" "$repo_script" 0.166.0 --platform linux/arm64 --dry-run 2>&1)"; rc=$?
+check "the older ghcr.io/telflo/collector still allowed for a local build" "[ $rc -eq 0 ] && has 'would build ghcr.io/telflo/collector:0.166.0'"
 clear_logs
-out="$(env DOCKER_CONFIG="$tmp/docker" TELFLO_COLLECTOR_CATALOGUE="$catalogue" "$shell" "$repo_script" 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run 2>&1)"; rc=$?
+out="$(env DOCKER_CONFIG="$tmp/docker" TELFLO_COLLECTOR_CATALOGUE="$catalogue" "$shell" "$repo_script" 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run 2>&1)"; rc=$?
 check "--build-oci refuses a catalog other than the repository's" \
   "[ $rc -eq 1 ] && has \"reads only the repository's catalogue\" && [ ! -s '$logs/docker-calls.log' ]"
 
 # --push-oci refuses a --no-attest archive for ghcr.io, offline:
 # before any registry call.
 oci_na="$tmp/oci-na"; mkdir -p "$oci_na"
-tr_fixture "$oci_na/collector-0.162.0.oci.tar" 0.162.0 "$repo_revision" NA no-attest >"$oci_na/collector-0.162.0.digest"
-prun 0.162.0 --push-oci "$oci_na"
+tr_fixture "$oci_na/collector-0.166.0.oci.tar" 0.166.0 "$repo_revision" NA no-attest >"$oci_na/collector-0.166.0.digest"
+prun 0.166.0 --push-oci "$oci_na"
 check "a --no-attest archive refused for ghcr.io, before any registry call" \
   "[ $rc -eq 1 ] && has 'has no attestation manifest' && has 'nothing pushed' && no_crane"
 
@@ -554,30 +554,30 @@ if tr_tools "$root" && [ -n "$real_crane" ]; then
 fi
 if $push_ok; then
   REG="$TR_REGISTRY"
-  ppush() { STANDIN_CRANE='' TEST_DOCKER_CONFIG="$TR_CONFIG" prun 0.162.0 --push-oci "$@"; }
-  remote() { DOCKER_CONFIG="$TR_CONFIG" "$real_crane" digest "$REG/telflo/telflo/collector:0.162.0" 2>/dev/null; }
-  want="$(cat "$oci/collector-0.162.0.digest")"
+  ppush() { STANDIN_CRANE='' TEST_DOCKER_CONFIG="$TR_CONFIG" prun 0.166.0 --push-oci "$@"; }
+  remote() { DOCKER_CONFIG="$TR_CONFIG" "$real_crane" digest "$REG/telflo/telflo/collector:0.166.0" 2>/dev/null; }
+  want="$(cat "$oci/collector-0.166.0.digest")"
   ppush "$oci" --registry "$REG"
   check "--push-oci copies the archive: the remote digest after the copy equals the digest file (real crane, $REG)" \
-    "[ $rc -eq 0 ] && [ \"\$(remote)\" = '$want' ] && printf '%s\n' \"\$argv_out\" | grep -qx '$REG/telflo/telflo/collector:0.162.0@$want' && grep -qE '^push [^ ]+/layout $REG/telflo/telflo/collector:0\.162\.0 \$' '$logs/crane-calls.log' && ! grep -q -- '--index' '$logs/crane-calls.log'"
+    "[ $rc -eq 0 ] && [ \"\$(remote)\" = '$want' ] && printf '%s\n' \"\$argv_out\" | grep -qx '$REG/telflo/telflo/collector:0.166.0@$want' && grep -qE '^push [^ ]+/layout $REG/telflo/telflo/collector:0\.166\.0 \$' '$logs/crane-calls.log' && ! grep -q -- '--index' '$logs/crane-calls.log'"
   ppush "$oci" --registry "$REG"
   check "a re-run skips the tag holding the archive's digest, nothing pushed" "[ $rc -eq 0 ] && has 'already: skipped' && nothing_pushed"
   oci_na2="$tmp/oci-na2"; mkdir -p "$oci_na2"
-  tr_fixture "$oci_na2/collector-0.161.0.oci.tar" 0.161.0 "$repo_revision" NA no-attest >"$oci_na2/collector-0.161.0.digest"
-  STANDIN_CRANE='' TEST_DOCKER_CONFIG="$TR_CONFIG" prun 0.161.0 --push-oci "$oci_na2" --registry "$REG"
+  tr_fixture "$oci_na2/collector-0.165.0.oci.tar" 0.165.0 "$repo_revision" NA no-attest >"$oci_na2/collector-0.165.0.digest"
+  STANDIN_CRANE='' TEST_DOCKER_CONFIG="$TR_CONFIG" prun 0.165.0 --push-oci "$oci_na2" --registry "$REG"
   check "a --no-attest archive accepted for a loopback registry (the rehearsal's)" \
-    "[ $rc -eq 0 ] && [ \"\$(DOCKER_CONFIG='$TR_CONFIG' '$real_crane' digest '$REG/telflo/telflo/collector:0.161.0' 2>/dev/null)\" = \"\$(cat '$oci_na2/collector-0.161.0.digest')\" ]"
+    "[ $rc -eq 0 ] && [ \"\$(DOCKER_CONFIG='$TR_CONFIG' '$real_crane' digest '$REG/telflo/telflo/collector:0.165.0' 2>/dev/null)\" = \"\$(cat '$oci_na2/collector-0.165.0.digest')\" ]"
   oci_e="$tmp/oci-e"; mkdir -p "$oci_e"
-  tr_fixture "$oci_e/collector-0.162.0.oci.tar" 0.162.0 "$repo_revision" B >"$oci_e/collector-0.162.0.digest"
+  tr_fixture "$oci_e/collector-0.166.0.oci.tar" 0.166.0 "$repo_revision" B >"$oci_e/collector-0.166.0.digest"
   ppush "$oci_e" --registry "$REG"
   check "--push-oci refuses a tag present with another digest: nothing copied, the tag unchanged" \
     "[ $rc -eq 1 ] && has 'not the archive' && has 'nothing pushed' && nothing_pushed && [ \"\$(remote)\" = '$want' ]"
   oci_f="$tmp/oci-f"; mkdir -p "$oci_f"
-  tr_fixture "$oci_f/collector-0.162.0.oci.tar" 0.161.0 "$repo_revision" A >"$oci_f/collector-0.162.0.digest"
+  tr_fixture "$oci_f/collector-0.166.0.oci.tar" 0.165.0 "$repo_revision" A >"$oci_f/collector-0.166.0.digest"
   ppush "$oci_f" --registry "$REG"
-  check "an archive of another collector version refused (its labels), nothing pushed" "[ $rc -eq 1 ] && has \"version label isn't 0.162.0\" && nothing_pushed"
+  check "an archive of another collector version refused (its labels), nothing pushed" "[ $rc -eq 1 ] && has \"version label isn't 0.166.0\" && nothing_pushed"
   ppush "$tmp/oci-b" --registry "$REG"
-  check "a missing archive refused" "[ $rc -eq 1 ] && has 'collector-0.162.0.oci.tar is missing' && no_crane"
+  check "a missing archive refused" "[ $rc -eq 1 ] && has 'collector-0.166.0.oci.tar is missing' && no_crane"
   if [ "$TR_AUTH" = 1 ]; then
     check "no file of the test's work folder or output holds the registry's test credential (boolean)" \
       "! tr_secret_in '$tmp/scratch' '$tmp/logs' '$tmp/stderr' '$oci' '$oci_e' '$repo'"
@@ -598,7 +598,7 @@ cp "$script" "$plain/scripts/build-collector-image.sh"
 cp "$root/scripts/release/oci.sh" "$root/scripts/release/tools.sh" "$root/scripts/release/tools.lock" "$plain/scripts/release/"
 cp "$catalogue" "$plain/catalog/distributions/otelcol-contrib.json"
 cp -R "$here" "$plain/docker/collector-image"
-run_in "$plain/scripts/build-collector-image.sh" 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+run_in "$plain/scripts/build-collector-image.sh" 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "--build-oci refuses a tree that isn't a git checkout" \
   "[ $rc -eq 1 ] && has '--build-oci needs a git checkout' && has \"the image's revision label is its HEAD\" && [ ! -s '$logs/docker-calls.log' ] && no_crane"
 parent="$tmp/parent"
@@ -608,7 +608,7 @@ git -C "$parent" -c user.name=telflo-test -c user.email=test@telflo.invalid -c c
 git -C "$parent" add -A >/dev/null 2>&1
 git -C "$parent" -c user.name=telflo-test -c user.email=test@telflo.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m parent >/dev/null 2>&1
 cp -R "$plain" "$parent/nested"
-run_in "$parent/nested/scripts/build-collector-image.sh" 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+run_in "$parent/nested/scripts/build-collector-image.sh" 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "--build-oci refuses a copy nested in another repository that ignores it" \
   "[ -z \"\$(git -C '$parent' status --porcelain)\" ] && [ $rc -eq 1 ] && has '--build-oci needs a git checkout of this repository' && [ ! -s '$logs/docker-calls.log' ] && no_crane"
 
@@ -623,7 +623,7 @@ config_case() { # <name> <config.json content, "-" for none, "-unreadable" for m
     -unreadable) printf '%s\n' '{"auths":{"x.invalid":{}}}' >"$dir/config.json"; chmod 000 "$dir/config.json" ;;
     *) printf '%s\n' "$2" >"$dir/config.json" ;;
   esac
-  TEST_DOCKER_CONFIG="$dir" prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+  TEST_DOCKER_CONFIG="$dir" prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
   check "$1" "[ $rc -eq 1 ] && has 'DOCKER_CONFIG: its file' && has \"$3\" && ! has 'c4n4ry' && [ ! -s '$logs/docker-calls.log' ] && no_crane"
   chmod 600 "$dir/config.json" 2>/dev/null
 }
@@ -651,7 +651,7 @@ git -C "$frepo" config core.autocrlf true
 blob_of() { git -C "$frepo" cat-file blob "HEAD:$1"; }
 check "the local setup changes git archive's output (this test's premise)" \
   "! git -C '$frepo' archive HEAD docker/collector-image/entrypoint.sh | tar -xOf - | cmp -s - <(blob_of docker/collector-image/entrypoint.sh)"
-run_in "$frepo/scripts/build-collector-image.sh" 0.162.0 --build-oci "$(fresh_oci)" --builder owner-builder
+run_in "$frepo/scripts/build-collector-image.sh" 0.166.0 --build-oci "$(fresh_oci)" --builder owner-builder
 context_equals_head() {
   local f n=0
   while IFS= read -r f; do
@@ -663,14 +663,14 @@ context_equals_head() {
 check "--build-oci's build context holds HEAD's raw blobs, byte for byte (no smudge, no CRLF)" \
   "[ -z \"\$(git -C '$frepo' status --porcelain)\" ] && [ $rc -eq 0 ] && context_equals_head"
 check "the executable mode kept (entrypoint.sh)" "[ -x '$logs/build-context/entrypoint.sh' ] && [ ! -x '$logs/build-context/Dockerfile' ]"
-GIT_DIR="$tmp/nonexistent" GIT_INDEX_FILE="$tmp/nonexistent-index" prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+GIT_DIR="$tmp/nonexistent" GIT_INDEX_FILE="$tmp/nonexistent-index" prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "inherited GIT_* settings are ignored" "[ $rc -eq 0 ] && same_oci \"\$argv_out\" \"\$dry_oci_b\""
 srepo="$tmp/srepo"
 cp -R "$repo" "$srepo"
 ln -s Dockerfile "$srepo/docker/collector-image/Dockerfile-link"
 git -C "$srepo" add -A >/dev/null 2>&1
 git -C "$srepo" -c user.name=telflo-test -c user.email=test@telflo.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m link >/dev/null 2>&1
-run_in "$srepo/scripts/build-collector-image.sh" 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+run_in "$srepo/scripts/build-collector-image.sh" 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "--build-oci refuses a symlink in HEAD's docker/collector-image, naming it" \
   "[ -z \"\$(git -C '$srepo' status --porcelain)\" ] && [ $rc -eq 1 ] && has \"HEAD's docker/collector-image/Dockerfile-link is a symlink\" && no_build && no_imagetools"
 
@@ -683,7 +683,7 @@ fake_blob="$(printf '#!/bin/sh\necho replaced\n' | git -C "$rrepo" hash-object -
 git -C "$rrepo" replace "$real_blob" "$fake_blob"
 check "a replace ref changes what git cat-file gives (this test's premise)" \
   "git -C '$rrepo' cat-file blob HEAD:docker/collector-image/entrypoint.sh | grep -q '^echo replaced'"
-run_in "$rrepo/scripts/build-collector-image.sh" 0.162.0 --build-oci "$(fresh_oci)" --builder owner-builder
+run_in "$rrepo/scripts/build-collector-image.sh" 0.166.0 --build-oci "$(fresh_oci)" --builder owner-builder
 check "--build-oci's context holds HEAD's real entrypoint.sh, not the replacement" \
   "[ -z \"\$(git -C '$rrepo' status --porcelain)\" ] && [ $rc -eq 0 ] && cmp -s '$logs/build-context/entrypoint.sh' <(GIT_NO_REPLACE_OBJECTS=1 git -C '$rrepo' cat-file blob '$real_blob') && ! grep -q replaced '$logs/build-context/entrypoint.sh'"
 
@@ -700,7 +700,7 @@ donor="$(loose_object "$trepo" "$(git -C "$trepo" rev-parse HEAD:docker/collecto
 [ -f "$victim" ] && [ -f "$donor" ] && chmod u+w "$victim" && cp "$donor" "$victim"
 check "an overwritten loose object changes what git cat-file gives, status clean (this test's premise)" \
   "[ -z \"\$(git -C '$trepo' status --porcelain)\" ] && git -C '$trepo' cat-file blob HEAD:docker/collector-image/entrypoint.sh | cmp -s - '$trepo/docker/collector-image/Dockerfile'"
-run_in "$trepo/scripts/build-collector-image.sh" 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+run_in "$trepo/scripts/build-collector-image.sh" 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "--build-oci refuses a tampered loose blob by the hash check, naming it, docker never asked" \
   "[ $rc -eq 1 ] && has \"HEAD's docker/collector-image/entrypoint.sh doesn't hash to its tree entry\" && [ ! -s '$logs/docker-calls.log' ] && no_crane"
 
@@ -709,7 +709,7 @@ urepo="$tmp/urepo"
 cp -R "$repo" "$urepo"
 git -C "$urepo" config status.showUntrackedFiles no
 echo new >"$urepo/docker/collector-image/hidden.txt"
-run_in "$urepo/scripts/build-collector-image.sh" 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+run_in "$urepo/scripts/build-collector-image.sh" 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "--build-oci refuses an untracked input even with status.showUntrackedFiles=no" \
   "[ -z \"\$(git -C '$urepo' status --porcelain)\" ] && [ $rc -eq 1 ] && has 'refuses uncommitted changes' && has 'docker/collector-image/hidden.txt' && [ ! -s '$logs/docker-calls.log' ] && no_crane"
 
@@ -719,7 +719,7 @@ cp -R "$repo" "$grepo"
 mkdir -p "$grepo/docker/collector-image/sub"
 git -C "$grepo" update-index --add --cacheinfo "160000,$(git -C "$grepo" rev-parse HEAD),docker/collector-image/sub"
 git -C "$grepo" -c user.name=telflo-test -c user.email=test@telflo.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m gitlink >/dev/null 2>&1
-run_in "$grepo/scripts/build-collector-image.sh" 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+run_in "$grepo/scripts/build-collector-image.sh" 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "--build-oci refuses a submodule in HEAD's docker/collector-image, naming it, docker never asked" \
   "[ -z \"\$(git -C '$grepo' status --porcelain)\" ] && [ $rc -eq 1 ] && has \"HEAD's docker/collector-image/sub is a submodule\" && [ ! -s '$logs/docker-calls.log' ] && no_crane"
 
@@ -727,13 +727,13 @@ check "--build-oci refuses a submodule in HEAD's docker/collector-image, naming 
 cp "$repo/docker/collector-image/Dockerfile" "$tmp/saved-dockerfile"
 git -C "$repo" update-index --assume-unchanged docker/collector-image/Dockerfile
 echo "# a hidden change" >>"$repo/docker/collector-image/Dockerfile"
-prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "--build-oci refuses an input flagged assume-unchanged, naming the flag" \
   "[ $rc -eq 1 ] && has 'assume-unchanged: docker/collector-image/Dockerfile' && [ ! -s '$logs/docker-calls.log' ] && no_crane"
 cp "$tmp/saved-dockerfile" "$repo/docker/collector-image/Dockerfile"
 git -C "$repo" update-index --no-assume-unchanged docker/collector-image/Dockerfile
 git -C "$repo" update-index --skip-worktree catalog/distributions/otelcol-contrib.json
-prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "--build-oci refuses an input flagged skip-worktree, naming the flag" \
   "[ $rc -eq 1 ] && has 'skip-worktree: catalog/distributions/otelcol-contrib.json' && [ ! -s '$logs/docker-calls.log' ] && no_crane"
 git -C "$repo" update-index --no-skip-worktree catalog/distributions/otelcol-contrib.json
@@ -744,7 +744,7 @@ check "the throwaway repository is clean again (no flag)" "[ -z \"\$(git -C '$re
 # clean (the same size, mtime and inode; ctime ignored) must not be read.
 cat_path="$repo/catalog/distributions/otelcol-contrib.json"
 cp "$cat_path" "$tmp/saved-catalogue"
-head_sha="$(python3 -I -c 'import json,sys; e=next(v for v in json.load(open(sys.argv[1]))["versions"] if v["version"]=="0.162.0"); print(e["otelcolContrib"]["linux_amd64"]["sha256"])' "$cat_path")"
+head_sha="$(python3 -I -c 'import json,sys; e=next(v for v in json.load(open(sys.argv[1]))["versions"] if v["version"]=="0.166.0"); print(e["otelcolContrib"]["linux_amd64"]["sha256"])' "$cat_path")"
 other_sha="$(printf '%s' "$head_sha" | tr '0-9a-f' '1-9a-f0')"
 touch -t 202001010000 "$cat_path"
 git -C "$repo" config core.trustctime false
@@ -761,7 +761,7 @@ with open(path, "r+", encoding="utf-8") as handle:
   touch -t 202001010000 "$1"
 }
 same_size_rewrite "$cat_path" "$head_sha" "$other_sha"
-prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "--build-oci's build arguments come from HEAD's catalog, not the working tree's" \
   "[ -z \"\$(git -C '$repo' status --porcelain)\" ] && grep -qF '$other_sha' '$cat_path' && [ $rc -eq 0 ] && printf '%s\n' \"\$argv_out\" | grep -qx 'OTELCOL_SHA256_AMD64=$head_sha' && ! printf '%s\n' \"\$argv_out\" | grep -qF '$other_sha'"
 same_size_rewrite "$cat_path" "$other_sha" "$head_sha"
@@ -772,7 +772,7 @@ check "the catalog is HEAD's again" "cmp -s '$cat_path' '$tmp/saved-catalogue' &
 dirty_case() { # <name> <path relative to the repo> <append|new>
   local name="$1" path="$2" how="$3"
   if [ "$how" = append ]; then cp "$repo/$path" "$tmp/saved"; echo "# a change" >>"$repo/$path"; else echo new >"$repo/$path"; fi
-  prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+  prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
   check "$name" "[ $rc -eq 1 ] && has 'refuses uncommitted changes' && has '$path' && [ ! -s '$logs/docker-calls.log' ] && no_crane"
   if [ "$how" = append ]; then cp "$tmp/saved" "$repo/$path"; else rm -f "$repo/$path"; fi
 }
@@ -781,19 +781,19 @@ dirty_case "--build-oci refuses a new file in docker/collector-image" docker/col
 dirty_case "--build-oci refuses a changed catalog" catalog/distributions/otelcol-contrib.json append
 dirty_case "--build-oci refuses a changed build script" scripts/build-collector-image.sh append
 echo "# a change" >>"$repo/NOTES.txt"
-prun 0.162.0 --build-oci "$oci_b" --builder owner-builder --dry-run
+prun 0.166.0 --build-oci "$oci_b" --builder owner-builder --dry-run
 check "a change outside the image's inputs doesn't stop --build-oci" "[ $rc -eq 0 ] && same_oci \"\$argv_out\" \"\$dry_oci_b\""
 echo "# a change" >>"$repo/docker/collector-image/Dockerfile"
-prun 0.162.0 --platform linux/arm64 --dry-run
+prun 0.166.0 --platform linux/arm64 --dry-run
 check "a local build with uncommitted inputs is allowed" "[ $rc -eq 0 ] && has 'would build'"
 
 # --- 8. --list-offered ------------------------------------------------------------
 run --list-offered
 check "--list-offered: the catalog's offered versions, newest first" \
-  "[ $rc -eq 0 ] && [ \"\$argv_out\" = \"\$(printf '0.162.0\n0.161.0\n0.160.0\n0.159.0')\" ]"
+  "[ $rc -eq 0 ] && [ \"\$argv_out\" = \"\$(printf '0.166.0\n0.165.0\n0.164.0\n0.163.2\n0.162.0')\" ]"
 run --list-offered --dry-run
 check "--list-offered with another argument refused" "[ $rc -eq 2 ] && has '--list-offered takes no other argument'"
-run 0.162.0 --list-offered
+run 0.166.0 --list-offered
 check "--list-offered with a version refused" "[ $rc -eq 2 ]"
 list_with() { # <python mutation of `data`>
   python3 -I - "$catalogue" "$tmp/list.json" "$1" <<'PY'
@@ -806,22 +806,22 @@ PY
   argv_out="$out"; out="$(printf '%s\n' "$argv_out"; cat "$tmp/stderr")"
 }
 synthetic='
-e = json.loads(json.dumps(next(v for v in data["versions"] if v["version"] == "0.159.0")))
-e = json.loads(json.dumps(e).replace("0.159.0", "0.99.0"))
+e = json.loads(json.dumps(next(v for v in data["versions"] if v["version"] == "0.163.2")))
+e = json.loads(json.dumps(e).replace("0.163.2", "0.99.0"))
 data["versions"].append(e)
 random.Random(7).shuffle(data["versions"])
 '
 list_with "$synthetic"
-check "--list-offered sorts by number (0.162.0 before 0.99.0), deprecated ones skipped" \
-  "[ $rc -eq 0 ] && [ \"\$argv_out\" = \"\$(printf '0.162.0\n0.161.0\n0.160.0\n0.159.0\n0.99.0')\" ]"
-list_with 'next(v for v in data["versions"] if v["version"] == "0.161.0")["version"] = "0.163"'
+check "--list-offered sorts by number (0.166.0 before 0.99.0), deprecated ones skipped" \
+  "[ $rc -eq 0 ] && [ \"\$argv_out\" = \"\$(printf '0.166.0\n0.165.0\n0.164.0\n0.163.2\n0.162.0\n0.99.0')\" ]"
+list_with 'next(v for v in data["versions"] if v["version"] == "0.165.0")["version"] = "0.163"'
 check "--list-offered refuses an offered version that isn't x.y.z" "[ $rc -eq 1 ] && has \"isn't x.y.z\" && [ -z \"\$argv_out\" ]"
-list_with 'next(v for v in data["versions"] if v["version"] == "0.160.0")["opampSupervisor"]["linux_arm64"]["sha256"] = "x"'
-check "--list-offered refuses an offered version with a malformed value" "[ $rc -eq 1 ] && has 'version 0.160.0' && [ -z \"\$argv_out\" ]"
+list_with 'next(v for v in data["versions"] if v["version"] == "0.164.0")["opampSupervisor"]["linux_arm64"]["sha256"] = "x"'
+check "--list-offered refuses an offered version with a malformed value" "[ $rc -eq 1 ] && has 'version 0.164.0' && [ -z \"\$argv_out\" ]"
 list_with 'data["versions"].append(dict(next(v for v in data["versions"] if v["version"] == "0.158.0")))'
 check "--list-offered refuses a version listed twice" "[ $rc -eq 1 ] && has 'more than once'"
-list_with 'next(v for v in data["versions"] if v["version"] == "0.161.0")["opampSupervisor"]["linux_arm64"]["sha256"] = "x"; next(v for v in data["versions"] if v["version"] == "0.161.0")["deprecated"] = True'
-check "--list-offered ignores a deprecated version's values" "[ $rc -eq 0 ] && [ \"\$argv_out\" = \"\$(printf '0.162.0\n0.160.0\n0.159.0')\" ]"
+list_with 'next(v for v in data["versions"] if v["version"] == "0.165.0")["opampSupervisor"]["linux_arm64"]["sha256"] = "x"; next(v for v in data["versions"] if v["version"] == "0.165.0")["deprecated"] = True'
+check "--list-offered ignores a deprecated version's values" "[ $rc -eq 0 ] && [ \"\$argv_out\" = \"\$(printf '0.166.0\n0.164.0\n0.163.2\n0.162.0')\" ]"
 
 # --- 9. never a login, never a credential helper ------------------------------------
 check "the script never logs in" "! grep -nE '^[^#]*(docker|helm)( [a-z-]+)* login' '$script'"

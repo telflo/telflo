@@ -96,7 +96,7 @@ const ROUTES: LargeBodyRoute[] = [
     path: (organizationId) =>
       `/api/v1/organizations/${organizationId}/configurations/${configuration}/versions/${version}/test-runs`,
     limit: 2 * MiB,
-    valid: () => ({ definitionId: randomUUID(), yaml: "receivers: {}\n", collectorVersion: "0.162.0" }),
+    valid: () => ({ definitionId: randomUUID(), yaml: "receivers: {}\n", collectorVersion: "0.166.0" }),
     gate: "terms",
   },
   {
@@ -113,7 +113,7 @@ const ROUTES: LargeBodyRoute[] = [
       tags: ["test"],
       yaml: "receivers: {}\n",
       collectorDistribution: "otelcol-contrib",
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       sourceUrl: "https://example.com/flows/large-bodies.yaml",
       authorName: "Example Author",
       sortOrder: 1,

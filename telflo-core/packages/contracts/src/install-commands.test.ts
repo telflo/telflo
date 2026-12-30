@@ -17,7 +17,7 @@ import { INSTALL_MASKED_TOKEN, InstallFactsSchema, RESERVED_INSTALL_ENV_NAMES } 
 const BEARER = "Zml4dHVyZS1iZWFyZXI+/=";
 
 const FACTS: ContainerCommandParts["facts"] = {
-  imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
+  imageTag: "ghcr.io/telflo/telflo/collector:0.166.0",
   endpoint: "wss://opamp.example.com/v1/opamp",
   allowInsecureConnections: true,
   groupId: "3d4e5f60-7182-4394-aa5b-6c7d8e9fa0b1",
@@ -41,7 +41,7 @@ describe("containerCommand", () => {
         "  -e OPAMP_SERVER_NAME='edge 1' \\",
         "  -e OPAMP_TOKEN \\",
         "  -e NGINX_ENV \\",
-        "  'ghcr.io/telflo/telflo/collector:0.162.0'",
+        "  'ghcr.io/telflo/telflo/collector:0.166.0'",
       ].join("\n"),
     );
   });
@@ -82,7 +82,7 @@ describe("containerCommand", () => {
     expect(() => containerCommand({ facts: FACTS, bearer: BEARER, displayName: "", env: [{ name: "CONFIG_ROLLBACK_MODE", value: "supervisor_rollback" }] })).toThrow(
       "sets itself",
     );
-    const facts = { ...FACTS, collector: { distribution: "otelcol-contrib", version: "0.162.0" }, mountsReadable: true, envVarNames: ["CONFIG_ROLLBACK_MODE"] };
+    const facts = { ...FACTS, collector: { distribution: "otelcol-contrib", version: "0.166.0" }, mountsReadable: true, envVarNames: ["CONFIG_ROLLBACK_MODE"] };
     expect(InstallFactsSchema.safeParse(facts).success).toBe(false);
     expect(InstallFactsSchema.safeParse({ ...facts, envVarNames: ["OTHER"] }).success).toBe(true);
   });

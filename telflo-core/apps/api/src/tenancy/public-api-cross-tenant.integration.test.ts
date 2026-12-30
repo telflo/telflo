@@ -58,7 +58,7 @@ const tester = useFakeOtelcolTesting();
 const evaluator = useFakeOttlEvaluator();
 
 const P = "/api/public/v1";
-const COLLECTOR_VERSION = "0.162.0";
+const COLLECTOR_VERSION = "0.166.0";
 const YAML = [
   "receivers:",
   "  otlp:",

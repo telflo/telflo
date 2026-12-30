@@ -281,14 +281,14 @@ describe("RenameVersionDialog", () => {
       ...VERSION_1,
       ...PUBLISHED_FIELDS,
       yamlContent: teammateText,
-      collectorVersion: "0.160.0",
+      collectorVersion: "0.164.0",
       updatedAt: "2026-10-04T11:30:00.000Z",
     };
     vi.spyOn(apiClient, "getConfigurationVersion").mockResolvedValue(
       answerFor({ ...MINE, published: true }, published, [versionSummaryOf(published)]),
     );
     vi.spyOn(toast, "error");
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     const { user } = renderDialog(versionSummaryOf(VERSION_1));
     await dialog();
 
@@ -300,11 +300,11 @@ describe("RenameVersionDialog", () => {
     expect(state).toMatchObject({
       text: teammateText,
       savedText: teammateText,
-      collectorVersion: "0.161.0",
-      savedCollectorVersion: "0.160.0",
+      collectorVersion: "0.165.0",
+      savedCollectorVersion: "0.164.0",
     });
     expect(selectIsDirty(state)).toBe(true);
-    expect(selectIsDirty({ ...state, collectorVersion: "0.160.0" })).toBe(false);
+    expect(selectIsDirty({ ...state, collectorVersion: "0.164.0" })).toBe(false);
   });
 
   it("an answer after another configuration opened changes and toasts nothing", async () => {

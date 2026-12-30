@@ -94,7 +94,7 @@ TWO_LITERAL_ROOT_PATHS = (
 
 
 async def test_two_equal_literal_root_paths_are_repointed_to_one_directory(binary_dir: Path) -> None:
-    binary = write_collector(binary_dir, "0.162.0", ROOT_PATHS_COLLECTOR)
+    binary = write_collector(binary_dir, "0.166.0", ROOT_PATHS_COLLECTOR)
 
     result = await _check(binary, TWO_LITERAL_ROOT_PATHS)
 
@@ -120,7 +120,7 @@ TWO_ROOT_VARIABLES = (
 
 
 async def test_two_root_path_variables_get_the_same_directory(binary_dir: Path) -> None:
-    binary = write_collector(binary_dir, "0.162.0", TWO_ROOT_VARIABLES_COLLECTOR)
+    binary = write_collector(binary_dir, "0.166.0", TWO_ROOT_VARIABLES_COLLECTOR)
 
     result = await _check(binary, TWO_ROOT_VARIABLES)
 
@@ -256,7 +256,7 @@ async def test_past_the_bound_the_rerun_still_surfaces_the_build_error(binary_di
     """Past the cap, a value the rerun left as written would stop it at the
     same requirement and keep the build error hidden (valid: true). Every
     value names a directory, so the build error is the answer's."""
-    binary = write_collector(binary_dir, "0.162.0", EVERY_DIRECTORY_COLLECTOR)
+    binary = write_collector(binary_dir, "0.166.0", EVERY_DIRECTORY_COLLECTOR)
 
     result = await _check(binary, _masking(stores, root_path))
 
@@ -296,7 +296,7 @@ COMPACTION = (
 async def test_a_path_under_a_placeholder_directory_is_an_error_naming_no_check_directory(
     binary_dir: Path, text: str, tail: str
 ) -> None:
-    binary = write_collector(binary_dir, "0.162.0", STORAGE_COLLECTOR)
+    binary = write_collector(binary_dir, "0.166.0", STORAGE_COLLECTOR)
 
     result = await _check(binary, text)
 
@@ -438,7 +438,7 @@ async def test_a_cut_output_ends_at_its_last_complete_line(binary_dir: Path) -> 
         "{ head -c 99 /dev/zero | tr '\\0' '#'; echo; yes abcdef | head -c %d; } >&2\nexit 1\n"
         % (_STDERR_MAX_BYTES + 70_000)
     )
-    binary = write_collector(binary_dir, "0.162.0", script)
+    binary = write_collector(binary_dir, "0.166.0", script)
 
     outcome = await run_collector(binary, "x: 1\n", {}, timeout_seconds=10)
 
@@ -472,7 +472,7 @@ async def test_no_fragment_of_the_check_directory_survives_a_cut(binary_dir: Pat
     """The cap can cut a line inside the check's path, and the scrub, which
     replaces whole paths only, would leave its start in the answer. Every
     path left in the answer is the token's."""
-    binary = write_collector(binary_dir, "0.162.0", CUT_PATH_COLLECTOR)
+    binary = write_collector(binary_dir, "0.166.0", CUT_PATH_COLLECTOR)
 
     result = await _check(binary, "x: 1\n")
 

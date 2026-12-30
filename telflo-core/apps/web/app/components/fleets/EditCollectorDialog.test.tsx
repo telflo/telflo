@@ -409,11 +409,11 @@ describe("EditCollectorDialog's supervisor-rollback floor", () => {
   const belowFloor = () => {
     api.versions[CONFIGURATION_ID] = [
       configurationVersionListItem({ id: V5_ID, versionNumber: 5, collectorVersion: "0.150.0" }),
-      configurationVersionListItem({ collectorVersion: "0.162.0" }),
+      configurationVersionListItem({ collectorVersion: "0.166.0" }),
     ];
   };
 
-  it("shows a version below 0.157.0 disabled with the Linux words", async () => {
+  it("shows a version below 0.161.0 disabled with the Linux words", async () => {
     belowFloor();
     const { user } = await renderEdit(collector(), { configRollback: "supervisor_rollback" });
     await settled();
@@ -423,7 +423,7 @@ describe("EditCollectorDialog's supervisor-rollback floor", () => {
     await user.click(combobox("Version"));
     const option = await screen.findByRole("option", { name: /@v5/ });
     expect(option).toHaveAttribute("aria-disabled", "true");
-    expect(option).toHaveTextContent("Supervisor rollback needs collector version 0.157.0 or later.");
+    expect(option).toHaveTextContent("Supervisor rollback needs collector version 0.161.0 or later.");
   });
 
   it("leaves a telflo_rollback fleet's versions selectable", async () => {

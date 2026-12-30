@@ -21,15 +21,244 @@
     { "kind": "exporter", "name": "otlp_grpc", "deprecatedName": "otlp", "since": "0.144.0" },
     { "kind": "exporter", "name": "otlp_http", "deprecatedName": "otlphttp", "since": "0.144.0" },
     { "kind": "exporter", "name": "prometheus_remote_write", "deprecatedName": "prometheusremotewrite", "since": "0.154.0" },
-    { "kind": "connector", "name": "span_metrics", "deprecatedName": "spanmetrics", "since": "0.151.0" }
+    { "kind": "connector", "name": "span_metrics", "deprecatedName": "spanmetrics", "since": "0.151.0" },
+    { "kind": "extension", "name": "basic_auth", "deprecatedName": "basicauth", "since": "0.166.0" }
   ],
   "versions": [
     {
+      "version": "0.166.0",
+      "label": "v0.166.0",
+      "description": "Current default.",
+      "releasedAt": "2026-11-24",
+      "default": true,
+      "deprecated": false,
+      "deprecatedNote": null,
+      "containerImage": "otel/opentelemetry-collector-contrib:0.166.0",
+      "distribution": "otelcol-contrib",
+      "otelcolContribVersion": null,
+      "supportedComponents": null,
+      "otelcolContrib": {
+        "linux_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.166.0/otelcol-contrib_0.166.0_linux_amd64.tar.gz",
+          "sha256": "928cb39c115d428c53211818b7e33cd8b26810b8896dc74e0bd13b8d1457c391"
+        },
+        "linux_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.166.0/otelcol-contrib_0.166.0_linux_arm64.tar.gz",
+          "sha256": "595e0f99e24d6e161f6fb4a0deea28ac18c4b93c5a4ee482fd3c0f85cbf15582"
+        },
+        "darwin_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.166.0/otelcol-contrib_0.166.0_darwin_amd64.tar.gz",
+          "sha256": "7cfc362e71824d6103b8a2486b04223e50268083f6519568eb399bfc2c4358cd"
+        },
+        "darwin_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.166.0/otelcol-contrib_0.166.0_darwin_arm64.tar.gz",
+          "sha256": "b7d9e47c0a09572eebc314ddebcea8773608bd3910d06164c57eb46bbc09adad"
+        },
+        "windows_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.166.0/otelcol-contrib_0.166.0_windows_amd64.tar.gz",
+          "sha256": "713e506e766a22deca7a58806b166918649140f1d97bed89a4f8f2997b8e859f"
+        }
+      },
+      "opampSupervisor": {
+        "linux_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.166.0/opampsupervisor_0.166.0_linux_amd64",
+          "sha256": "d8a6dab6d7333471d1ae7298597a5233ba1ebb23c6beb400007a8d08a13663de"
+        },
+        "linux_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.166.0/opampsupervisor_0.166.0_linux_arm64",
+          "sha256": "fe629a86498a90a2bfe395930bfedd342d018b01b22b4ae07fcf49e7961dfc6e"
+        },
+        "darwin_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.166.0/opampsupervisor_0.166.0_darwin_amd64",
+          "sha256": "c8de1e4d10dc70615468469d6fd42c9086249649c60cac660729bca53c673f5d"
+        },
+        "darwin_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.166.0/opampsupervisor_0.166.0_darwin_arm64",
+          "sha256": "f9a87f585a43ca2554802a0e90c84286ef6f37a36ef7387dc658e12ee508aab7"
+        },
+        "windows_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.166.0/opampsupervisor_0.166.0_windows_amd64.exe",
+          "sha256": "3497c31b03a94a423d64d67e8dc1d54f82c6f5aec5889a664195788649645a0e"
+        }
+      }
+    },
+    {
+      "version": "0.165.0",
+      "label": "v0.165.0",
+      "description": null,
+      "releasedAt": "2026-11-07",
+      "default": false,
+      "deprecated": false,
+      "deprecatedNote": null,
+      "containerImage": "otel/opentelemetry-collector-contrib:0.165.0",
+      "distribution": "otelcol-contrib",
+      "otelcolContribVersion": null,
+      "supportedComponents": null,
+      "otelcolContrib": {
+        "linux_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.165.0/otelcol-contrib_0.165.0_linux_amd64.tar.gz",
+          "sha256": "bd6e73d94bf3359ad6fac25529a8ee308adb9b0b8a0e8af034ed3891fbe5aa33"
+        },
+        "linux_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.165.0/otelcol-contrib_0.165.0_linux_arm64.tar.gz",
+          "sha256": "376420729c862230807bc89811d07d10031eaeca3f6481fe371a2bdcefd2c8fa"
+        },
+        "darwin_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.165.0/otelcol-contrib_0.165.0_darwin_amd64.tar.gz",
+          "sha256": "7d14e5c14bcb930d55f2bd5d3fbb3734be5fd2889698488e65e488efda5473c9"
+        },
+        "darwin_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.165.0/otelcol-contrib_0.165.0_darwin_arm64.tar.gz",
+          "sha256": "f9a0ed310e9beeb0fabca9d9c24bd0d3467f6339e3207710dbd66a6adf1298f6"
+        },
+        "windows_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.165.0/otelcol-contrib_0.165.0_windows_amd64.tar.gz",
+          "sha256": "e728b24c23f54ec304845112a3e3c7a555c9a19d5edc6417afc9819d2ab892b0"
+        }
+      },
+      "opampSupervisor": {
+        "linux_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.165.0/opampsupervisor_0.165.0_linux_amd64",
+          "sha256": "e80ed475476fcf261d7cb7c8204d63530a40bd7ae3551cbbd4095d482ace2f8c"
+        },
+        "linux_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.165.0/opampsupervisor_0.165.0_linux_arm64",
+          "sha256": "0e9b720ebde765384a256049050e00a15f574188b6b3fa9be928afd9eca94d89"
+        },
+        "darwin_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.165.0/opampsupervisor_0.165.0_darwin_amd64",
+          "sha256": "030f32555ed00006b50c449f847ee6cfaca7643ffbf2ae3de3bf4ed0b2e4be85"
+        },
+        "darwin_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.165.0/opampsupervisor_0.165.0_darwin_arm64",
+          "sha256": "950dba8ed2b2678dd0451ef5596f4214744dbb425478984be089b4aaf0f52708"
+        },
+        "windows_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.165.0/opampsupervisor_0.165.0_windows_amd64.exe",
+          "sha256": "833785f5a4d4eed0d3156ea929935e8a220d76184ee18ba36960864ad097839a"
+        }
+      }
+    },
+    {
+      "version": "0.164.0",
+      "label": "v0.164.0",
+      "description": null,
+      "releasedAt": "2026-10-26",
+      "default": false,
+      "deprecated": false,
+      "deprecatedNote": null,
+      "containerImage": "otel/opentelemetry-collector-contrib:0.164.0",
+      "distribution": "otelcol-contrib",
+      "otelcolContribVersion": null,
+      "supportedComponents": null,
+      "otelcolContrib": {
+        "linux_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.164.0/otelcol-contrib_0.164.0_linux_amd64.tar.gz",
+          "sha256": "f0c1ce9f661399beb4a58b711924716e08ea70c3802db0715fcfde3cbbada2d4"
+        },
+        "linux_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.164.0/otelcol-contrib_0.164.0_linux_arm64.tar.gz",
+          "sha256": "8bd4a7f443405522a2175cc1a8675f9e99cc047c7181b73461efd08efbba38d3"
+        },
+        "darwin_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.164.0/otelcol-contrib_0.164.0_darwin_amd64.tar.gz",
+          "sha256": "b53ab416e9a90625c1453692f1d3a3c4eba72904424e31516866f73064b65d4f"
+        },
+        "darwin_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.164.0/otelcol-contrib_0.164.0_darwin_arm64.tar.gz",
+          "sha256": "af6a0c56886e3cc36ccebe849fa167bad2bc47a97a48fd8497a0d6f93d0cf73a"
+        },
+        "windows_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.164.0/otelcol-contrib_0.164.0_windows_amd64.tar.gz",
+          "sha256": "1fb8163f9036126a1bdc59eab2d7aef4e6cda36f6c1e618f2359663cae8b0f4a"
+        }
+      },
+      "opampSupervisor": {
+        "linux_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.164.0/opampsupervisor_0.164.0_linux_amd64",
+          "sha256": "d51a869cf98464170b12d284d91e4253077de023e78882b634f0a72274478bb6"
+        },
+        "linux_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.164.0/opampsupervisor_0.164.0_linux_arm64",
+          "sha256": "b9c1d56cb06ad517119485cdc04aeaa02ed73fd034b47d0fcc0eafbd640e49c3"
+        },
+        "darwin_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.164.0/opampsupervisor_0.164.0_darwin_amd64",
+          "sha256": "8b9d60ed1119852b6ed4869f656f14a41222acdd0c42c0010d163200fdf2af74"
+        },
+        "darwin_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.164.0/opampsupervisor_0.164.0_darwin_arm64",
+          "sha256": "f1ce25a27728f7b9b50c6857023055f58e30dbfa97ad5f11f23d429b63648e62"
+        },
+        "windows_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.164.0/opampsupervisor_0.164.0_windows_amd64.exe",
+          "sha256": "9e05bebd09219044478b30ffc6ca4dc99f422ecea60c06ff89981469b10d5df4"
+        }
+      }
+    },
+    {
+      "version": "0.163.2",
+      "label": "v0.163.2",
+      "description": null,
+      "releasedAt": "2026-10-21",
+      "default": false,
+      "deprecated": false,
+      "deprecatedNote": null,
+      "containerImage": "otel/opentelemetry-collector-contrib:0.163.2",
+      "distribution": "otelcol-contrib",
+      "otelcolContribVersion": null,
+      "supportedComponents": null,
+      "otelcolContrib": {
+        "linux_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.163.2/otelcol-contrib_0.163.2_linux_amd64.tar.gz",
+          "sha256": "cc19dd6a1b85ca694ef16655688e597f693d0e24d2baecdd50e2db597819eeff"
+        },
+        "linux_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.163.2/otelcol-contrib_0.163.2_linux_arm64.tar.gz",
+          "sha256": "d239e219cf81993213fda2fd6de7dc1f9229d32698c45d2dd7bec31b69c1c004"
+        },
+        "darwin_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.163.2/otelcol-contrib_0.163.2_darwin_amd64.tar.gz",
+          "sha256": "296bcc386250563fa547a287aac67b47bb124656d11d9bf40dbc60a883455e6c"
+        },
+        "darwin_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.163.2/otelcol-contrib_0.163.2_darwin_arm64.tar.gz",
+          "sha256": "ae0dff18926bc3f1e3ef4d1633c4ad4326781f302da2ba5be2ce215ba86e4b9e"
+        },
+        "windows_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.163.2/otelcol-contrib_0.163.2_windows_amd64.tar.gz",
+          "sha256": "41f5f7b2db611306eac2470a57ea35e2d8196e1ab7149f6432236e4dde4b3e8d"
+        }
+      },
+      "opampSupervisor": {
+        "linux_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.163.2/opampsupervisor_0.163.2_linux_amd64",
+          "sha256": "cd7fb6e9c4a666fb68ff60ebf446bf27ef4da865962f61757eb0103a4b226bd4"
+        },
+        "linux_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.163.2/opampsupervisor_0.163.2_linux_arm64",
+          "sha256": "b5d0b0fd9ec8755470a0db9357c5303fc4d1df72b8851e38a864f342fee9902e"
+        },
+        "darwin_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.163.2/opampsupervisor_0.163.2_darwin_amd64",
+          "sha256": "b2e1f11c73b542f237b936238a6c6bdc417fc626bc31e7b9e3815668fb19581b"
+        },
+        "darwin_arm64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.163.2/opampsupervisor_0.163.2_darwin_arm64",
+          "sha256": "30a5965aec956d53588bafb3f920e5a6af04a5a2953089aaa2dbb1409653ee26"
+        },
+        "windows_amd64": {
+          "downloadUrl": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv0.163.2/opampsupervisor_0.163.2_windows_amd64.exe",
+          "sha256": "927a515dcd8ad895351bc2fef98530640f0fff3619af88cb56f07fc217c1caf3"
+        }
+      }
+    },
+    {
       "version": "0.162.0",
       "label": "v0.162.0",
-      "description": "Current default.",
+      "description": null,
       "releasedAt": "2026-09-29",
-      "default": true,
+      "default": false,
       "deprecated": false,
       "deprecatedNote": null,
       "containerImage": "otel/opentelemetry-collector-contrib:0.162.0",
@@ -87,8 +316,8 @@
       "description": null,
       "releasedAt": "2026-09-16",
       "default": false,
-      "deprecated": false,
-      "deprecatedNote": null,
+      "deprecated": true,
+      "deprecatedNote": "No longer offered. Pick a newer collector version.",
       "containerImage": "otel/opentelemetry-collector-contrib:0.161.0",
       "distribution": "otelcol-contrib",
       "otelcolContribVersion": null,
@@ -144,8 +373,8 @@
       "description": null,
       "releasedAt": "2026-09-02",
       "default": false,
-      "deprecated": false,
-      "deprecatedNote": null,
+      "deprecated": true,
+      "deprecatedNote": "Before 0.161.0, Telflo's installs never reported configuration status: collectors show Pending pickup and can't roll back. Pick a newer collector version.",
       "containerImage": "otel/opentelemetry-collector-contrib:0.160.0",
       "distribution": "otelcol-contrib",
       "otelcolContribVersion": null,
@@ -201,8 +430,8 @@
       "description": null,
       "releasedAt": "2026-08-18",
       "default": false,
-      "deprecated": false,
-      "deprecatedNote": null,
+      "deprecated": true,
+      "deprecatedNote": "Before 0.161.0, Telflo's installs never reported configuration status: collectors show Pending pickup and can't roll back. Pick a newer collector version.",
       "containerImage": "otel/opentelemetry-collector-contrib:0.159.0",
       "distribution": "otelcol-contrib",
       "otelcolContribVersion": null,

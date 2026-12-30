@@ -1215,16 +1215,16 @@ describe("getCollectorDistributions", () => {
         isDefault: true,
         versions: [
           {
-            version: "0.162.0",
-            label: "v0.162.0",
+            version: "0.166.0",
+            label: "v0.166.0",
             description: "Current default.",
             releasedAt: "2026-09-29",
             isDefault: true,
             supportedComponents: null,
           },
           {
-            version: "0.161.0",
-            label: "v0.161.0",
+            version: "0.165.0",
+            label: "v0.165.0",
             description: null,
             releasedAt: "2026-09-16",
             isDefault: false,
@@ -1374,19 +1374,19 @@ describe("the collector fields in the configurations requests", () => {
     const create = `POST ${CONFIGURATION}/versions`;
     const empty = { yamlContent: "", nodes: [], edges: [], pipelines: [] };
     serve({
-      [save]: () => ({ status: 200, body: { version: { ...OPENED_VERSION, collectorVersion: "0.161.0" } } }),
-      [create]: () => ({ status: 201, body: { version: { ...OPENED_VERSION, collectorVersion: "0.161.0" } } }),
+      [save]: () => ({ status: 200, body: { version: { ...OPENED_VERSION, collectorVersion: "0.165.0" } } }),
+      [create]: () => ({ status: 201, body: { version: { ...OPENED_VERSION, collectorVersion: "0.165.0" } } }),
     });
 
-    await client.saveConfigurationVersion(GROUP_ID, CONFIGURATION_ID, VERSION_ID, { ...empty, collectorVersion: "0.161.0" });
+    await client.saveConfigurationVersion(GROUP_ID, CONFIGURATION_ID, VERSION_ID, { ...empty, collectorVersion: "0.165.0" });
     await client.createConfigurationVersion(GROUP_ID, CONFIGURATION_ID, {
       sourceVersionId: VERSION_ID,
       ...empty,
-      collectorVersion: "0.161.0",
+      collectorVersion: "0.165.0",
     });
 
-    expect(api.seen(save)[0]!.body).toEqual({ ...empty, collectorVersion: "0.161.0" });
-    expect(api.seen(create)[0]!.body).toEqual({ sourceVersionId: VERSION_ID, ...empty, collectorVersion: "0.161.0" });
+    expect(api.seen(save)[0]!.body).toEqual({ ...empty, collectorVersion: "0.165.0" });
+    expect(api.seen(create)[0]!.body).toEqual({ sourceVersionId: VERSION_ID, ...empty, collectorVersion: "0.165.0" });
   });
 });
 
@@ -1461,7 +1461,7 @@ const OPENED_VERSION = {
   // A draft.
   publishedAt: null,
   publishedBy: null,
-  collectorVersion: "0.162.0",
+  collectorVersion: "0.166.0",
   collectorVersionDeprecated: false,
   collectorVersionDeprecatedNote: null,
 };
@@ -1481,7 +1481,7 @@ const NEWER_VERSION_SUMMARY = {
   // Pinned to a version the catalog deprecated since.
   collectorVersion: "0.155.0",
   collectorVersionDeprecated: true,
-  collectorVersionDeprecatedNote: "Retired: upgrade to 0.162.0.",
+  collectorVersionDeprecatedNote: "Retired: upgrade to 0.166.0.",
 };
 const OPENED_VERSION_SUMMARY = {
   id: OPENED_VERSION.id,
@@ -1839,7 +1839,7 @@ describe("validateVersion", () => {
   const route = `POST ${CONFIGURATION}/versions/${VERSION_ID}/validation`;
   const ANSWER = {
     status: "invalid",
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
     errors: [{ message: "unknown type", componentPath: "exporters::otlp/2" }],
     requirements: [{ category: "env_var", title: "Set environment variable X", description: "d", componentPath: null }],
   };
@@ -1848,10 +1848,10 @@ describe("validateVersion", () => {
     serve({ [route]: () => ({ status: 200, body: ANSWER }) });
 
     expect(await client.validateVersion(GROUP_ID, CONFIGURATION_ID, VERSION_ID, { yaml: "a: 1\n" })).toEqual(ANSWER);
-    await client.validateVersion(GROUP_ID, CONFIGURATION_ID, VERSION_ID, { yaml: "a: 1\n", collectorVersion: "0.161.0" });
+    await client.validateVersion(GROUP_ID, CONFIGURATION_ID, VERSION_ID, { yaml: "a: 1\n", collectorVersion: "0.165.0" });
     const [first, second] = api.seen(route);
     expect(first!.body).toEqual({ yaml: "a: 1\n" });
-    expect(second!.body).toEqual({ yaml: "a: 1\n", collectorVersion: "0.161.0" });
+    expect(second!.body).toEqual({ yaml: "a: 1\n", collectorVersion: "0.165.0" });
     expect(first!.headers["x-telflo-csrf"]).toBe("1");
   });
 

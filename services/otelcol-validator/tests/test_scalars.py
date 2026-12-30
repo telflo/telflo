@@ -53,7 +53,7 @@ def test_a_value_that_failed_construction_is_checked_through_the_api(
     binary_dir: Path, tmp_path: Path, value: str
 ) -> None:
     marker = tmp_path / "collector-ran"
-    write_collector(binary_dir, "0.162.0", f"touch {marker}\nexit 0\n")
+    write_collector(binary_dir, "0.166.0", f"touch {marker}\nexit 0\n")
     text = f"receivers:\n  otlp:\n    protocols:\n      grpc: {{}}\nexporters:\n  otlp_http:\n    headers:\n      h: {value}\n"
     with TestClient(create_app(make_settings(binary_dir))) as client:
         resp = client.post(VALIDATE_URL, json={"yaml": text}, headers=auth_headers())

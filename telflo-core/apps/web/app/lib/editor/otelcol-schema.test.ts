@@ -100,6 +100,7 @@ describe.each(VERSIONS)(`${DISTRIBUTION} %s's schema`, (version) => {
           "traces_table_name",
           "ttl",
           "username",
+          ...(isAtOrAfter(version, "0.163.0") ? ["database_engine"] : []),
         ].sort(),
       );
     });
@@ -243,6 +244,7 @@ describe.each(VERSIONS)(`${DISTRIBUTION} %s's schema`, (version) => {
           "s3_prefix",
           "storage_class",
           "unique_key_func_name",
+          ...(isAtOrAfter(version, "0.164.0") ? ["access_key", "secret_key"] : []),
         ].sort(),
       );
     });
@@ -283,9 +285,19 @@ describe.each(VERSIONS)(`${DISTRIBUTION} %s's schema`, (version) => {
           "s3_prefix",
           "skip_ingesting_tagged_objects",
           "tag_object_after_ingestion",
+          ...(isAtOrAfter(version, "0.166.0") ? ["decompression", "max_unmarshal_size"] : []),
         ].sort(),
       );
-      expect(await keysUnder("receivers", name, "sqs")).toEqual(["endpoint", "max_number_of_messages", "queue_url", "region", "wait_time_seconds"]);
+      expect(await keysUnder("receivers", name, "sqs")).toEqual(
+        [
+          "endpoint",
+          "max_number_of_messages",
+          "queue_url",
+          "region",
+          "wait_time_seconds",
+          ...(isAtOrAfter(version, "0.166.0") ? ["visibility_timeout_seconds"] : []),
+        ].sort(),
+      );
     });
 
     const body = "s3downloader:\n  region: us-east-1\n  s3_bucket: telemetry\nsqs:\n  queue_url: https://sqs.example\n  regin: typo";

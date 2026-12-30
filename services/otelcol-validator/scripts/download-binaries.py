@@ -15,7 +15,7 @@ deleting the tarball as it goes. SPEC is the build argument
 
     all          every offered (not deprecated) version, the default
     default      the catalog's default version
-    0.162.0,...  those versions, each of which the catalog must offer
+    0.166.0,...  those versions, each of which the catalog must offer
 
 A name the catalog doesn't offer (a deprecated or an unknown version), an
 empty entry, a download whose sha256 differs, or a URL that isn't upstream's

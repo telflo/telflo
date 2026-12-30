@@ -287,7 +287,7 @@ describe("the install routes", () => {
   };
 
   /** A configuration's version published as a publish leaves one (the platform's rows and the opamp-server's copy). */
-  const publishedVersion = async (organizationId: string, creatorUserId: string, collectorVersion = "0.162.0", yaml = YAML) => {
+  const publishedVersion = async (organizationId: string, creatorUserId: string, collectorVersion = "0.166.0", yaml = YAML) => {
     const configuration = await addConfiguration(ownerDb, { organizationId, created_by_user_id: creatorUserId, name: `nginx-logs-${randomUUID()}` });
     const version = await addConfigurationVersion(ownerDb, {
       configurationId: configuration.id,
@@ -321,7 +321,7 @@ describe("the install routes", () => {
 
   /**
    * A team (an admin and a contributor) with a server fleet, its Default
-   * group assigned a published version of v0.162.0 with mounts, and a
+   * group assigned a published version of v0.166.0 with mounts, and a
    * second group, unassigned.
    */
   const aWorld = async () => {
@@ -355,14 +355,14 @@ describe("the install routes", () => {
    * The Kubernetes world: an admin with a Kubernetes-supervisor fleet whose
    * Agent (the Default group, never saved: no settings), Cluster (namespace
    * observability) and gateway traces-sampling (namespace tracing, 3 replicas,
-   * two volumes) are assigned a published version of v0.162.0 reading
+   * two volumes) are assigned a published version of v0.166.0 reading
    * KUBERNETES_YAML, and a gateway logs-pool, unassigned, with no replicas
    * stored.
    */
   const aKubernetesWorld = async () => {
     const { organizationId, person: admin } = await member("admin");
     const fleet = await created(admin, organizationId, "kubernetes-supervisor");
-    const published = await publishedVersion(organizationId, admin.userId, "0.162.0", KUBERNETES_YAML);
+    const published = await publishedVersion(organizationId, admin.userId, "0.166.0", KUBERNETES_YAML);
     const groups = `${fleetPath(organizationId, fleet.fleetId)}/groups`;
     const group = async (name: string, annotations: Record<string, unknown>) => {
       const response = await send(admin, "POST", groups, { name, annotations });
@@ -424,10 +424,10 @@ describe("the install routes", () => {
       expect(response.statusCode).toBe(200);
       expect(response.headers["cache-control"]).toBe("no-store");
       expect(response.json()).toEqual({
-        imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
+        imageTag: "ghcr.io/telflo/telflo/collector:0.166.0",
         endpoint: "https://opamp-agent-placeholder.invalid/v1/opamp",
         allowInsecureConnections: false,
-        collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+        collector: { distribution: "otelcol-contrib", version: "0.166.0" },
         envVarNames: ["BACKEND_ENDPOINT", "NGINX_ENV", "BACKEND_API_KEY"],
         mounts: MOUNTS,
         mountsReadable: true,
@@ -440,14 +440,14 @@ describe("the install routes", () => {
 
     it("reads a non-Default group's own version, and its mounts (none)", async () => {
       const world = await aWorld();
-      const published = await publishedVersion(world.organizationId, world.admin.userId, "0.160.0");
+      const published = await publishedVersion(world.organizationId, world.admin.userId, "0.164.0");
       await send(world.admin, "PATCH", `${fleetPath(world.organizationId, world.fleetId)}/groups/${world.unassignedGroupId}`, {
         assignedVersionId: published.versionId,
       });
       const response = await send(world.admin, "GET", factsPath(world.organizationId, world.fleetId, world.unassignedGroupId));
       expect(response.statusCode).toBe(200);
       expect(response.json()).toMatchObject({
-        imageTag: "ghcr.io/telflo/telflo/collector:0.160.0",
+        imageTag: "ghcr.io/telflo/telflo/collector:0.164.0",
         mounts: [],
         mountsReadable: true,
         groupId: world.unassignedGroupId,
@@ -547,10 +547,10 @@ describe("the install routes", () => {
     // The platform's own chart and image, the settings' defaults.
     const CHART = { chartReference: "oci://ghcr.io/telflo/telflo/charts/supervisor-collector", chartVersion: "0.3.0", imageRepository: "ghcr.io/telflo/telflo/collector" };
     const SERVER_FACTS = {
-      imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
+      imageTag: "ghcr.io/telflo/telflo/collector:0.166.0",
       endpoint: "https://opamp-agent-placeholder.invalid/v1/opamp",
       allowInsecureConnections: false,
-      collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+      collector: { distribution: "otelcol-contrib", version: "0.166.0" },
       envVarNames: ["BACKEND_ENDPOINT", "NGINX_ENV", "BACKEND_API_KEY", "ON"],
       configRollback: "telflo_rollback",
     };
@@ -589,11 +589,11 @@ describe("the install routes", () => {
         helm: { ...CHART, release: "traces-sampling", fullnameOverride: null, role: "gateway", namespace: "tracing", replicas: 3, volumes: VOLUMES },
       });
       // A gateway whose settings store no replicas installs one.
-      const published = await publishedVersion(world.organizationId, world.admin.userId, "0.160.0", KUBERNETES_YAML);
+      const published = await publishedVersion(world.organizationId, world.admin.userId, "0.164.0", KUBERNETES_YAML);
       await send(world.admin, "PATCH", `${fleetPath(world.organizationId, world.fleetId)}/groups/${world.unassignedGatewayId}`, { assignedVersionId: published.versionId });
       expect(await facts(world.unassignedGatewayId)).toMatchObject({
-        imageTag: "ghcr.io/telflo/telflo/collector:0.160.0",
-        collector: { distribution: "otelcol-contrib", version: "0.160.0" },
+        imageTag: "ghcr.io/telflo/telflo/collector:0.164.0",
+        collector: { distribution: "otelcol-contrib", version: "0.164.0" },
         helm: { release: "logs-pool", fullnameOverride: null, role: "gateway", namespace: "telflo-collectors", replicas: 1, volumes: [] },
       });
 
@@ -682,7 +682,7 @@ describe("the install routes", () => {
       expect(response.json<{ envVarNames: string[] }>().envVarNames).toEqual(["BACKEND_ENDPOINT", "NGINX_ENV", "BACKEND_API_KEY", "ON"]);
       // A server group of the same version offers them all (the chart's names are only a Helm install's).
       const serverWorld = await aWorld();
-      const published = await publishedVersion(serverWorld.organizationId, serverWorld.admin.userId, "0.162.0", KUBERNETES_YAML);
+      const published = await publishedVersion(serverWorld.organizationId, serverWorld.admin.userId, "0.166.0", KUBERNETES_YAML);
       await send(serverWorld.admin, "PATCH", `${fleetPath(serverWorld.organizationId, serverWorld.fleetId)}/groups/${serverWorld.defaultGroupId}`, {
         assignedVersionId: published.versionId,
       });
@@ -732,8 +732,8 @@ describe("the install routes", () => {
       const script = files.get("start_supervisor.sh")!.text;
       expect(script).toContain("root_path='/etc/otelcol'\n");
       expect(script).toContain("export NGINX_ENV='prod'\n");
-      expect(script).toContain("otelcol_version='0.162.0'\n");
-      expect(script).toMatch(/otelcol_contrib_url='https:\/\/github\.com\/open-telemetry\/opentelemetry-collector-releases\/releases\/download\/v0\.162\.0\/otelcol-contrib_0\.162\.0_linux_amd64\.tar\.gz'\n/);
+      expect(script).toContain("otelcol_version='0.166.0'\n");
+      expect(script).toMatch(/otelcol_contrib_url='https:\/\/github\.com\/open-telemetry\/opentelemetry-collector-releases\/releases\/download\/v0\.166\.0\/otelcol-contrib_0\.166\.0_linux_amd64\.tar\.gz'\n/);
       const config = parse(files.get("supervisor-config.yaml")!.text);
       expect(config.server.endpoint).toBe("https://opamp-agent-placeholder.invalid/v1/opamp");
       expect(config.server.tls).toEqual({ insecure_skip_verify: false, insecure: false });
@@ -758,7 +758,7 @@ describe("the install routes", () => {
       const files = await extracted(response.rawPayload);
       const script = files.get("start_supervisor.sh")!.text;
       expect(script).toContain("executable_path='/opt/bin/otelcol-contrib'\n");
-      for (const version of ["0.162.0", "0.161.0", "0.160.0", "0.159.0"]) {
+      for (const version of ["0.166.0", "0.165.0", "0.164.0", "0.163.2"]) {
         expect(script).toContain(`  '${version}')\n    sup_ver='${version}'\n    sup_url='https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fopampsupervisor%2Fv${version}/opampsupervisor_${version}_linux_arm64'\n`);
       }
       // A retired version has no arm of its own.
@@ -1023,7 +1023,7 @@ describe("the install routes", () => {
           await send(world.admin, "POST", path, body),
           409,
           "collector_version_not_offered",
-          "Collector v0.162.0 has no arm64 binaries to install. Choose the other arch, or publish a version that has them.",
+          "Collector v0.166.0 has no arm64 binaries to install. Choose the other arch, or publish a version that has them.",
         );
       }
       expect(logged().filter((line) => (line.level as number) >= 50)).toEqual([]);
@@ -1057,7 +1057,7 @@ describe("the install routes", () => {
   });
 
   describe("a supervisor_rollback fleet's collector version floors", () => {
-    const LINUX_WORDS = "Supervisor rollback needs collector version 0.157.0 or later.";
+    const LINUX_WORDS = "Supervisor rollback needs collector version 0.161.0 or later.";
     const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
     const FLOOR_CODE = "collector_version_below_rollback_floor";
 
@@ -1109,14 +1109,14 @@ describe("the install routes", () => {
       const { organizationId, admin } = await supervisorTeam();
       const fleet = await created(admin, organizationId);
       const below = await publishedVersion(organizationId, admin.userId, "0.156.0");
-      const at = await publishedVersion(organizationId, admin.userId, "0.157.0");
+      const at = await publishedVersion(organizationId, admin.userId, "0.161.0");
       const groups = groupsOf(organizationId, fleet.fleetId);
       expectRefusal(await send(admin, "POST", groups, { name: "edge", assignedVersionId: below.versionId }), 400, FLOOR_CODE, LINUX_WORDS);
       expectRefusal(await send(admin, "PATCH", `${groups}/${fleet.defaultGroupId}`, { assignedVersionId: below.versionId }), 400, FLOOR_CODE, LINUX_WORDS);
       expect((await send(admin, "PATCH", `${groups}/${fleet.defaultGroupId}`, { assignedVersionId: at.versionId })).statusCode).toBe(200);
     });
 
-    it("a Helm values link for a Kubernetes group on 0.162.0 is 409 with the image words, though the facts still answer (naming the mode); never a values file", async () => {
+    it("a Helm values link for a Kubernetes group on 0.162.0 is 409 with the image words, before the version's not-offered refusal; never a values file", async () => {
       const { organizationId, admin } = await supervisorTeam();
       const fleet = await created(admin, organizationId, "kubernetes-supervisor");
       const below = await publishedVersion(organizationId, admin.userId, "0.162.0", KUBERNETES_YAML);
@@ -1125,9 +1125,6 @@ describe("the install routes", () => {
         (await opamp.client.updateCollectorGroup(organizationId, fleet.fleetId, fleet.defaultGroupId, { assignedPublicationId: await publicationOf(below.versionId) })).kind,
       ).toBe("updated");
 
-      const facts = await send(admin, "GET", factsPath(organizationId, fleet.fleetId, fleet.defaultGroupId));
-      expect(facts.statusCode).toBe(200);
-      expect(facts.json()).toMatchObject({ configRollback: "supervisor_rollback", collector: { version: "0.162.0" } });
       calls = [];
       expectRefusal(
         await send(admin, "POST", `${groupsOf(organizationId, fleet.fleetId)}/${fleet.defaultGroupId}/quick-deploy-links`, { kind: "helm", env: [] }),
@@ -1138,10 +1135,10 @@ describe("the install routes", () => {
       expect(await ownerDb.selectFrom("quick_deploy_links").selectAll().execute()).toEqual([]);
     });
 
-    it("a server fleet's group on 0.162.0 downloads its Linux bundle; one below the Linux floor is 409 with the Linux words", async () => {
+    it("a server fleet's group on 0.166.0 downloads its Linux bundle; one below the Linux floor is 409 with the Linux words", async () => {
       const { organizationId, admin } = await supervisorTeam();
       const fleet = await created(admin, organizationId);
-      const ok = await publishedVersion(organizationId, admin.userId, "0.162.0");
+      const ok = await publishedVersion(organizationId, admin.userId, "0.166.0");
       const below = await publishedVersion(organizationId, admin.userId, "0.156.0");
       const group = (versionId: string) => opamp.client.updateCollectorGroup(organizationId, fleet.fleetId, fleet.defaultGroupId, { assignedPublicationId: versionId });
       expect((await group(await publicationOf(ok.versionId))).kind).toBe("updated");

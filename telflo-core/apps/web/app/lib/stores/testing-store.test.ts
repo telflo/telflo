@@ -27,7 +27,7 @@ const REQUEST = {
   signal: "logs" as const,
   durationSeconds: 5,
   yaml: "receivers: {}\n",
-  collectorVersion: "0.162.0",
+  collectorVersion: "0.166.0",
 };
 
 const initialState = useTestingStore.getState();

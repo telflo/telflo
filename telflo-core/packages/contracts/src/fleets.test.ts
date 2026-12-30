@@ -1100,7 +1100,7 @@ describe("the collectors' replies", () => {
     versionNumber: 1,
     versionLabel: null,
     collectorDistribution: "otelcol-contrib",
-    collectorVersion: "0.159.0",
+    collectorVersion: "0.163.2",
   };
   const SHA = "a".repeat(64);
 

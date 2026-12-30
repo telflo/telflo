@@ -44,7 +44,7 @@ const PROBE = `it's $(echo EXPANDED) \`echo EXPANDED\` \${HOME} $HOME * ? [a] ~ 
 const BEARER = "tfd_canary-bearer-QmVhcmVy+/=";
 
 const FACTS: ContainerCommandParts["facts"] = {
-  imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
+  imageTag: "ghcr.io/telflo/telflo/collector:0.166.0",
   endpoint: "wss://opamp.example.com/v1/opamp",
   allowInsecureConnections: false,
   groupId: "3d4e5f60-7182-4394-aa5b-6c7d8e9fa0b1",
@@ -78,7 +78,7 @@ describe("containerCommand", () => {
         "  -e OPAMP_SERVER_NAME='prod-collector-east-1' \\",
         "  -e OPAMP_TOKEN \\",
         "  -e NGINX_ENV \\",
-        "  'ghcr.io/telflo/telflo/collector:0.162.0'",
+        "  'ghcr.io/telflo/telflo/collector:0.166.0'",
       ].join("\n"),
     );
     expect(command).not.toContain("bash");

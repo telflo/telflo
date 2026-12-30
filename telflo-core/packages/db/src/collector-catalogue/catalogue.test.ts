@@ -599,15 +599,19 @@ describe("the committed catalog", () => {
     expect(readdirSync(directory)).toContain("otelcol-contrib.json");
   });
 
-  it("passes the validator: Contrib alone, the default, at 0.162.0 by default, offering the four newest and keeping the five it retired, with the collector's 16 renames", async () => {
+  it("passes the validator: Contrib alone, the default, at 0.166.0 by default, offering 0.162.0 to 0.166.0 and keeping the eight it retired, with the collector's 17 renames", async () => {
     const distributions = validateCollectorCatalogue(await readCollectorCatalogueFiles());
     expect(distributions.map((each) => each.distribution)).toEqual(["otelcol-contrib"]);
     const [contrib] = distributions;
     expect(contrib!.default).toBe(true);
     expect(contrib!.versions.filter((version) => version.default).map((version) => version.version)).toEqual([
-      "0.162.0",
+      "0.166.0",
     ]);
     expect(contrib!.versions.map((version) => version.version)).toEqual([
+      "0.166.0",
+      "0.165.0",
+      "0.164.0",
+      "0.163.2",
       "0.162.0",
       "0.161.0",
       "0.160.0",
@@ -619,10 +623,11 @@ describe("the committed catalog", () => {
       "0.147.0",
     ]);
     expect(contrib!.versions.filter((version) => !version.deprecated).map((version) => version.version)).toEqual([
+      "0.166.0",
+      "0.165.0",
+      "0.164.0",
+      "0.163.2",
       "0.162.0",
-      "0.161.0",
-      "0.160.0",
-      "0.159.0",
     ]);
     // The collector's renames, as the binaries showed them.
     expect(contrib!.renamedTypes.map(({ kind, name, deprecatedName, since }) => `${kind} ${name} ${deprecatedName} ${since}`)).toEqual([
@@ -642,18 +647,25 @@ describe("the committed catalog", () => {
       "exporter otlp_http otlphttp 0.144.0",
       "exporter prometheus_remote_write prometheusremotewrite 0.154.0",
       "connector span_metrics spanmetrics 0.151.0",
+      "extension basic_auth basicauth 0.166.0",
     ]);
     // Retired, never deleted: a pin to one keeps resolving.
     expect(
       contrib!.versions
         .filter((version) => version.deprecated)
         .map((version) => [version.version, version.deprecatedNote]),
-    ).toEqual(
-      ["0.158.0", "0.157.0", "0.156.0", "0.155.0", "0.147.0"].map((version) => [
+    ).toEqual([
+      ["0.161.0", "No longer offered. Pick a newer collector version."],
+      // Before 0.161.0 an install's supervisor reported no configuration status.
+      ...["0.160.0", "0.159.0"].map((version) => [
+        version,
+        "Before 0.161.0, Telflo's installs never reported configuration status: collectors show Pending pickup and can't roll back. Pick a newer collector version.",
+      ]),
+      ...["0.158.0", "0.157.0", "0.156.0", "0.155.0", "0.147.0"].map((version) => [
         version,
         "No longer offered. Pick a newer collector version.",
       ]),
-    );
+    ]);
   });
 });
 

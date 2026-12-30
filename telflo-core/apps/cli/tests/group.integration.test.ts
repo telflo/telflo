@@ -15,7 +15,7 @@ import { runCli, serviceAccountWithToken, useApiServer } from "./harness.js";
 
 const api = useApiServer();
 
-const COLLECTOR_VERSION = "0.162.0";
+const COLLECTOR_VERSION = "0.166.0";
 const YAML = ["receivers:", "  otlp:", "    protocols:", "      grpc: {}", "exporters:", "  debug: {}", ""].join("\n");
 
 let tokens: string[];

@@ -599,7 +599,7 @@ describe("CreateConfigurationDialog", () => {
   /*
    * "Start from a flow": the browse step, and the name step for a flow
    * (its pinned distribution a locked fact instead of the picker), on
-   * Contrib 0.162.0.
+   * Contrib 0.166.0.
    */
   describe("starting from a flow", () => {
     /** From the start step to the browse step, its flows listed. */
@@ -716,7 +716,7 @@ describe("CreateConfigurationDialog", () => {
       // No choice on the flow path: the flow dictates the distribution, with no lock note.
       expect(screen.queryByRole("combobox", { name: "Distribution" })).toBeNull();
       expect(screen.queryByText(DISTRIBUTION_LOCK_NOTE)).toBeNull();
-      expect(screen.getByText(/set by this flow/)).toHaveTextContent("Otel Contrib · collector v0.162.0 — set by this flow");
+      expect(screen.getByText(/set by this flow/)).toHaveTextContent("Otel Contrib · collector v0.166.0 — set by this flow");
 
       await user.click(screen.getByRole("button", { name: "Create" }));
 
@@ -729,7 +729,7 @@ describe("CreateConfigurationDialog", () => {
         description: TAIL_SAMPLING.summary,
         yamlContent: TAIL_SAMPLING.yaml,
         collectorDistribution: "otelcol-contrib",
-        collectorVersion: "0.162.0",
+        collectorVersion: "0.166.0",
         sourceFlowSlug: TAIL_SAMPLING.slug,
       });
       expect(request.nodes!.length).toBeGreaterThan(0);
@@ -780,13 +780,13 @@ describe("CreateConfigurationDialog", () => {
       await user.click(await screen.findByRole("heading", { level: 3, name: TAIL_SAMPLING.name }));
 
       expect(await screen.findByText(/set by this flow/)).toHaveTextContent(
-        "Otel Contrib · collector v0.162.0 — set by this flow",
+        "Otel Contrib · collector v0.166.0 — set by this flow",
       );
-      expect(screen.getByText("This flow was built for collector v0.155.0, which is no longer offered; your copy will use v0.162.0.")).toBeInTheDocument();
+      expect(screen.getByText("This flow was built for collector v0.155.0, which is no longer offered; your copy will use v0.166.0.")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Create" }));
 
       expect(await screen.findByText(`landed on /editor/${MINE.id}`)).toBeInTheDocument();
-      expect(createConfiguration.mock.calls[0]![1]).toMatchObject({ collectorVersion: "0.162.0" });
+      expect(createConfiguration.mock.calls[0]![1]).toMatchObject({ collectorVersion: "0.166.0" });
     });
 
     it("sends the flow's pin with the catalog unread, and toasts the API's refusal of it", async () => {

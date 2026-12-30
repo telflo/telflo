@@ -346,7 +346,7 @@ const MAX_OUTPUT_BYTES = 10_485_760;
 /** How many requests takeRequests() keeps, so a browser run's fake doesn't grow without bound. */
 const MAX_KEPT_REQUESTS = 200;
 /** The OTTL version the fake says it runs: the evaluator's. */
-const FAKE_OTTL_VERSION = "v0.162.0";
+const FAKE_OTTL_VERSION = "v0.166.0";
 
 /** The contexts a signal allows, as the evaluator's table has them (pkg/ottlassert's signalContexts). */
 const CONTEXTS_BY_SIGNAL: Readonly<Record<string, readonly string[]>> = {

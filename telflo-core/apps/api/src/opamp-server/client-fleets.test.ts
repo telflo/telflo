@@ -83,7 +83,7 @@ async function aPublication(
     sha256: sha256Hex(yaml),
     publishedBy: null,
     publishedAt: "2026-10-03T14:02:11.000Z",
-    collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.166.0" },
   });
   expect(result.kind).toBe("created");
   return { id, sha256: sha256Hex(yaml), configuration, version };
@@ -856,7 +856,7 @@ describe("collectors", () => {
   it("reads a collector with what it reported of itself", async () => {
     const { organizationId, fleetId, groupId, collectorId } = await aWorld();
     fake.setCollectorState(organizationId, collectorId, {
-      reported: { collectorVersion: "0.162.0", ip: "10.0.0.5", hostIp: null, attributes: { "host.name": "edge-01" } },
+      reported: { collectorVersion: "0.166.0", ip: "10.0.0.5", hostIp: null, attributes: { "host.name": "edge-01" } },
       effective: { sha256: "a".repeat(64), status: "failed", error: "receivers: unknown type" },
     });
 
@@ -867,7 +867,7 @@ describe("collectors", () => {
         fleetId,
         groupId,
         name: "edge-01",
-        reported: { collectorVersion: "0.162.0", ip: "10.0.0.5", hostIp: null, attributes: { "host.name": "edge-01" } },
+        reported: { collectorVersion: "0.166.0", ip: "10.0.0.5", hostIp: null, attributes: { "host.name": "edge-01" } },
         effective: { status: "failed", error: "receivers: unknown type" },
         liveness: "online",
       },

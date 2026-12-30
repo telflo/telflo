@@ -1125,7 +1125,7 @@ describe("a component dropped from the palette opens its form on either spelling
   // The OTLP exporter became otlp_grpc in 0.144.0.
   it.each([
     ["0.143.0", "otlp"],
-    ["0.162.0", "otlp_grpc"],
+    ["0.166.0", "otlp_grpc"],
   ])("pinned to %s, the OTLP exporter is written %s, and its form edits it there", async (pin, written) => {
     const version = versionFixture({ id: BUILDER_VERSION_ID, yamlContent: BASE, collectorVersion: pin });
     act(() => builderStore().load({ organizationId: GROUP_ID, configuration: MINE, version }));

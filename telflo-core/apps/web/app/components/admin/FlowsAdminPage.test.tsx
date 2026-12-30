@@ -108,7 +108,7 @@ describe("FlowsAdminPage", () => {
       "Built by Telflo",
       `Hide ${TAIL_SAMPLING.name} from the gallery`,
       "traces, metrics",
-      "0.162.0",
+      "0.166.0",
       "30",
       "",
     ]);
@@ -216,7 +216,7 @@ describe("FlowsAdminPage", () => {
         tags: [],
         yaml: PII_REDACTION.yaml,
         collectorDistribution: "otelcol-contrib",
-        collectorVersion: "0.162.0",
+        collectorVersion: "0.166.0",
         sourceUrl: null,
         authorName: null,
         sortOrder: 0,
@@ -272,13 +272,13 @@ describe("FlowsAdminPage", () => {
 
       await user.click(within(rowOf(RETIRED.name)).getByRole("button", { name: "Edit" }));
       await user.click(await screen.findByRole("combobox", { name: "Collector version" }));
-      await user.click(await screen.findByRole("option", { name: "0.162.0" }));
+      await user.click(await screen.findByRole("option", { name: "0.166.0" }));
       await user.click(screen.getByRole("button", { name: "Save changes" }));
 
       await waitFor(() => expect(updateFlow).toHaveBeenCalled());
       expect(updateFlow).toHaveBeenCalledWith(RETIRED.id, {
         collectorDistribution: "otelcol-contrib",
-        collectorVersion: "0.162.0",
+        collectorVersion: "0.166.0",
       });
     });
   });

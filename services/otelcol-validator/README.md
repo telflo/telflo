@@ -316,9 +316,11 @@ python3.12 -m venv .venv
   error, its requirements exactly as listed. The db workspace writes the
   fixture from the `seededFlows` of migrations 1700000000026,
   1700000000045 and 1700000000046 (`npm run fixture:seeded-flows --workspace @telflo/db`, from
-  `telflo-core/`) and its suite fails while it is stale. A pin is checked only by an image
-  that holds it: `OTELCOL_VERSIONS=all`, or a list naming every pin (0.159.0
-  and 0.162.0 today).
+  `telflo-core/`) and its suite fails while it is stale. A flow whose pin the catalog still
+  offers is checked on it; one whose pin is deprecated (every seeded pin
+  today: 0.159.0 and 0.162.0) is checked on the catalog's default, as a copy
+  of it is created. An image holds what it checks with `OTELCOL_VERSIONS=all`
+  or a list naming those versions.
 
 An offered version the image doesn't hold is skipped, unless the image was
 built to hold it: the `test` target sets `OTELCOL_EXPECTED_VERSIONS` to its
@@ -359,9 +361,9 @@ The build argument `OTELCOL_VERSIONS` picks the collectors it bakes in:
 
 | Value | Bakes | Size (arm64) |
 |---|---|---|
-| `all` (the default) | every version `catalog/distributions/otelcol-contrib.json` offers (not deprecated) | 1.68 GB with four (0.159.0–0.162.0) |
+| `all` (the default) | every version `catalog/distributions/otelcol-contrib.json` offers (not deprecated) | 1.68 GB with the four offered when measured (0.159.0–0.162.0); five now (0.162.0–0.166.0), not re-measured |
 | `default` | the catalog's default version only | 571 MB |
-| `0.162.0,0.160.0` | those versions, each of which the catalog must offer | |
+| `0.166.0,0.165.0` | those versions, each of which the catalog must offer | |
 
 The download stage runs `scripts/download-binaries.py` (Python's standard
 library: no curl or jq): for each version, upstream's

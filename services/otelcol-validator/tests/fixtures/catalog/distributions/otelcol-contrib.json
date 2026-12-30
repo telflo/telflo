@@ -11,23 +11,23 @@
   "aFieldAddedLater": { "anything": [1, 2, 3] },
   "versions": [
     {
-      "version": "0.162.0",
-      "label": "v0.162.0",
+      "version": "0.166.0",
+      "label": "v0.166.0",
       "description": "Current default.",
-      "releasedAt": "2026-09-29",
+      "releasedAt": "2026-11-24",
       "default": true,
       "deprecated": false,
       "deprecatedNote": null,
-      "containerImage": "otel/opentelemetry-collector-contrib:0.162.0",
+      "containerImage": "otel/opentelemetry-collector-contrib:0.166.0",
       "distribution": "otelcol-contrib",
       "otelcolContribVersion": null,
       "supportedComponents": null
     },
     {
-      "version": "0.161.0",
-      "label": "v0.161.0",
+      "version": "0.165.0",
+      "label": "v0.165.0",
       "description": null,
-      "releasedAt": "2026-09-16",
+      "releasedAt": "2026-11-07",
       "default": false,
       "deprecated": false,
       "deprecatedNote": null

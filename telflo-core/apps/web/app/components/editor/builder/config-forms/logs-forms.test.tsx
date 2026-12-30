@@ -1490,7 +1490,7 @@ describe("privacy", () => {
 // ── Dispatch and journald cases ──
 
 describe("dispatch", () => {
-  // receiver/filelogreceiver/metadata.yaml:2-3 (v0.162.0): `file_log` is the type, `filelog` its deprecated alias.
+  // receiver/filelogreceiver/metadata.yaml:2-3 (v0.166.0): `file_log` is the type, `filelog` its deprecated alias.
   it("the collector's file_log gets the filelog form", () => {
     const renamed = CORPUS.replace("  filelog:\n", "  file_log:\n").replace("receivers: [filelog,", "receivers: [file_log,");
     openText(renamed);

@@ -38,65 +38,65 @@ describe("the collector version in the editor's store", () => {
   it("has none before a load; a load takes the version's pin, on screen and saved, clean", () => {
     expect(store()).toMatchObject({ collectorVersion: null, savedCollectorVersion: null });
 
-    open(versionFixture({ yamlContent: STARTER, collectorVersion: "0.161.0" }));
+    open(versionFixture({ yamlContent: STARTER, collectorVersion: "0.165.0" }));
 
-    expect(store()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 
   it("a pick marks the version unsaved, and picking the saved pin back makes it clean again", () => {
     open();
 
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
 
-    expect(store()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.162.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.166.0" });
     expect(selectIsDirty(store())).toBe(true);
     // Neither the text nor the canvas changed, and no undo entry was taken.
     expect(store().text).toBe(STARTER);
     expect(store().history.past).toHaveLength(0);
 
-    store().setCollectorVersion("0.162.0");
+    store().setCollectorVersion("0.166.0");
     expect(selectIsDirty(store())).toBe(false);
   });
 
   it("refuses a pick on a published version, which is read-only, and with no version open", () => {
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
     expect(store().collectorVersion).toBeNull();
 
     open(PUBLISHED);
     expect(selectIsVersionPublished(store())).toBe(true);
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
 
-    expect(store().collectorVersion).toBe("0.162.0");
+    expect(store().collectorVersion).toBe("0.166.0");
     expect(selectIsDirty(store())).toBe(false);
   });
 
   it("markSaved takes the answer's pin as saved: a pick during the save stays unsaved, as typing does", () => {
     open();
-    store().setCollectorVersion("0.161.0");
-    // The save sent 0.161.0; the person picks 0.160.0 before its answer.
+    store().setCollectorVersion("0.165.0");
+    // The save sent 0.165.0; the person picks 0.164.0 before its answer.
     const picks = store().collectorVersionPicks;
-    store().setCollectorVersion("0.160.0");
+    store().setCollectorVersion("0.164.0");
 
-    store().markSaved(STARTER, { ...DRAFT, collectorVersion: "0.161.0", updatedAt: "2026-10-05T12:00:00.000Z" }, undefined, picks);
+    store().markSaved(STARTER, { ...DRAFT, collectorVersion: "0.165.0", updatedAt: "2026-10-05T12:00:00.000Z" }, undefined, picks);
 
-    expect(store()).toMatchObject({ collectorVersion: "0.160.0", savedCollectorVersion: "0.161.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.164.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(store())).toBe(true);
 
-    store().markSaved(STARTER, { ...DRAFT, collectorVersion: "0.160.0", updatedAt: "2026-10-05T12:01:00.000Z" });
+    store().markSaved(STARTER, { ...DRAFT, collectorVersion: "0.164.0", updatedAt: "2026-10-05T12:01:00.000Z" });
     expect(selectIsDirty(store())).toBe(false);
   });
 
   it("a pick during the save that picks the old saved pin back still counts as a pick: it stays on screen, unsaved", () => {
     open();
-    store().setCollectorVersion("0.161.0");
-    // The save sent 0.161.0; the person picks the old saved pin, 0.162.0, back before its answer.
+    store().setCollectorVersion("0.165.0");
+    // The save sent 0.165.0; the person picks the old saved pin, 0.166.0, back before its answer.
     const picks = store().collectorVersionPicks;
-    store().setCollectorVersion("0.162.0");
+    store().setCollectorVersion("0.166.0");
 
-    store().markSaved(STARTER, { ...DRAFT, collectorVersion: "0.161.0", updatedAt: "2026-10-05T12:00:00.000Z" }, undefined, picks);
+    store().markSaved(STARTER, { ...DRAFT, collectorVersion: "0.165.0", updatedAt: "2026-10-05T12:00:00.000Z" }, undefined, picks);
 
-    expect(store()).toMatchObject({ collectorVersion: "0.162.0", savedCollectorVersion: "0.161.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.166.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(store())).toBe(true);
   });
 
@@ -112,20 +112,20 @@ describe("the collector version in the editor's store", () => {
     store().setText(`${STARTER}# typed\n`);
     const picks = store().collectorVersionPicks;
 
-    // A teammate picked 0.162.0 and saved; this tab's text save sent no pin, and the server kept theirs.
-    store().markSaved(`${STARTER}# typed\n`, { ...DRAFT, collectorVersion: "0.162.0" }, undefined, picks);
+    // A teammate picked 0.166.0 and saved; this tab's text save sent no pin, and the server kept theirs.
+    store().markSaved(`${STARTER}# typed\n`, { ...DRAFT, collectorVersion: "0.166.0" }, undefined, picks);
 
-    expect(store()).toMatchObject({ collectorVersion: "0.162.0", savedCollectorVersion: "0.162.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.166.0", savedCollectorVersion: "0.166.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 
   it("counts every pick, and a load starts the count again", () => {
     open();
     expect(store().collectorVersionPicks).toBe(0);
-    store().setCollectorVersion("0.161.0");
-    store().setCollectorVersion("0.162.0");
+    store().setCollectorVersion("0.165.0");
+    store().setCollectorVersion("0.166.0");
     // Picking what is on screen picks nothing.
-    store().setCollectorVersion("0.162.0");
+    store().setCollectorVersion("0.166.0");
     expect(store().collectorVersionPicks).toBe(2);
 
     open();
@@ -135,11 +135,11 @@ describe("the collector version in the editor's store", () => {
   it("discardChanges puts back the saved pin, with the text", () => {
     open();
     store().setText(`${STARTER}# typed\n`);
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
 
     store().discardChanges();
 
-    expect(store()).toMatchObject({ text: STARTER, collectorVersion: "0.162.0" });
+    expect(store()).toMatchObject({ text: STARTER, collectorVersion: "0.166.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 
@@ -155,7 +155,7 @@ describe("the collector version in the editor's store", () => {
     expect(store().collectorVersion).toBe(RETIRED_VERSION);
     expect(selectIsDirty(store())).toBe(false);
 
-    store().setCollectorVersion("0.162.0");
+    store().setCollectorVersion("0.166.0");
     expect(selectIsDirty(store())).toBe(true);
 
     store().discardChanges();
@@ -168,49 +168,49 @@ describe("the collector version in the editor's store", () => {
   // changes, and the pin is the version's.
   it("clearing the canvas keeps the pin and the configuration's distribution", () => {
     open();
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
 
     expect(store().clearCanvas()).toBe(true);
 
-    expect(store().collectorVersion).toBe("0.161.0");
+    expect(store().collectorVersion).toBe("0.165.0");
     expect(store().configuration?.collectorDistribution).toBe("otelcol-contrib");
     // Undoing the clear doesn't touch it either.
     expect(store().undo()).toBe(true);
-    expect(store().collectorVersion).toBe("0.161.0");
+    expect(store().collectorVersion).toBe("0.165.0");
   });
 
   it("opening another version (switching) takes that version's pin, an unsaved pick dropped with its text", () => {
     open();
-    store().setCollectorVersion("0.160.0");
+    store().setCollectorVersion("0.164.0");
 
-    open(versionFixture({ id: "0199c000-0000-7000-8000-000000000012", versionNumber: 2, collectorVersion: "0.161.0" }));
+    open(versionFixture({ id: "0199c000-0000-7000-8000-000000000012", versionNumber: 2, collectorVersion: "0.165.0" }));
 
-    expect(store()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 
   it("adoptCreatedVersion takes the created version's pin, clean", () => {
     open();
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
 
     store().adoptCreatedVersion(
-      versionFixture({ id: "0199c000-0000-7000-8000-000000000013", versionNumber: 2, collectorVersion: "0.161.0" }),
+      versionFixture({ id: "0199c000-0000-7000-8000-000000000013", versionNumber: 2, collectorVersion: "0.165.0" }),
     );
 
-    expect(store()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 });
 
 describe("the pin on a version published under the editor", () => {
-  // A teammate changed the text, picked 0.160.0, saved and published: a text
+  // A teammate changed the text, picked 0.164.0, saved and published: a text
   // and a pin this tab never loaded.
   const TEAMMATE_TEXT = `${STARTER}# Ben's published change\n`;
   const TEAMMATE_PUBLISHED = {
     ...DRAFT,
     ...PUBLISHED_FIELDS,
     yamlContent: TEAMMATE_TEXT,
-    collectorVersion: "0.160.0",
+    collectorVersion: "0.164.0",
     updatedAt: "2026-10-04T11:30:00.000Z",
   };
   /** Dirty by the pin alone: the text and layout are the saved ones. */
@@ -229,8 +229,8 @@ describe("the pin on a version published under the editor", () => {
     expect(store()).toMatchObject({
       text: TEAMMATE_TEXT,
       savedText: TEAMMATE_TEXT,
-      collectorVersion: "0.160.0",
-      savedCollectorVersion: "0.160.0",
+      collectorVersion: "0.164.0",
+      savedCollectorVersion: "0.164.0",
     });
     expect(selectIsDirty(store())).toBe(false);
   });
@@ -239,42 +239,42 @@ describe("the pin on a version published under the editor", () => {
     open();
     const typed = `${STARTER}# typed before the teammate published\n`;
     store().setText(typed);
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
 
     store().replaceVersion(TEAMMATE_PUBLISHED);
 
     expect(store()).toMatchObject({
       text: typed,
       savedText: TEAMMATE_TEXT,
-      collectorVersion: "0.161.0",
-      savedCollectorVersion: "0.160.0",
+      collectorVersion: "0.165.0",
+      savedCollectorVersion: "0.164.0",
       isYamlEditing: true,
     });
     expect(selectIsDirty(store())).toBe(true);
 
     store().undoAll();
 
-    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.160.0", isYamlEditing: false });
+    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.164.0", isYamlEditing: false });
     expect(selectIsDirty(store())).toBe(false);
   });
 
   it("a stale tab that only picked (no typing) shows the teammate's published text with its pick, dirty by the pin alone; Discard puts back the published pin", () => {
     open();
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
 
     store().replaceVersion(TEAMMATE_PUBLISHED);
 
     expect(store()).toMatchObject({
       text: TEAMMATE_TEXT,
       savedText: TEAMMATE_TEXT,
-      collectorVersion: "0.161.0",
-      savedCollectorVersion: "0.160.0",
+      collectorVersion: "0.165.0",
+      savedCollectorVersion: "0.164.0",
       isYamlEditing: false,
     });
     expectDirtyByThePinOnly();
 
     store().discardChanges();
-    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.160.0" });
+    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.164.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 
@@ -283,14 +283,14 @@ describe("the pin on a version published under the editor", () => {
     const typed = `${STARTER}# typed and saved\n`;
     store().setText(typed);
     store().markSaved(typed, { ...DRAFT, yamlContent: typed });
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
     expect(store().isYamlEditing).toBe(true);
 
     store().replaceVersion(TEAMMATE_PUBLISHED);
 
     expect(store()).toMatchObject({
       text: TEAMMATE_TEXT,
-      collectorVersion: "0.161.0",
+      collectorVersion: "0.165.0",
       isYamlEditing: false,
       preEditText: null,
     });
@@ -307,16 +307,16 @@ describe("the pin on a version published under the editor", () => {
     expect(store().text).toBe(STARTER);
     expect(selectIsDirty(store())).toBe(true);
     const { graph } = store();
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
 
     store().replaceVersion(TEAMMATE_PUBLISHED);
 
-    expect(store()).toMatchObject({ text: STARTER, savedText: TEAMMATE_TEXT, collectorVersion: "0.161.0", savedCollectorVersion: "0.160.0" });
+    expect(store()).toMatchObject({ text: STARTER, savedText: TEAMMATE_TEXT, collectorVersion: "0.165.0", savedCollectorVersion: "0.164.0" });
     expect(store().graph).toBe(graph);
     expect(selectIsDirty(store())).toBe(true);
 
     store().discardChanges();
-    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.160.0" });
+    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.164.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 
@@ -327,12 +327,12 @@ describe("the pin on a version published under the editor", () => {
 
     store().replaceVersion(TEAMMATE_PUBLISHED);
 
-    expect(store()).toMatchObject({ text: typed, savedText: TEAMMATE_TEXT, collectorVersion: "0.160.0", savedCollectorVersion: "0.160.0" });
+    expect(store()).toMatchObject({ text: typed, savedText: TEAMMATE_TEXT, collectorVersion: "0.164.0", savedCollectorVersion: "0.164.0" });
     expect(selectIsDirty(store())).toBe(true);
 
     store().undoAll();
 
-    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.160.0", isYamlEditing: false });
+    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.164.0", isYamlEditing: false });
     expect(selectIsDirty(store())).toBe(false);
   });
 
@@ -342,28 +342,28 @@ describe("the pin on a version published under the editor", () => {
 
     store().replaceVersion(TEAMMATE_PUBLISHED);
 
-    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.160.0", isYamlEditing: false });
+    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.164.0", isYamlEditing: false });
     expect(selectIsDirty(store())).toBe(false);
   });
 
   it("a stale pick that is the published pin anyway: shown as published, clean", () => {
     open();
-    store().setCollectorVersion("0.160.0");
+    store().setCollectorVersion("0.164.0");
 
     store().replaceVersion(TEAMMATE_PUBLISHED);
 
-    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.160.0", savedCollectorVersion: "0.160.0" });
+    expect(store()).toMatchObject({ text: TEAMMATE_TEXT, collectorVersion: "0.164.0", savedCollectorVersion: "0.164.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 
   it("this tab's own publish (replaceVersionSummary) keeps the saved pin it published, clean", () => {
     open();
-    store().setCollectorVersion("0.161.0");
-    store().markSaved(STARTER, { ...DRAFT, collectorVersion: "0.161.0" });
+    store().setCollectorVersion("0.165.0");
+    store().markSaved(STARTER, { ...DRAFT, collectorVersion: "0.165.0" });
 
-    store().replaceVersionSummary({ ...DRAFT, ...PUBLISHED_FIELDS, collectorVersion: "0.161.0" });
+    store().replaceVersionSummary({ ...DRAFT, ...PUBLISHED_FIELDS, collectorVersion: "0.165.0" });
 
-    expect(store()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsVersionPublished(store())).toBe(true);
     expect(selectIsDirty(store())).toBe(false);
   });

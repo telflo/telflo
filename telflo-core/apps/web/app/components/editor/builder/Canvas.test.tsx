@@ -333,7 +333,7 @@ describe("the overlays", () => {
     const shown = () => chips.filter((chip) => screen.queryByText(chip) !== null);
 
     // Out of manual edit mode: no overlay, no chip.
-    answerValidation({ status: "valid", collectorVersion: "0.162.0", requirements: [] });
+    answerValidation({ status: "valid", collectorVersion: "0.166.0", requirements: [] });
     await settle();
     expect(shown()).toEqual([]);
 
@@ -347,7 +347,7 @@ describe("the overlays", () => {
     await settle();
     expect(shown()).toEqual(["Validating..."]);
 
-    act(() => answerValidation({ status: "valid", collectorVersion: "0.162.0", requirements: [] }));
+    act(() => answerValidation({ status: "valid", collectorVersion: "0.166.0", requirements: [] }));
     expect(shown()).toEqual(["Yaml is Valid"]);
 
     act(() => answerValidation({ status: "unavailable", message: "Validation is unavailable. Your YAML was not checked — retry shortly." }));
@@ -356,7 +356,7 @@ describe("the overlays", () => {
     act(() => answerValidation({ status: "retired", collectorVersion: "0.155.0" }));
     expect(shown()).toEqual(["Validation unavailable — YAML not checked."]);
 
-    act(() => answerValidation({ status: "invalid", collectorVersion: "0.162.0", errors: [REFUSAL], requirements: [] }));
+    act(() => answerValidation({ status: "invalid", collectorVersion: "0.166.0", errors: [REFUSAL], requirements: [] }));
     expect(shown()).toEqual(["Errors must be corrected."]);
     // The chip says nothing of the message or the path, in text or in an attribute.
     expect(container).not.toHaveTextContent("marker-message-9c2e");

@@ -142,7 +142,7 @@ paths:
                     status: succeeded
                     strategy: otlp
                     kwokEnabled: false
-                    collectorVersion: 0.162.0
+                    collectorVersion: 0.166.0
                     logs: "2026-10-09T10:00:00.000Z\tinfo\tservice/service.go\tEverything is ready. Begin running and processing data.\n"
                     mutatedYaml: "receivers:\n  otlp/test_in:\n    protocols:\n      http:\n        endpoint: 127.0.0.1:24123\nexporters:\n  file/test_out:\n    path: <sandbox/output>\nservice:\n  pipelines:\n    logs:\n      receivers: [otlp/test_in]\n      exporters: [file/test_out]\n  telemetry:\n    metrics:\n      level: none\n"
                     mutations:
@@ -180,7 +180,7 @@ paths:
                       message: "could not parse YAML: mapping values are not allowed here (line 3)"
                     strategy: null
                     kwokEnabled: false
-                    collectorVersion: 0.162.0
+                    collectorVersion: 0.166.0
                     logs: ""
                     mutatedYaml: null
                     mutations: []

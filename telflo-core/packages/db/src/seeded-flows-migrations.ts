@@ -64,7 +64,29 @@ export async function loadSeededFlowsMigrations(): Promise<SeededFlowsMigration[
   return migrations;
 }
 
-/** Every seeded flow, in the gallery's order: each seeding migration's, in the order they run. */
+/**
+ * The later migrations that move seeded flows' pins, in the order they run:
+ * 1700000000048 moves them to 0.166.0. Each exports `pinAfterMove`.
+ */
+export const SEEDED_PIN_MOVES = ["1700000000048_seeded_flows_on_0_166.js"] as const;
+
+/** What a migration that moves seeded flows' pins exports beside up and down. */
+interface SeededPinMove {
+  /** A seeded flow's pin once the migration has run. */
+  pinAfterMove(slug: string, pin: string): string;
+}
+
+/**
+ * Every seeded flow as the migrations leave it, in the gallery's order: each
+ * seeding migration's, in the order they run, with each later move of its pin.
+ */
 export async function loadSeededFlows(): Promise<readonly SeededFlow[]> {
-  return (await loadSeededFlowsMigrations()).flatMap((migration) => migration.seededFlows);
+  const moves: SeededPinMove[] = [];
+  for (const file of SEEDED_PIN_MOVES) moves.push((await import(migrationUrl(file))) as SeededPinMove);
+  return (await loadSeededFlowsMigrations())
+    .flatMap((migration) => migration.seededFlows)
+    .map((flow) => {
+      const pin = moves.reduce((current, move) => move.pinAfterMove(flow.slug, current), flow.collector_version);
+      return pin === flow.collector_version ? flow : Object.freeze({ ...flow, collector_version: pin });
+    });
 }

@@ -6,7 +6,7 @@ so the collector takes its configuration from your telflo fleet instead of a
 static file you manage by hand.
 
 ```bash
-docker pull ghcr.io/telflo/telflo/collector:0.162.0
+docker pull ghcr.io/telflo/telflo/collector:0.166.0
 ```
 
 The image is **generic**: it ships no endpoints, tokens or open ports. You
@@ -31,7 +31,7 @@ docker run -d --restart unless-stopped --name telflo-collector \
   -e OPAMP_ENDPOINT='<the fleet OpAMP endpoint>' \
   -e OPAMP_ALLOW_INSECURE_CONNECTIONS='false' \
   -e OPAMP_TOKEN \
-  'ghcr.io/telflo/telflo/collector:0.162.0'
+  'ghcr.io/telflo/telflo/collector:0.166.0'
 ```
 
 The token is set before `docker run`, for that one command, and `-e
@@ -119,7 +119,7 @@ docker run -d --restart unless-stopped --name telflo-collector \
   -e OPAMP_ENDPOINT='<the fleet OpAMP endpoint>' \
   -e OPAMP_TOKEN \
   -e BACKEND_ENDPOINT \
-  'ghcr.io/telflo/telflo/collector:0.162.0'
+  'ghcr.io/telflo/telflo/collector:0.166.0'
 ```
 
 The install dialog offers an input for every variable the published
@@ -162,10 +162,13 @@ collector and the supervisor don't use it).
   version the catalog offers, each with that version's OpAMP supervisor.
   The binaries are pinned by sha256 in the catalog, so a tag always holds
   the same binaries.
-- **0.159.0, 0.160.0, 0.161.0 and 0.162.0**, each for `linux/amd64` and
-  `linux/arm64`, are built again under this name by the collector
-  workflow before the platform's first release; the package is public,
-  so pulling them needs no login.
+- **0.162.0, 0.163.2, 0.164.0, 0.165.0 and 0.166.0**, the versions the
+  catalog offers, each for `linux/amd64` and `linux/arm64`, are built by
+  the collector workflow; the package is public, so pulling them needs no
+  login. 0.162.0's image was built before the entrypoint read
+  `CONFIG_ROLLBACK_MODE`, so it ignores it. **0.159.0, 0.160.0 and
+  0.161.0** stay published but are no longer offered (installs made with
+  them keep running).
 - Each image carries the OCI labels `org.opencontainers.image.source`
   (`https://github.com/telflo/telflo`), `.version` (the collector
   version), `.revision` (the commit it was built from), `.title` and
@@ -225,8 +228,8 @@ This directory is the source of `ghcr.io/telflo/telflo/collector`.
   loaded into the local Docker engine:
 
   ```bash
-  scripts/build-collector-image.sh 0.162.0                      # the engine's platform
-  scripts/build-collector-image.sh 0.162.0 --platform linux/amd64
+  scripts/build-collector-image.sh 0.166.0                      # the engine's platform
+  scripts/build-collector-image.sh 0.166.0 --platform linux/amd64
   ```
 
   It reads the version's URLs and sha256 from
@@ -242,8 +245,8 @@ This directory is the source of `ghcr.io/telflo/telflo/collector`.
   directory's build script twice:
 
   ```bash
-  scripts/build-collector-image.sh 0.162.0 --build-oci <dir> --builder <name>
-  scripts/build-collector-image.sh 0.162.0 --push-oci <dir>
+  scripts/build-collector-image.sh 0.166.0 --build-oci <dir> --builder <name>
+  scripts/build-collector-image.sh 0.166.0 --push-oci <dir>
   ```
 
   `--build-oci` builds `linux/amd64` and `linux/arm64` once, with

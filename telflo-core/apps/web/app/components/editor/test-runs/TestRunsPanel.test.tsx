@@ -995,7 +995,7 @@ describe("the re-run", () => {
       signal: "logs",
       durationSeconds: 17,
       yaml: `${YAML}# zq edited since\n`,
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
     });
     // The fixture-shape check read the head of the run's input, never the whole input.
     expect(readHead).toHaveBeenCalledWith(GROUP_ID, MINE.id, VERSION.id, TEAMMATE_SUCCEEDED.id, { signal: expect.any(AbortSignal) });

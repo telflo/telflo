@@ -20,7 +20,7 @@ const versionReply = (versionNumber: number, overrides: Record<string, unknown> 
   status: "draft" as const,
   label: null,
   distribution: "otelcol-contrib",
-  collectorVersion: "0.162.0",
+  collectorVersion: "0.166.0",
   createdAt: "2026-12-05T00:00:00.000Z",
   publishedAt: null,
   yaml: `version: ${versionNumber}\n`,

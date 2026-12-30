@@ -150,8 +150,8 @@
 # with a group "gateways"; a configuration of the fleet's own is published
 # through the gateway and assigned to the fleet's Default group, and its
 # published version, in use, can't be deleted (409 publication_in_use); a
-# real collector (the OpAMP supervisor 0.162.0 running otelcol-contrib
-# 0.162.0, docker/smoke-collector, built from the stack's validator image)
+# real collector (the OpAMP supervisor 0.166.0 running otelcol-contrib
+# 0.166.0, docker/smoke-collector, built from the stack's validator image)
 # started with the fleet's default bearer, edge-01, naming the Default group
 # (every smoke collector names its group), enrolls there, is handed
 # the rotate token and applies the published version (its
@@ -2232,8 +2232,8 @@ if grep -qx "$configuration_id" <<<"$listed_ids"; then
   fail "the list still includes the deleted configuration $configuration_id: $body"
 fi
 
-# The fleet model: a real collector, the OpAMP supervisor 0.162.0
-# running otelcol-contrib 0.162.0 (docker/smoke-collector, built here under
+# The fleet model: a real collector, the OpAMP supervisor 0.166.0
+# running otelcol-contrib 0.166.0 (docker/smoke-collector, built here under
 # a throwaway tag from the stack's own validator image and removed at the
 # end), enrolled through the opamp-server's management API and its agent
 # endpoint. In the personal organization, still signed in, after the

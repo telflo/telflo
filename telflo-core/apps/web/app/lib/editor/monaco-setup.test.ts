@@ -184,8 +184,8 @@ describe("withPre055WebWorkers (the Monaco monaco-yaml gets)", () => {
 
 // ── The pin's schema ──
 
-const A = "/schemas/otelcol-contrib/v0.161.0.json";
-const B = "/schemas/otelcol-contrib/v0.162.0.json";
+const A = "/schemas/otelcol-contrib/v0.165.0.json";
+const B = "/schemas/otelcol-contrib/v0.166.0.json";
 const SCHEMA_A = { $comment: "A", properties: { receivers: { type: "object" } } };
 const SCHEMA_B = { $comment: "B", properties: { exporters: { type: "object" } } };
 
@@ -737,8 +737,8 @@ describe("setMonacoSchema", () => {
   });
 
   it.each([
-    ["an absolute URL", "https://elsewhere.example/schemas/otelcol-contrib/v0.162.0.json"],
-    ["a protocol-relative URL", "//elsewhere.example/schemas/otelcol-contrib/v0.162.0.json"],
+    ["an absolute URL", "https://elsewhere.example/schemas/otelcol-contrib/v0.166.0.json"],
+    ["a protocol-relative URL", "//elsewhere.example/schemas/otelcol-contrib/v0.166.0.json"],
   ])("never fetches from another origin: %s gets syntax only, and nothing is requested", async (_name, url) => {
     answer({ [A]: SCHEMA_A });
     const setMonacoSchema = await loaded();

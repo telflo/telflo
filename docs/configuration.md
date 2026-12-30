@@ -710,7 +710,7 @@ attribute `telflo.supervisor_rollback: "true"`), and in any other
 fleet they become nothing. Without them the opamp-server won't enroll the
 collectors of a "Supervisor rolls back" fleet. `own-binary`'s
 `start_supervisor.sh` also reads `${SUPERVISOR_ROLLBACK}`, and stops a
-supervisor older than 0.157.0 in such a fleet.
+supervisor older than 0.161.0 in such a fleet.
 
 Installing again (after a new default token, say): on a container host,
 remove the old container first (`docker rm -f telflo-collector`); keep

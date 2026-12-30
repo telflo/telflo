@@ -189,7 +189,7 @@ describe("FlowAdminDialog", () => {
       tags: ["privacy", "logs"],
       yaml: PII_REDACTION.yaml,
       collectorDistribution: "otelcol-contrib",
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       sourceUrl: "https://example.com/c.yaml",
       authorName: null,
       sortOrder: 15,
@@ -221,12 +221,12 @@ describe("FlowAdminDialog", () => {
       const { user } = renderDialog();
 
       expect(screen.getByRole("combobox", { name: "Distribution" })).toHaveTextContent(CONTRIB.label);
-      expect(screen.getByRole("combobox", { name: "Collector version" })).toHaveTextContent("0.162.0");
+      expect(screen.getByRole("combobox", { name: "Collector version" })).toHaveTextContent("0.166.0");
       await user.click(screen.getByRole("combobox", { name: "Collector version" }));
       expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-        "0.162.0",
-        "0.161.0",
-        "0.160.0",
+        "0.166.0",
+        "0.165.0",
+        "0.164.0",
       ]);
     });
 
@@ -249,9 +249,9 @@ describe("FlowAdminDialog", () => {
       expect(version).toHaveTextContent(`${RETIRED_VERSION} · no longer offered`);
       await user.click(version);
       expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-        "0.162.0",
-        "0.161.0",
-        "0.160.0",
+        "0.166.0",
+        "0.165.0",
+        "0.164.0",
         `${RETIRED_VERSION} · no longer offered`,
       ]);
     });

@@ -52,13 +52,13 @@ function inputs(method: InstallMethod, overrides: Partial<BundleInputs> = {}): B
     rootPath: "/etc/otelcol",
     ...(method === "own-binary" ? { executablePath: "/usr/bin/otelcol-contrib" } : {}),
     env: [],
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
     configRollback: "telflo_rollback",
-    otelcolContrib: contrib("0.162.0", "amd64"),
-    opampSupervisor: supervisor("0.162.0", "amd64"),
+    otelcolContrib: contrib("0.166.0", "amd64"),
+    opampSupervisor: supervisor("0.166.0", "amd64"),
     offeredSupervisors:
       method === "own-binary"
-        ? ["0.162.0", "0.161.0", "0.160.0"].map((version) => ({ version, opampSupervisor: supervisor(version, "amd64") }))
+        ? ["0.166.0", "0.165.0", "0.164.0"].map((version) => ({ version, opampSupervisor: supervisor(version, "amd64") }))
         : [],
     ...overrides,
   };
@@ -155,19 +155,19 @@ describe("the repository's templates", () => {
     expect(spawnSync(BASH, ["-n", file]).status).toBe(0);
     if (method === "all-in-one") {
       expect(script).toContain("root_path='/etc/otelcol'\n");
-      expect(script).toContain(`otelcol_contrib_url='${contrib("0.162.0", "amd64").downloadUrl}'\n`);
+      expect(script).toContain(`otelcol_contrib_url='${contrib("0.166.0", "amd64").downloadUrl}'\n`);
       expect(script).toContain(`otelcol_contrib_sha256='${sha("a")}'\n`);
     } else {
       expect(script).toContain("executable_path='/usr/bin/otelcol-contrib'\n");
-      expect(script).toContain("default_supervisor_version='0.162.0'\n");
+      expect(script).toContain("default_supervisor_version='0.166.0'\n");
     }
-    expect(script).toContain(`supervisor_url='${supervisor("0.162.0", "amd64").downloadUrl}'\n`);
+    expect(script).toContain(`supervisor_url='${supervisor("0.166.0", "amd64").downloadUrl}'\n`);
   });
 
   it("the README names the arch, the version and the root path as they are", async () => {
-    const readme = fileOf(await rendered("all-in-one", { arch: "arm64", otelcolContrib: contrib("0.162.0", "arm64"), opampSupervisor: supervisor("0.162.0", "arm64") }), "README.md");
+    const readme = fileOf(await rendered("all-in-one", { arch: "arm64", otelcolContrib: contrib("0.166.0", "arm64"), opampSupervisor: supervisor("0.166.0", "arm64") }), "README.md");
     expect(readme).toContain("(linux arm64)");
-    expect(readme).toContain("v0.162.0\n(`linux_arm64`)");
+    expect(readme).toContain("v0.166.0\n(`linux_arm64`)");
     expect(readme).toContain("`/etc/otelcol`");
   });
 
@@ -248,27 +248,27 @@ describe("own-binary's supervisor table (SUPERVISOR_VERSION_CASES)", () => {
     return execFileSync(BASH, [file], { encoding: "utf8" }).trim().split("\n");
   }
 
-  const offered = ["0.162.0", "0.161.0"].map((version) => ({ version, opampSupervisor: supervisor(version, "arm64") }));
+  const offered = ["0.166.0", "0.165.0"].map((version) => ({ version, opampSupervisor: supervisor(version, "arm64") }));
 
   it("picks the supervisor of the collector's version, else the last arm", async () => {
     const cases = supervisorVersionCases(offered);
-    expect(await chosen(cases, "0.161.0")).toEqual(["0.161.0", supervisor("0.161.0", "arm64").downloadUrl, sha("b")]);
+    expect(await chosen(cases, "0.165.0")).toEqual(["0.165.0", supervisor("0.165.0", "arm64").downloadUrl, sha("b")]);
     expect(await chosen(cases, "0.150.0")).toEqual(["default", "default-url", "default-sha"]);
     expect(await chosen(cases, "")).toEqual(["default", "default-url", "default-sha"]);
   });
 
   it("is in the rendered script, one arm per offered version", async () => {
     const script = fileOf(await rendered("own-binary"), "start_supervisor.sh");
-    for (const version of ["0.162.0", "0.161.0", "0.160.0"]) expect(script).toContain(`  '${version}')\n    sup_ver='${version}'\n`);
+    for (const version of ["0.166.0", "0.165.0", "0.164.0"]) expect(script).toContain(`  '${version}')\n    sup_ver='${version}'\n`);
   });
 
   it("leaves to the last arm a version with no supervisor for the arch, or one failing the allow-lists", () => {
     expect(
       supervisorVersionCases([
-        { version: "0.162.0", opampSupervisor: undefined },
-        { version: "0.161.0; echo EXPANDED", opampSupervisor: supervisor("0.161.0", "arm64") },
-        { version: "0.160.0", opampSupervisor: { downloadUrl: "https://evil.example/x", sha256: sha("c") } },
-        { version: "0.159.0", opampSupervisor: { downloadUrl: supervisor("0.159.0", "arm64").downloadUrl, sha256: "deadbeef" } },
+        { version: "0.166.0", opampSupervisor: undefined },
+        { version: "0.165.0; echo EXPANDED", opampSupervisor: supervisor("0.165.0", "arm64") },
+        { version: "0.164.0", opampSupervisor: { downloadUrl: "https://evil.example/x", sha256: sha("c") } },
+        { version: "0.163.2", opampSupervisor: { downloadUrl: supervisor("0.163.2", "arm64").downloadUrl, sha256: "deadbeef" } },
       ]),
     ).toBe("");
   });
@@ -305,9 +305,9 @@ describe("the values, checked before a script holds them", () => {
     ["an endpoint with a quote", { endpoint: "https://opamp.example/'x" }, "operator"],
     ["an endpoint with ${", { endpoint: "https://opamp.example/${ROOT_PATH}" }, "operator"],
     ["a group id that isn't a UUID", { groupId: "${env:OPAMP_TOKEN}" }, "operator"],
-    ["a collector version that isn't major.minor.patch", { collectorVersion: "0.162.0; echo EXPANDED" }, "operator"],
+    ["a collector version that isn't major.minor.patch", { collectorVersion: "0.166.0; echo EXPANDED" }, "operator"],
     ["a binary from elsewhere", { otelcolContrib: { downloadUrl: "https://evil.example/otelcol", sha256: sha("a") } }, "operator"],
-    ["a sha256 that isn't one", { opampSupervisor: { downloadUrl: supervisor("0.162.0", "amd64").downloadUrl, sha256: "ABC" } }, "operator"],
+    ["a sha256 that isn't one", { opampSupervisor: { downloadUrl: supervisor("0.166.0", "amd64").downloadUrl, sha256: "ABC" } }, "operator"],
     ["no supervisor for the arch", { opampSupervisor: undefined }, "operator"],
     ["no collector for the arch", { otelcolContrib: undefined }, "operator"],
   ] as const)("refuses %s, naming whose the value is", (_case, overrides, source) => {
@@ -412,7 +412,7 @@ interface Run {
  * The rendered script run under bash. With no OPAMP_TOKEN and no opamp.env
  * it writes ServerName and host.ip, then stops (exit 1) before anything is
  * downloaded. With `installed`, the binaries are stubs already in place
- * (the collector reports v0.162.0; the supervisor prints its environment
+ * (the collector reports v0.166.0; the supervisor prints its environment
  * and arguments), so nothing is downloaded and the script execs the stub.
  * Stubs on PATH, so a Mac and a Linux host alike: `ip` prints `route` (or
  * fails, as on a host without it), `hostname` prints `hostName` and has no
@@ -452,7 +452,7 @@ async function ran(
   await chmod(join(stubs, "hostname"), 0o755);
   if (options.installed === true) {
     // The collector's stub keeps the environment it was run with (otelcol-contrib.env).
-    await writeFile(join(root, "otelcol-contrib"), "#!/bin/sh\nenv > \"$0.env\"\necho 'otelcol-contrib version 0.162.0'\n");
+    await writeFile(join(root, "otelcol-contrib"), "#!/bin/sh\nenv > \"$0.env\"\necho 'otelcol-contrib version 0.166.0'\n");
     await writeFile(join(root, "supervisor"), "#!/bin/sh\nenv\necho \"supervisor-args: $*\"\n");
     await chmod(join(root, "otelcol-contrib"), 0o755);
     await chmod(join(root, "supervisor"), 0o755);
@@ -886,8 +886,8 @@ describe("the supervisor's rollback keys (SUPERVISOR_ROLLBACK_AGENT_LINES, SUPER
 
 describe("own-binary's launcher in a supervisor_rollback fleet, under bash", () => {
   const TOKEN = "Bearer tok-harmless-11";
-  const MESSAGE = "This fleet's rollback needs supervisor 0.157.0 or later; this collector would run v0.156.0.\n";
-  /** The group's version's supervisor, the one the launcher picks (no table arm matches the stub's 0.162.0). */
+  const MESSAGE = "This fleet's rollback needs supervisor 0.161.0 or later; this collector would run v0.156.0.\n";
+  /** The group's version's supervisor, the one the launcher picks (no table arm matches the stub's 0.166.0). */
   const pinned = (version: string, configRollback: BundleInputs["configRollback"]): Partial<BundleInputs> => ({
     collectorVersion: version,
     opampSupervisor: supervisor(version, "amd64"),
@@ -900,7 +900,7 @@ describe("own-binary's launcher in a supervisor_rollback fleet, under bash", () 
     expect(fileOf(await rendered("own-binary"), "start_supervisor.sh")).toContain("\nsupervisor_rollback='false'\n");
   });
 
-  it("stops before starting a supervisor below 0.157.0, saying so", async () => {
+  it("stops before starting a supervisor below 0.161.0, saying so", async () => {
     const run = await ran("own-binary", { token: TOKEN, installed: true, overrides: pinned("0.156.0", "supervisor_rollback") });
     expect({ status: run.status, stderr: run.stderr }).toEqual({ status: 1, stderr: MESSAGE });
     expect(run.stdout).not.toContain("supervisor-args");
@@ -913,8 +913,8 @@ describe("own-binary's launcher in a supervisor_rollback fleet, under bash", () 
   });
 
   it.each([
-    ["0.157.0", "supervisor_rollback"],
-    ["0.162.0", "supervisor_rollback"],
+    ["0.161.0", "supervisor_rollback"],
+    ["0.166.0", "supervisor_rollback"],
     ["0.156.0", "telflo_rollback"],
     ["0.156.0", "no_rollback"],
   ] as const)("starts the supervisor v%s in a %s fleet", async (version, configRollback) => {
@@ -928,6 +928,6 @@ describe("own-binary's launcher in a supervisor_rollback fleet, under bash", () 
     expect(run.status).toBe(0);
     const old = await ran("own-binary", { token: TOKEN, installed: true, overrides: pinned("0.99.9", "supervisor_rollback") });
     expect(old.status).toBe(1);
-    expect(old.stderr).toBe("This fleet's rollback needs supervisor 0.157.0 or later; this collector would run v0.99.9.\n");
+    expect(old.stderr).toBe("This fleet's rollback needs supervisor 0.161.0 or later; this collector would run v0.99.9.\n");
   });
 });

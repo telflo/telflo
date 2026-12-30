@@ -757,7 +757,7 @@ async function defaultCollectorVersion(db: Kysely<Database>, distribution: strin
 /**
  * The catalog's default distribution and its default version, as `db` holds
  * them: what a test writing a configuration or a version by hand names, so
- * that no test holds a second default (a constant `0.162.0`) beside the
+ * that no test holds a second default (a constant `0.166.0`) beside the
  * catalog's.
  */
 export async function catalogueDefaults(db: Kysely<Database>): Promise<{ distribution: string; version: string }> {

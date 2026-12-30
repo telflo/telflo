@@ -151,10 +151,10 @@ describe("InstallBundleRequestSchema", () => {
 
 describe("InstallFactsSchema", () => {
   const facts = {
-    imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
+    imageTag: "ghcr.io/telflo/telflo/collector:0.166.0",
     endpoint: "https://opamp.telflo.example/v1/opamp",
     allowInsecureConnections: false,
-    collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.166.0" },
     envVarNames: ["NGINX_ENV"],
     mounts: [{ hostPath: "/var/log/nginx", containerPath: "/var/log/nginx", readOnly: true }],
     mountsReadable: true,

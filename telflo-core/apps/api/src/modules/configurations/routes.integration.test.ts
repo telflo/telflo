@@ -1035,12 +1035,12 @@ describe("configuration routes", () => {
     it("creates from a seeded flow: version 1 holds its YAML byte for byte and the graph as sent, at the flow's pin; the slug is on the row and in no answer; the audit row names only the name", async () => {
       const flow = await seededFlow("clickhouse-failover-gateway-s3-overflow");
       // What makes this test mean something: a trailing newline, an env
-      // reference, and a pin that is offered but not the default.
+      // reference, and a pin that is offered (every seeded flow is on the
+      // catalog's default since migration 1700000000048).
       expect(flow.yaml_content.endsWith("\n")).toBe(true);
       expect(flow.yaml_content).toContain("${env:");
       expect(flow.yaml_content).not.toContain(flow.slug);
       expect(flow.collector_distribution).toBe(pin.distribution);
-      expect(flow.collector_version).not.toBe(pin.version);
       expect(
         await ownerDb
           .selectFrom("collector_versions")
@@ -1275,7 +1275,7 @@ describe("configuration routes", () => {
       it("refuses a version that isn't in the catalog's format: 400 invalid_request", async () => {
         const { organization, access } = await personalUser();
         const before = await snapshot();
-        expectInvalid(await create(access, organization.id, fromFlow({ collectorVersion: "v0.162.0" })));
+        expectInvalid(await create(access, organization.id, fromFlow({ collectorVersion: "v0.166.0" })));
         expect(await snapshot()).toEqual(before);
       });
     });

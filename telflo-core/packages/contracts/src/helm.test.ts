@@ -56,7 +56,7 @@ const AGENT: HelmValuesInput = {
   group: "node",
   fullnameOverride: "3f9a1c2e-default",
   collectorGroupId: GROUP_ID,
-  image: { repository: "ghcr.io/telflo/telflo/collector", tag: "0.162.0" },
+  image: { repository: "ghcr.io/telflo/telflo/collector", tag: "0.166.0" },
   allowInsecure: false,
   configRollback: "telflo_rollback",
   replicas: null,
@@ -89,7 +89,7 @@ const GATEWAY: HelmValuesInput = {
   group: "traces-sampling",
   fullnameOverride: null,
   replicas: 3,
-  image: { repository: "registry.internal:5000/mirror/telflo-collector", tag: "0.160.0" },
+  image: { repository: "registry.internal:5000/mirror/telflo-collector", tag: "0.164.0" },
   volumes: [{ hostPath: "/run/spool", hostPathType: "Socket", mountPath: "/var/run/spool.sock", readOnly: true }],
   collectorEnv: [],
 };
@@ -102,7 +102,7 @@ fullnameOverride: "3f9a1c2e-default"
 collectorGroupId: "0192f1a4-7b3c-7d2e-8f10-1a2b3c4d5e6f"
 image:
   repository: "ghcr.io/telflo/telflo/collector"
-  tag: "0.162.0"
+  tag: "0.166.0"
 allowInsecure: false
 endpoint: "https://opamp.telflo.example/opamp/api/v1"
 token: "QmVhcmVyIGNhbmFyeQ+/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789=="
@@ -129,7 +129,7 @@ fullnameOverride: "7b20d4aa-cluster"
 collectorGroupId: "0192f1a4-7b3c-7d2e-8f10-1a2b3c4d5e6f"
 image:
   repository: "ghcr.io/telflo/telflo/collector"
-  tag: "0.162.0"
+  tag: "0.166.0"
 allowInsecure: true
 endpoint: "http://host.minikube.internal:4320/opamp/api/v1"
 token: "QmVhcmVyIGNhbmFyeQ+/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789=="
@@ -142,7 +142,7 @@ group: "traces-sampling"
 collectorGroupId: "0192f1a4-7b3c-7d2e-8f10-1a2b3c4d5e6f"
 image:
   repository: "registry.internal:5000/mirror/telflo-collector"
-  tag: "0.160.0"
+  tag: "0.164.0"
 allowInsecure: false
 replicas: 3
 endpoint: "https://opamp.telflo.example/opamp/api/v1"
@@ -216,7 +216,7 @@ describe("the chart settings' rules", () => {
     expect(COLLECTOR_IMAGE_REPOSITORY_PATTERN.test("ghcr.io/telflo/collector")).toBe(true);
     expect(COLLECTOR_IMAGE_REPOSITORY_PATTERN.test("ghcr.io/telflo/telflo/collector")).toBe(true);
     expect(COLLECTOR_IMAGE_REPOSITORY_PATTERN.test("registry.internal:5000/mirror/telflo-collector")).toBe(true);
-    for (const repository of ["Ghcr.io/telflo/collector", "ghcr.io/telflo/collector:0.162.0 ", "ghcr.io/$(echo EXPANDED)", "ghcr.io//x"]) {
+    for (const repository of ["Ghcr.io/telflo/collector", "ghcr.io/telflo/collector:0.166.0 ", "ghcr.io/$(echo EXPANDED)", "ghcr.io//x"]) {
       expect({ repository, ok: COLLECTOR_IMAGE_REPOSITORY_PATTERN.test(repository) }).toEqual({ repository, ok: false });
     }
     for (const endpoint of ["https://opamp.telflo.example/opamp/api/v1", "ws://[::1]:4320/v1/opamp", "http://host.minikube.internal:4320"]) {
@@ -429,10 +429,10 @@ describe("a browser download's values file name", () => {
 
 const FACTS: HelmInstallFacts = {
   configRollback: "telflo_rollback",
-  imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
+  imageTag: "ghcr.io/telflo/telflo/collector:0.166.0",
   endpoint: "https://opamp.telflo.example/opamp/api/v1",
   allowInsecureConnections: false,
-  collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+  collector: { distribution: "otelcol-contrib", version: "0.166.0" },
   envVarNames: ["LOKI_TENANT", "_A1"],
   groupId: GROUP_ID,
   helm: {
@@ -550,7 +550,7 @@ describe("helmValuesInputOf", () => {
       group: "traces-sampling",
       fullnameOverride: null,
       collectorGroupId: GROUP_ID,
-      image: { repository: "ghcr.io/telflo/telflo/collector", tag: "0.162.0" },
+      image: { repository: "ghcr.io/telflo/telflo/collector", tag: "0.166.0" },
       allowInsecure: false,
       configRollback: "telflo_rollback",
       replicas: 3,
@@ -607,7 +607,7 @@ describe("HelmBuildError's source", () => {
 
   it.each<[string, () => unknown, string]>([
     ["an endpoint with a space", () => helmValuesYaml({ ...input(), endpoint: "https://opamp.example/a b" }), "endpoint"],
-    ["an image repository with a capital", () => helmValuesYaml({ ...input(), image: { repository: "Ghcr.io/x", tag: "0.162.0" } }), "image.repository"],
+    ["an image repository with a capital", () => helmValuesYaml({ ...input(), image: { repository: "Ghcr.io/x", tag: "0.166.0" } }), "image.repository"],
     ["a group id that isn't a UUID", () => helmValuesYaml({ ...input(), collectorGroupId: "not-a-uuid" }), "collectorGroupId"],
     ["a token with Bearer before it", () => helmValuesYaml({ ...input(), token: `Bearer ${BEARER}` }), "token"],
     ["a gateway with no replicas", () => helmValuesYaml({ ...input(), replicas: null }), "replicas"],
@@ -730,7 +730,7 @@ describe("helmValuesYaml", () => {
     ["a bearer with Bearer before it", { ...AGENT, token: `Bearer ${BEARER}` }, "token"],
     ["a group id that isn't a UUID", { ...AGENT, collectorGroupId: CANARY }, "collectorGroupId"],
     ["an image repository with a quote", { ...AGENT, image: { ...AGENT.image, repository: `ghcr.io/${CANARY}"x` } }, "image.repository"],
-    ["an image tag that isn't a version", { ...AGENT, image: { ...AGENT.image, tag: `v0.162.0-${CANARY}` } }, "image.tag"],
+    ["an image tag that isn't a version", { ...AGENT, image: { ...AGENT.image, tag: `v0.166.0-${CANARY}` } }, "image.tag"],
     ["an endpoint with a query", { ...AGENT, endpoint: `https://opamp.example/v1?${CANARY}` }, "endpoint"],
     ["allowInsecure as a string", { ...AGENT, allowInsecure: "true" as unknown as boolean }, "allowInsecure"],
     ["an unknown role", { ...AGENT, role: CANARY as HelmValuesInput["role"] }, "role"],

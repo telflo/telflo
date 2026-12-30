@@ -110,7 +110,7 @@ function publicationBody(yaml: string) {
     sha256: sha256(yaml),
     publishedBy: null,
     publishedAt: "2026-10-03T14:02:11.000Z",
-    collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.166.0" },
   };
 }
 

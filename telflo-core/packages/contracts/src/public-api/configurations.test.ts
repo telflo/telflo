@@ -64,9 +64,9 @@ describe("the public configurations' requests", () => {
 
   it("a version's PATCH merges the YAML and the collector version, neither nullable, nothing else", () => {
     expect(PublicUpdateConfigurationVersionRequestSchema.parse({})).toEqual({});
-    expect(PublicUpdateConfigurationVersionRequestSchema.parse({ yaml: "a: 1\n", collectorVersion: "0.162.0" })).toEqual({
+    expect(PublicUpdateConfigurationVersionRequestSchema.parse({ yaml: "a: 1\n", collectorVersion: "0.166.0" })).toEqual({
       yaml: "a: 1\n",
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
     });
     for (const refused of [{ yaml: null }, { collectorVersion: null }, { collectorVersion: "latest" }, { distribution: "x" }, { validate: true }]) {
       expect(PublicUpdateConfigurationVersionRequestSchema.safeParse(refused).success).toBe(false);

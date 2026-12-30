@@ -626,7 +626,7 @@ describe("CollectorsTable's columns", () => {
         collector({
           name,
           groupId: GATEWAYS_GROUP_ID,
-          reported: { collectorVersion: "0.162.0", ip: own, hostIp: host, attributes: { "host.name": name } },
+          reported: { collectorVersion: "0.166.0", ip: own, hostIp: host, attributes: { "host.name": name } },
           resolution: { from: "groupVersion", publishedVersionId: PUBLISHED_VERSION_ID, sha256: sha256Of("a"), version: publishedVersion({ configurationName }) },
         }),
         collector({

@@ -39,7 +39,7 @@ function aBody(): Record<string, unknown> {
     sha256: createHash("sha256").update(yaml, "utf8").digest("hex"),
     publishedBy: null,
     publishedAt: "2026-10-03T14:02:11.000Z",
-    collector: { distribution: "otelcol-contrib", version: "0.161.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.165.0" },
   };
 }
 
@@ -112,22 +112,22 @@ describe("the fake opamp-server's request validation", () => {
     ["without its version", { distribution: "otelcol-contrib" }, "/collector must have required property 'version'"],
     [
       "with a field the API doesn't know",
-      { distribution: "otelcol-contrib", version: "0.162.0", image: "otel/x:1" },
+      { distribution: "otelcol-contrib", version: "0.166.0", image: "otel/x:1" },
       "/collector must NOT have additional properties",
     ],
     [
       "with a version that isn't major.minor.patch",
-      { distribution: "otelcol-contrib", version: "v0.162.0" },
+      { distribution: "otelcol-contrib", version: "v0.166.0" },
       '/collector/version must match pattern "^[0-9]+\\.[0-9]+\\.[0-9]+$"',
     ],
     [
       "with a distribution in capitals",
-      { distribution: "Otelcol-Contrib", version: "0.162.0" },
+      { distribution: "Otelcol-Contrib", version: "0.166.0" },
       '/collector/distribution must match pattern "^[a-z0-9]+(-[a-z0-9]+)*$"',
     ],
     [
       "with a distribution over 64 characters",
-      { distribution: "a".repeat(65), version: "0.162.0" },
+      { distribution: "a".repeat(65), version: "0.166.0" },
       "/collector/distribution must NOT have more than 64 characters",
     ],
   ])("refuses a collector %s as a contract violation, as the real server would (400)", async (_label, collector, violation) => {
@@ -144,19 +144,19 @@ describe("the fake opamp-server's request validation", () => {
 
     const created = await publish(body, {}, url);
     expect(created.status).toBe(201);
-    expect(((await created.json()) as { collector: unknown }).collector).toEqual({ distribution: "otelcol-contrib", version: "0.161.0" });
+    expect(((await created.json()) as { collector: unknown }).collector).toEqual({ distribution: "otelcol-contrib", version: "0.165.0" });
     const again = await publish(body, {}, url);
     expect(again.status).toBe(200);
-    expect(((await again.json()) as { collector: unknown }).collector).toEqual({ distribution: "otelcol-contrib", version: "0.161.0" });
+    expect(((await again.json()) as { collector: unknown }).collector).toEqual({ distribution: "otelcol-contrib", version: "0.165.0" });
     for (const collector of [
-      { distribution: "otelcol-contrib", version: "0.162.0" },
-      { distribution: "otelcol-k8s", version: "0.161.0" },
+      { distribution: "otelcol-contrib", version: "0.166.0" },
+      { distribution: "otelcol-k8s", version: "0.165.0" },
     ]) {
       const conflicting = await publish({ ...body, collector }, {}, url);
       expect(conflicting.status).toBe(409);
       expect(await conflicting.json()).toMatchObject({ error: { code: "publication_conflict" } });
     }
-    expect(((await (await get(url)).json()) as { collector: unknown }).collector).toEqual({ distribution: "otelcol-contrib", version: "0.161.0" });
+    expect(((await (await get(url)).json()) as { collector: unknown }).collector).toEqual({ distribution: "otelcol-contrib", version: "0.165.0" });
   });
 
   it("makes an id for a publication posted without one, a new publication each time (201 twice, two ids, both stored)", async () => {
@@ -306,9 +306,9 @@ describe("the fake opamp-server's request validation", () => {
     // An imports path, which the control port doesn't have: a plain 404 too.
     const importsPath = `/organizations/${registered}/fleets/${fleetId}/imports`;
     const enroll = { name: "edge-control-b", reported: { ip: "10.0.0.7" } };
-    const change = { lastSeenAt: "2026-10-03T14:02:11.000Z", reported: { collectorVersion: "0.162.0" } };
+    const change = { lastSeenAt: "2026-10-03T14:02:11.000Z", reported: { collectorVersion: "0.166.0" } };
     const error = { message: "failed to start", reportedAt: "2026-10-03T14:02:11.000Z" };
-    const added = { yaml: "receivers: {}\n", collectorVersion: "0.162.0" };
+    const added = { yaml: "receivers: {}\n", collectorVersion: "0.166.0" };
     const seeded = { count: 3 };
 
     const answers = [

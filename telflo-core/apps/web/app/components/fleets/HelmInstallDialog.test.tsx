@@ -408,7 +408,7 @@ describe("HelmInstallDialog's supervisor-rollback floor", () => {
 
   it("keeps the telflo_rollback words: the description and the links-off note", async () => {
     api.settings = () => ({ publicInstallLinks: false, configRollback: "telflo_rollback" });
-    api.facts = () => ({ ...agentHelmFacts(), collector: { distribution: "otelcol-contrib", version: "0.162.0" } });
+    api.facts = () => ({ ...agentHelmFacts(), collector: { distribution: "otelcol-contrib", version: "0.166.0" } });
     serve();
     await renderDialog({ groupId: DEFAULT_GROUP_ID });
     await loaded();
@@ -417,8 +417,8 @@ describe("HelmInstallDialog's supervisor-rollback floor", () => {
     expect(dialog()).not.toHaveTextContent(HELM_INSTALL_DESCRIPTION_FLOORED);
   });
 
-  it("leaves a telflo_rollback install on 0.162.0 unchanged", async () => {
-    api.facts = () => ({ ...agentHelmFacts(), collector: { distribution: "otelcol-contrib", version: "0.162.0" } });
+  it("leaves a telflo_rollback install on 0.166.0 unchanged", async () => {
+    api.facts = () => ({ ...agentHelmFacts(), collector: { distribution: "otelcol-contrib", version: "0.166.0" } });
     serve();
     await renderDialog({ groupId: DEFAULT_GROUP_ID });
     await loaded();

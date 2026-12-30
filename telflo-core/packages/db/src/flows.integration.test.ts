@@ -397,7 +397,7 @@ describe("the flows migration", () => {
         .orderBy("slug")
         .execute();
 
-    it("holds the 20 seeded flows by slug, each text byte for byte by SHA-256 and length, pinned to otelcol-contrib 0.162.0 (0.159.0 for clickhouse-failover-gateway-s3-overflow and migrations 045's three and 046's four), every other column as seeded", async () => {
+    it("holds the 20 seeded flows by slug, each text byte for byte by SHA-256 and length, pinned to otelcol-contrib 0.166.0 (migration 048 moved them from their seeded pins), every other column as seeded", async () => {
       // Hashed by Postgres, of the text it stores.
       const { rows } = await sql`
         select slug, name, sort_order as "sortOrder", collector_distribution as distribution,
@@ -416,7 +416,7 @@ describe("the flows migration", () => {
           name: flow.name,
           sortOrder: flow.sortOrder,
           distribution: "otelcol-contrib",
-          version: flow.version,
+          version: "0.166.0",
           yamlSha256: flow.yaml.sha256,
           yamlLength: flow.yaml.length,
           summarySha256: flow.summarySha256,
@@ -431,21 +431,56 @@ describe("the flows migration", () => {
         }))
         .sort((a, b) => a.slug.localeCompare(b.slug));
       expect(rows).toEqual(expected);
-      expect(rows.filter((row) => (row as { version: string }).version === "0.159.0")).toEqual([
-        expect.objectContaining({ slug: "clickhouse-failover-gateway-s3-overflow" }),
-        expect.objectContaining({ slug: "monitor-supabase" }),
-        expect.objectContaining({ slug: "otel-to-serenedb" }),
-        expect.objectContaining({ slug: "ship-otel-data-to-gigapipe" }),
-        expect.objectContaining({ slug: "ship-otel-data-to-greptimedb" }),
-        expect.objectContaining({ slug: "ship-otel-data-to-kafka" }),
-        expect.objectContaining({ slug: "ship-otel-data-to-loki" }),
-        expect.objectContaining({ slug: "ship-otel-data-to-s3" }),
+      // Seeded at 0.162.0, but 0.159.0 for clickhouse-failover-gateway-s3-overflow and migrations 045's three and 046's four.
+      expect(expectedSeededFlows.filter((flow) => flow.version === "0.159.0").map((flow) => flow.slug)).toEqual([
+        "clickhouse-failover-gateway-s3-overflow",
+        "monitor-supabase",
+        "ship-otel-data-to-greptimedb",
+        "otel-to-serenedb",
+        "ship-otel-data-to-gigapipe",
+        "ship-otel-data-to-loki",
+        "ship-otel-data-to-kafka",
+        "ship-otel-data-to-s3",
       ]);
+    });
+
+    it("migration 048 moves only the seeded flows still at their seeded pin to 0.166.0, and its down puts them back; a pin an admin chose stays, and no timestamp moves", async () => {
+      const moving = (await import(new URL("../migrations/1700000000048_seeded_flows_on_0_166.js", import.meta.url).href)) as {
+        seededPinsUp: () => string;
+        seededPinsDown: () => string;
+      };
+      const pins = async () =>
+        Object.fromEntries(
+          (await throwaway.selectFrom("flows").select(["slug", "collector_version", "updated_at"]).execute()).map((row) => [
+            row.slug,
+            [row.collector_version, row.updated_at.toISOString()],
+          ]),
+        );
+      const before = await pins();
+      await throwaway.updateTable("flows").set({ collector_version: "0.164.0" }).where("slug", "=", "otel-to-serenedb").execute();
+
+      await sql.raw(moving.seededPinsDown()).execute(throwaway);
+      const down = await pins();
+      for (const flow of expectedSeededFlows) {
+        const pin = flow.slug === "otel-to-serenedb" ? "0.164.0" : flow.version;
+        expect({ slug: flow.slug, pin: down[flow.slug] }).toEqual({ slug: flow.slug, pin: [pin, before[flow.slug]![1]] });
+      }
+
+      await sql.raw(moving.seededPinsUp()).execute(throwaway);
+      const up = await pins();
+      for (const flow of expectedSeededFlows) {
+        const pin = flow.slug === "otel-to-serenedb" ? "0.164.0" : "0.166.0";
+        expect({ slug: flow.slug, pin: up[flow.slug] }).toEqual({ slug: flow.slug, pin: [pin, before[flow.slug]![1]] });
+      }
+      await throwaway.updateTable("flows").set({ collector_version: "0.166.0" }).where("slug", "=", "otel-to-serenedb").execute();
+      expect(await pins()).toEqual(before);
     });
 
     it("stores exactly the migrations' constants, every column, each YAML ASCII, ending in exactly one newline and naming ${…}; both timestamps the migration's, to the millisecond", async () => {
       const seededFlows = await loadSeededFlows();
       const constant = [...seededFlows].sort((a, b) => a.slug.localeCompare(b.slug));
+      // loadSeededFlows reads each pin as migration 048 moved it.
+      expect(constant.map((flow) => flow.collector_version)).toEqual(constant.map(() => "0.166.0"));
       expect(await stored(throwaway)).toEqual(
         constant.map((flow) => ({ ...flow, signals: [...flow.signals], tags: [...flow.tags] })),
       );
@@ -570,7 +605,8 @@ describe("the flows migration", () => {
       expect(after.filter((flow) => !deleted.includes(flow.slug))).toEqual(
         edited.filter((flow) => !deleted.includes(flow.slug)),
       );
-      const seededFlows = await loadSeededFlows();
+      // As its seeding migration's insert writes it: its own pin, before migration 048's move.
+      const seededFlows = migrations.flatMap((migration) => migration.seededFlows);
       for (const slug of deleted) {
         const restored = (await stored(throwaway)).find((flow) => flow.slug === slug);
         const seeded = seededFlows.find((flow) => flow.slug === slug)!;

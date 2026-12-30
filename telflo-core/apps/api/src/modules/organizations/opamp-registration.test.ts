@@ -197,7 +197,7 @@ describe("createOpampRegistration", () => {
       sha256: sha256Hex(yaml),
       publishedBy: null,
       publishedAt: new Date().toISOString(),
-      collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+      collector: { distribution: "otelcol-contrib", version: "0.166.0" },
     });
     expect(put.kind).toBe("created");
 

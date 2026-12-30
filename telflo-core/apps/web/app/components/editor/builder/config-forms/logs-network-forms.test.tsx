@@ -1109,7 +1109,7 @@ describe("FluentForwardReceiverForm cases", () => {
     expect(text()).toBe(written);
   });
 
-  // fluentforwardreceiver/metadata.yaml:2-3 (v0.162.0): `fluent_forward` is the type.
+  // fluentforwardreceiver/metadata.yaml:2-3 (v0.166.0): `fluent_forward` is the type.
   it("maps the renamed fluent_forward YAML key back to the palette subType, and its form", () => {
     const renamed = PALETTE.replace("  fluentforward:\n", "  fluent_forward:\n").replace("[fluentforward]", "[fluent_forward]");
     openText(renamed);

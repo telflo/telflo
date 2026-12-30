@@ -1080,7 +1080,7 @@ describe("the public configurations routes", () => {
       {
         name: "UpdateConfigurationVersionRequest",
         contract: PublicUpdateConfigurationVersionRequestSchema,
-        bodies: [{}, { yaml: "a: 1\n", collectorVersion: "0.162.0" }, { yaml: null }, { collectorVersion: "latest" }, { collectorVersion: `1.2.${"3".repeat(70)}` }, { yaml: "\u0000" }, { yaml: "a\uD800b" }, { distribution: "x" }],
+        bodies: [{}, { yaml: "a: 1\n", collectorVersion: "0.166.0" }, { yaml: null }, { collectorVersion: "latest" }, { collectorVersion: `1.2.${"3".repeat(70)}` }, { yaml: "\u0000" }, { yaml: "a\uD800b" }, { distribution: "x" }],
       },
     ];
 

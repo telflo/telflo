@@ -77,7 +77,7 @@ def _recording_collector(binary_dir: Path, record: Path, then: str = "exec sleep
     <its working directory>` (atomically), then runs `then`."""
     return write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         f'echo "$$ $PPID ${{2#--config=}} $(pwd -P)" > {record}.part\nmv {record}.part {record}\n{then}\n',
     )
 
@@ -184,7 +184,7 @@ def test_the_deadline_ends_a_child_that_never_answers(monkeypatch: pytest.Monkey
     that would run for minutes) is killed at the deadline."""
     _substitute_child(monkeypatch, "while True:\n    pass\n")
     made = _recording_directories(monkeypatch)
-    binary = write_collector(binary_dir, "0.162.0", "exit 0\n")
+    binary = write_collector(binary_dir, "0.166.0", "exit 0\n")
 
     async def scenario():
         check = asyncio.create_task(
@@ -262,7 +262,7 @@ def test_a_check_whose_child_writes_past_the_deadline_ends(
     wrote = tmp_path / "wrote"
     _writing_child(monkeypatch, source, wrote)
     made = _recording_directories(monkeypatch)
-    binary = write_collector(binary_dir, "0.162.0", "exit 0\n")
+    binary = write_collector(binary_dir, "0.166.0", "exit 0\n")
     children: list[int] = []
 
     async def scenario():
@@ -294,7 +294,7 @@ def test_a_check_cancelled_while_its_child_writes_ends(
     wrote = tmp_path / "wrote"
     _writing_child(monkeypatch, source, wrote)
     made = _recording_directories(monkeypatch)
-    binary = write_collector(binary_dir, "0.162.0", "exit 0\n")
+    binary = write_collector(binary_dir, "0.166.0", "exit 0\n")
     children: list[int] = []
 
     async def scenario():
@@ -326,7 +326,7 @@ def test_a_collector_flooding_its_output_past_its_time_limit_ends_at_that_limit(
 ) -> None:
     """The same inside the child: the collector's own limit ends a flooding
     collector, not only the service's deadline."""
-    binary = write_collector(binary_dir, "0.162.0", "exec yes 'E1006 reflector.go:1] dial tcp: i/o timeout' >&2\n")
+    binary = write_collector(binary_dir, "0.166.0", "exec yes 'E1006 reflector.go:1] dial tcp: i/o timeout' >&2\n")
 
     async def scenario():
         return await run_validation(
@@ -348,7 +348,7 @@ def test_a_collector_killed_while_another_process_holds_its_pipe_ends_at_its_tim
     (the service's group kill then ends the holder). A reap that waited for
     every pipe to close would leave only the service's deadline to end it."""
     holder = tmp_path / "holder"
-    binary = write_collector(binary_dir, "0.162.0", f"sleep 300 >&2 &\necho $! > {holder}\nexec sleep 300\n")
+    binary = write_collector(binary_dir, "0.166.0", f"sleep 300 >&2 &\necho $! > {holder}\nexec sleep 300\n")
 
     async def scenario():
         return await run_validation(
@@ -468,7 +468,7 @@ def test_health_answers_while_a_check_is_busy_and_cancelling_it_kills_its_child(
     """The service stays responsive while a check's child is busy, and a
     canceled request ends the child at once and frees its slot."""
     _substitute_child(monkeypatch, "while True:\n    pass\n")
-    write_collector(binary_dir, "0.162.0", "exit 0\n")
+    write_collector(binary_dir, "0.166.0", "exit 0\n")
     app = create_app(make_settings(binary_dir))
 
     async def scenario():
@@ -580,7 +580,7 @@ def test_the_service_process_never_parses_yaml_or_classifies_stderr(
         monkeypatch.setattr(module, name, forbidden)
     write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         "echo 'Error: receivers::otlp: must specify at least one protocol' >&2\n"
         "echo 'extensions::file_storage: directory must exist: stat /var/lib/otel: no such file or directory. "
         "You can enable the create_directory option to automatically create it' >&2\n"
@@ -616,7 +616,7 @@ async def test_the_checks_child_never_holds_the_secret(
         "sys.exit(check.main())\n"
     )
     monkeypatch.setattr(runner, "CHECK_COMMAND", (*runner.CHECK_COMMAND[:3], "-c", recording_child))
-    binary = write_collector(binary_dir, "0.162.0", "exit 0\n")
+    binary = write_collector(binary_dir, "0.166.0", "exit 0\n")
 
     result = await run_validation(binary, YAML, slots=asyncio.Semaphore(1), slot_wait_seconds=1.0, timeout_seconds=10)
 
@@ -648,7 +648,7 @@ def test_a_child_that_cannot_be_started_is_503_with_its_own_log_line(
     """An OSError starting the check's child isn't logged as a collector that
     can't be run; the answer is still 503."""
     monkeypatch.setattr(runner, "CHECK_COMMAND", (str(binary_dir / "no-such-interpreter"),))
-    write_collector(binary_dir, "0.162.0", "exit 0\n")
+    write_collector(binary_dir, "0.166.0", "exit 0\n")
     made = _recording_directories(monkeypatch)
 
     with caplog.at_level(logging.INFO), TestClient(create_app(make_settings(binary_dir))) as client:
@@ -668,7 +668,7 @@ def test_a_child_that_cannot_be_started_is_503_with_its_own_log_line(
 
 def test_a_text_of_262_144_characters_is_checked_and_one_more_is_413(binary_dir: Path, tmp_path: Path) -> None:
     marker = tmp_path / "collector-ran"
-    write_collector(binary_dir, "0.162.0", f"touch {marker}\nexit 0\n")
+    write_collector(binary_dir, "0.166.0", f"touch {marker}\nexit 0\n")
     at_limit = "#" + "x" * (262_144 - 2) + "\n"
     assert len(at_limit) == 262_144
     with TestClient(create_app(make_settings(binary_dir))) as client:

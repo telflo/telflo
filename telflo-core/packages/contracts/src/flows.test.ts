@@ -37,7 +37,7 @@ const input = {
   tags: ["cost", "logs"],
   yaml: "receivers:\n  otlp:\n",
   collectorDistribution: "otelcol-contrib",
-  collectorVersion: "0.162.0",
+  collectorVersion: "0.166.0",
   sourceUrl: null,
   authorName: null,
   sortOrder: 10,
@@ -114,7 +114,7 @@ describe("CreateFlowRequestSchema", () => {
       authorUrl: "https://example.com",
       id: flow.id,
       yamlContent: "x",
-      collector_version: "0.162.0",
+      collector_version: "0.166.0",
     })) {
       expect({ field, accepted: createAccepts(field, value) }).toEqual({ field, accepted: false });
     }
@@ -221,7 +221,7 @@ describe("CreateFlowRequestSchema", () => {
     expect(createAccepts("collectorDistribution", "clickstack")).toBe(true);
     expect(createAccepts("collectorVersion", "0.147.0")).toBe(true);
     expect(createAccepts("collectorDistribution", "Contrib")).toBe(false);
-    expect(createAccepts("collectorVersion", "v0.162.0")).toBe(false);
+    expect(createAccepts("collectorVersion", "v0.166.0")).toBe(false);
     expect(createAccepts("collectorVersion", "")).toBe(false);
   });
 });

@@ -273,7 +273,7 @@ const configurations = () => [
 ];
 const collectors = () => [
   { distribution: "a".repeat(64), version: `1.2.${"3".repeat(60)}` },
-  { distribution: "otelcol-contrib", version: "0.162.0" },
+  { distribution: "otelcol-contrib", version: "0.166.0" },
 ];
 
 function publicationSummaries() {

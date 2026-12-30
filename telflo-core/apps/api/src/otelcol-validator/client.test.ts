@@ -35,7 +35,7 @@ afterAll(async () => {
   await fake.close();
 });
 
-const CHECK = { distribution: "otelcol-contrib", version: "0.162.0", yaml: "receivers:\n  otlp: {}\n" };
+const CHECK = { distribution: "otelcol-contrib", version: "0.166.0", yaml: "receivers:\n  otlp: {}\n" };
 
 /** A fetch that answers `response` and records what it was asked. */
 function answering(response: () => Response | Promise<Response>) {
@@ -266,7 +266,7 @@ describe("the collector validator's client", () => {
       ["invalid without errors", JSON.stringify({ valid: false, errors: [], requirements: [], distribution: CHECK.distribution, version: CHECK.version })],
       ["a category it doesn't know", JSON.stringify({ valid: true, errors: [], requirements: [{ category: "org_variable", title: "t", description: "d", componentPath: null }], distribution: CHECK.distribution, version: CHECK.version })],
       ["another distribution's answer", JSON.stringify({ valid: true, errors: [], requirements: [], distribution: "otelcol-core", version: CHECK.version })],
-      ["another version's answer", JSON.stringify({ valid: true, errors: [], requirements: [], distribution: CHECK.distribution, version: "0.161.0" })],
+      ["another version's answer", JSON.stringify({ valid: true, errors: [], requirements: [], distribution: CHECK.distribution, version: "0.165.0" })],
     ])("a 200 that is %s: unavailable, malformed_reply", async (_label, body) => {
       const { doFetch } = answering(() => new Response(body, { status: 200 }));
       const odd = createOtelcolValidatorClient({ url: "http://validator.invalid", secret: "s".repeat(32), fetch: doFetch });

@@ -77,7 +77,7 @@ describe("CollectorVersionSelect", () => {
     // The distribution is NOT a dropdown: it is locked at creation.
     expect(screen.queryByRole("combobox", { name: /distribution/i })).toBeNull();
     expect(versionPicker()).toBeEnabled();
-    expect(versionPicker()).toHaveTextContent(/^v0\.162\.0$/);
+    expect(versionPicker()).toHaveTextContent(/^v0\.166\.0$/);
   });
 
   it("shows the compact short label on the locked display", async () => {
@@ -116,7 +116,7 @@ describe("CollectorVersionSelect", () => {
     const word = await screen.findByText("Collector:");
     expect(word).toHaveAttribute("aria-hidden", "true");
     expect(word).toHaveClass("hidden", "2xl:inline");
-    expect(versionPicker()).toHaveAccessibleName("Collector version v0.162.0");
+    expect(versionPicker()).toHaveAccessibleName("Collector version v0.166.0");
   });
 
   it("explains the lock to the keyboard too: the display takes the focus, which opens the tooltip", async () => {
@@ -146,10 +146,10 @@ describe("CollectorVersionSelect", () => {
     const user = renderPicker();
 
     await user.click(versionPicker());
-    await user.click(await screen.findByRole("option", { name: /0\.161\.0/ }));
+    await user.click(await screen.findByRole("option", { name: /0\.165\.0/ }));
 
-    await waitFor(() => expect(store().collectorVersion).toBe("0.161.0"));
-    expect(versionPicker()).toHaveTextContent(/^v0\.161\.0$/);
+    await waitFor(() => expect(store().collectorVersion).toBe("0.165.0"));
+    expect(versionPicker()).toHaveTextContent(/^v0\.165\.0$/);
     expect(store().configuration?.collectorDistribution).toBe(CONTRIB.id);
     expect(selectIsDirty(store())).toBe(true);
   });
@@ -175,20 +175,20 @@ describe("CollectorVersionSelect", () => {
     expect(locked).toHaveTextContent("Otel Contrib");
     expect(locked.querySelector('svg[aria-label="OpenTelemetry"]')).not.toBeNull();
     expect(screen.queryByRole("combobox", { name: /collector version/i })).toBeNull();
-    expect(screen.getByText("v0.162.0")).toBeInTheDocument();
+    expect(screen.getByText("v0.166.0")).toBeInTheDocument();
   });
 
   // Every version has a pin, so the leak to guard against is the previous
   // version's pin, not a previous distribution.
   it("does not leak the previous version's pin when another configuration's version opens", async () => {
-    open(versionFixture({ collectorVersion: "0.160.0" }));
+    open(versionFixture({ collectorVersion: "0.164.0" }));
     renderPicker();
-    expect(versionPicker()).toHaveTextContent(/^v0\.160\.0$/);
+    expect(versionPicker()).toHaveTextContent(/^v0\.164\.0$/);
 
-    act(() => open(versionFixture({ id: "0199c000-0000-7000-8000-000000000021", collectorVersion: "0.161.0" }), THEIRS));
+    act(() => open(versionFixture({ id: "0199c000-0000-7000-8000-000000000021", collectorVersion: "0.165.0" }), THEIRS));
 
-    expect(versionPicker()).toHaveTextContent(/^v0\.161\.0$/);
-    expect(store().collectorVersion).toBe("0.161.0");
+    expect(versionPicker()).toHaveTextContent(/^v0\.165\.0$/);
+    expect(store().collectorVersion).toBe("0.165.0");
   });
 
   it("re-hydrates from the newly opened version when another configuration of another distribution opens", async () => {
@@ -215,10 +215,10 @@ describe("CollectorVersionSelect", () => {
 
     act(() => store().reset());
     expect(queryLockedDistribution()).toBeNull();
-    act(() => open({ ...VERSION, collectorVersion: "0.161.0" }));
+    act(() => open({ ...VERSION, collectorVersion: "0.165.0" }));
 
     expect(await findLockedDistribution()).toHaveTextContent(/Otel Contrib/);
-    expect(versionPicker()).toHaveTextContent(/^v0\.161\.0$/);
+    expect(versionPicker()).toHaveTextContent(/^v0\.165\.0$/);
   });
 
   it("shows nothing (no display, no default) while no version is loaded", async () => {
@@ -242,9 +242,9 @@ describe("CollectorVersionSelect's list", () => {
     const options = await screen.findAllByRole("option");
 
     expect(options.map((option) => option.textContent)).toEqual([
-      "v0.162.0DefaultCurrent default.",
-      "v0.161.0",
-      "v0.160.0",
+      "v0.166.0DefaultCurrent default.",
+      "v0.165.0",
+      "v0.164.0",
     ]);
     expect(options[0]).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText(CONTRIB_LABEL)).toBeInTheDocument();
@@ -257,7 +257,7 @@ describe("CollectorVersionSelect's list", () => {
 
     await user.click(versionPicker());
 
-    expect((await screen.findByRole("option")).textContent).toBe("v0.162.0RecommendedDefaultCurrent default.");
+    expect((await screen.findByRole("option")).textContent).toBe("v0.166.0RecommendedDefaultCurrent default.");
   });
 });
 
@@ -305,10 +305,10 @@ describe("a deprecated pin", () => {
     const options = await screen.findAllByRole("option");
     expect(options[0]).toHaveTextContent(`v0.155.0 (deprecated)${RETIRED_NOTE}`);
     expect(options[0]).toHaveAttribute("aria-selected", "true");
-    await user.click(screen.getByRole("option", { name: /0\.162\.0/ }));
+    await user.click(screen.getByRole("option", { name: /0\.166\.0/ }));
 
-    await waitFor(() => expect(store().collectorVersion).toBe("0.162.0"));
-    expect(versionPicker()).toHaveTextContent(/^v0\.162\.0$/);
+    await waitFor(() => expect(store().collectorVersion).toBe("0.166.0"));
+    expect(versionPicker()).toHaveTextContent(/^v0\.166\.0$/);
     expect(queryNoteMark()).toBeNull();
     expect(selectIsDirty(store())).toBe(true);
 
@@ -320,8 +320,8 @@ describe("a deprecated pin", () => {
   it("comes back with its note when Discard puts the saved pin back", async () => {
     open(RETIRED);
     renderPicker();
-    act(() => store().setCollectorVersion("0.162.0"));
-    expect(versionPicker()).toHaveTextContent(/^v0\.162\.0$/);
+    act(() => store().setCollectorVersion("0.166.0"));
+    expect(versionPicker()).toHaveTextContent(/^v0\.166\.0$/);
 
     expect(queryNoteMark()).toBeNull();
 
@@ -356,11 +356,11 @@ describe("a deprecated pin", () => {
 
   it("the server's flag marks a saved pin deprecated that the page's catalog still offers (retired since the page read it)", async () => {
     open(
-      versionFixture({ collectorVersion: "0.160.0", collectorVersionDeprecated: true, collectorVersionDeprecatedNote: RETIRED_NOTE }),
+      versionFixture({ collectorVersion: "0.164.0", collectorVersionDeprecated: true, collectorVersionDeprecatedNote: RETIRED_NOTE }),
     );
     renderPicker();
 
-    expect(versionPicker()).toHaveTextContent(/^v0\.160\.0 \(deprecated\)$/);
+    expect(versionPicker()).toHaveTextContent(/^v0\.164\.0 \(deprecated\)$/);
     expect(queryNoteMark()).toBeInTheDocument();
   });
 
@@ -378,14 +378,14 @@ describe("a deprecated pin", () => {
 
 describe("on a published version", () => {
   it("is read-only with the rest of the editor: the dropdown is disabled, showing the pin", async () => {
-    open(versionFixture({ ...VERSION, ...PUBLISHED_FIELDS, collectorVersion: "0.161.0" }));
+    open(versionFixture({ ...VERSION, ...PUBLISHED_FIELDS, collectorVersion: "0.165.0" }));
     const user = renderPicker();
 
     expect(versionPicker()).toBeDisabled();
-    expect(versionPicker()).toHaveTextContent(/^v0\.161\.0$/);
+    expect(versionPicker()).toHaveTextContent(/^v0\.165\.0$/);
     await user.click(versionPicker());
     expect(screen.queryByRole("option")).toBeNull();
-    expect(store().collectorVersion).toBe("0.161.0");
+    expect(store().collectorVersion).toBe("0.165.0");
     // The distribution still explains itself.
     expect(await findLockedDistribution()).toHaveTextContent(/Otel Contrib/);
   });
@@ -466,7 +466,7 @@ describe("in the toolbar", () => {
     expect(within(leftGroup as HTMLElement).getByRole("combobox", { name: /collector version/i })).toBe(versionPicker());
 
     await user.click(versionPicker());
-    await user.click(await screen.findByRole("option", { name: /0\.160\.0/ }));
+    await user.click(await screen.findByRole("option", { name: /0\.164\.0/ }));
 
     expect(await screen.findByText("Unsaved", { exact: true })).toBeInTheDocument();
     expect(save).toBeEnabled();

@@ -166,7 +166,7 @@ describe("each toggle writes its change, as one entry", () => {
     );
   });
 
-  it("CORS Max Age unset shows the collector's default, 0: no header sent (v0.162.0)", () => {
+  it("CORS Max Age unset shows the collector's default, 0: no header sent (v0.166.0)", () => {
     const withoutMaxAge = TEXT.replace("          max_age: 600\n", "");
     renderIn("receivers.otlp", <CORSConfigSection path={["protocols", "http", "cors"]} />, withoutMaxAge);
     expect(field("Max Age")).toHaveValue("");

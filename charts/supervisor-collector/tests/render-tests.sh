@@ -532,7 +532,7 @@ done
 run_case "checksum/token unchanged by the endpoint" checksum_same node \
   "--set-string endpoint=https://one.invalid/v1" "--set-string endpoint=https://two.invalid/v1"
 run_case "checksum/token unchanged by the image" checksum_same node \
-  "--set-string image.tag=0.159.0" "--set-string image.repository=registry.invalid/other,image.tag=0.162.0"
+  "--set-string image.tag=0.165.0" "--set-string image.repository=registry.invalid/other,image.tag=0.166.0"
 run_case "checksum/token unchanged by collectorEnv" checksum_same cluster \
   "--set-string collectorEnv.LEVEL=debug" "--set-string collectorEnv.LEVEL=info,collectorEnv.OTHER=x"
 run_case "checksum/token unchanged by the namespace" checksum_same gateway "-n one" "-n two"
@@ -785,10 +785,10 @@ image_is() { # <role> <expected image> <helm args...>
   render_list "$f" -f "$tmp/$role.yaml" "$@" || return 1
   has_line "$f" "$(awk '$2 == "metadata.name" && ($1 == "DaemonSet" || $1 == "StatefulSet") { print $1; exit }' "$f") image string $want"
 }
-run_case "the image defaults to ghcr.io/telflo/telflo/collector:0.162.0" image_is node ghcr.io/telflo/telflo/collector:0.162.0
-run_case "image.tag picks the tag" image_is cluster ghcr.io/telflo/telflo/collector:0.159.0 --set-string image.tag=0.159.0
-run_case "image.repository picks the repository" image_is gateway registry.invalid/mirror/collector:0.161.0 \
-  --set-string image.repository=registry.invalid/mirror/collector,image.tag=0.161.0
+run_case "the image defaults to ghcr.io/telflo/telflo/collector:0.166.0" image_is node ghcr.io/telflo/telflo/collector:0.166.0
+run_case "image.tag picks the tag" image_is cluster ghcr.io/telflo/telflo/collector:0.165.0 --set-string image.tag=0.165.0
+run_case "image.repository picks the repository" image_is gateway registry.invalid/mirror/collector:0.167.0 \
+  --set-string image.repository=registry.invalid/mirror/collector,image.tag=0.167.0
 
 lints() { next_file; helm lint --strict "$CHART_DIR" -n "$NS" "$@" >"$f" 2>&1; }
 run_case "helm lint --strict passes for a node with an override" lints -f "$tmp/node.yaml" \

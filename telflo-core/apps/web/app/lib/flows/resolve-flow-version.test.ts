@@ -30,8 +30,8 @@ describe("resolveFlowVersion", () => {
 
   it("uses the catalog's default version for a brand-new flow (no pin to consult)", () => {
     expect(
-      resolveFlowVersion("", null, null, "otelcol-contrib", offers(["0.163.0", "0.162.0", "0.161.0"], "0.162.0")),
-    ).toBe("0.162.0");
+      resolveFlowVersion("", null, null, "otelcol-contrib", offers(["0.163.0", "0.166.0", "0.165.0"], "0.166.0")),
+    ).toBe("0.166.0");
   });
 
   it("returns an empty string when no versions are available yet", () => {
@@ -48,8 +48,8 @@ describe("resolveFlowVersion", () => {
     // The distribution is the flow's own, but its pin is blank: the same "no
     // pin to trust" case as a new flow.
     expect(
-      resolveFlowVersion("", "otelcol-contrib", "", "otelcol-contrib", offers(["0.163.0", "0.162.0"], "0.162.0")),
-    ).toBe("0.162.0");
+      resolveFlowVersion("", "otelcol-contrib", "", "otelcol-contrib", offers(["0.163.0", "0.166.0"], "0.166.0")),
+    ).toBe("0.166.0");
   });
 
   it("takes the newest version when the catalog flags no default", () => {
@@ -58,7 +58,7 @@ describe("resolveFlowVersion", () => {
 
   it("keeps a pin the catalog no longer offers while the distribution is the flow's", () => {
     expect(
-      resolveFlowVersion("", "otelcol-contrib", "0.155.0", "otelcol-contrib", offers(["0.162.0", "0.161.0"], "0.162.0")),
+      resolveFlowVersion("", "otelcol-contrib", "0.155.0", "otelcol-contrib", offers(["0.166.0", "0.165.0"], "0.166.0")),
     ).toBe("0.155.0");
   });
 });

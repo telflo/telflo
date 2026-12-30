@@ -1559,7 +1559,7 @@ describe("publishing a version", () => {
           sha256: createHash("sha256").update("other: {}\n", "utf8").digest("hex"),
           publishedBy: null,
           publishedAt: clock.toISOString(),
-          collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+          collector: { distribution: "otelcol-contrib", version: "0.166.0" },
         } satisfies PublicationRequest;
         expect((await opamp.client.postPublication(organization.id, takenId, other)).kind).toBe("created");
         hooks.postPublication = (organizationId, _publicationId, publication) =>

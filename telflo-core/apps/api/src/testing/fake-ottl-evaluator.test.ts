@@ -166,7 +166,7 @@ describe("the fake ottl-evaluator's request validation", () => {
   it("answers /health without the secret, with its OTTL version; reset while set down", async () => {
     const response = await fetch(`${fake.url}/health`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: "ok", ottlVersion: "v0.162.0" });
+    expect(await response.json()).toEqual({ status: "ok", ottlVersion: "v0.166.0" });
 
     fake.setHealth("down");
     try {
@@ -188,7 +188,7 @@ describe("the fake ottl-evaluator's answers by the request", () => {
     const body = (await (await evaluate(rules)).json()) as { ottlVersion: string; results: Array<Record<string, unknown>> };
 
     expect(body).toEqual({
-      ottlVersion: "v0.162.0",
+      ottlVersion: "v0.166.0",
       results: rules.map((rule) => ({ id: rule.id, passed: true, error: null, advisory: null, detail: null })),
     });
   });
@@ -269,7 +269,7 @@ describe("the fake ottl-evaluator's answers by the request", () => {
   it("validates: valid by default; an `invalid` marker's field and words; a context its signal doesn't allow, in the evaluator's words", async () => {
     expect(await (await validate({ kind: "contains_regex", target: "stderr", pattern: "ERROR" })).json()).toEqual({
       valid: true,
-      ottlVersion: "v0.162.0",
+      ottlVersion: "v0.166.0",
     });
     const { id: _id, ...rule } = ottl("true", { context: "datapoint", expression: `"${fakeOttlEvaluatorMarker("invalid")}"`, quantifier: "distinct" });
     expect(await (await validate(rule, "logs")).json()).toEqual({
@@ -278,7 +278,7 @@ describe("the fake ottl-evaluator's answers by the request", () => {
         { field: "ottl.context", message: 'A logs rule can\'t use the "datapoint" context: use log, resource or scope.' },
         { field: "ottl.expression", message: expect.stringMatching(/^OTTL syntax error: /) },
       ],
-      ottlVersion: "v0.162.0",
+      ottlVersion: "v0.166.0",
     });
   });
 });
@@ -310,7 +310,7 @@ describe("the fake ottl-evaluator's lint", () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      ottlVersion: "v0.162.0",
+      ottlVersion: "v0.166.0",
       items: [
         { kind: "condition", index: 0, valid: false, error: expect.stringMatching(/^OTTL syntax error: /) },
         { kind: "statement", index: 0, valid: false, error: 'OTTL syntax error: undefined function "convert_sum_to_gauge"' },
@@ -335,7 +335,7 @@ describe("the fake ottl-evaluator's lint", () => {
     fake.nextFault("duplicate_result");
     expect(await kindsOf()).toEqual(["condition:0", "condition:0"]);
     fake.nextFault("malformed_reply");
-    expect(await (await lint({ context: "log", conditions: ["true"] })).json()).toEqual({ ottlVersion: "v0.162.0", items: [{ kind: "condition", index: 0 }] });
+    expect(await (await lint({ context: "log", conditions: ["true"] })).json()).toEqual({ ottlVersion: "v0.166.0", items: [{ kind: "condition", index: 0 }] });
     expect(fake.takeViolations()).toEqual([expect.stringContaining("lint reply 200 body")]);
     fake.nextFault("evaluator_busy");
     expect((await lint({ context: "log", conditions: ["true"] })).status).toBe(503);

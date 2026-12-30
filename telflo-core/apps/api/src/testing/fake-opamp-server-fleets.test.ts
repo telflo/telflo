@@ -171,7 +171,7 @@ async function aPublication(
     sha256: sha256(yaml),
     publishedBy: null,
     publishedAt: fields.publishedAt ?? "2026-10-03T14:02:11.000Z",
-    collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.166.0" },
   });
   expect(answer.status).toBe(201);
   return { id, sha256: sha256(yaml), configurationId };
@@ -1662,7 +1662,7 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
     const collector = fake.enrollCollector(organizationId, created.fleet.id, {
       name: "edge-01",
       tokenId: created.tokens.rotate.id,
-      reported: { collectorVersion: "0.162.0", ip: "10.0.0.5", hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
+      reported: { collectorVersion: "0.166.0", ip: "10.0.0.5", hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
     });
     fake.setCollectorState(organizationId, collector.id, {
       served: { kind: "publication", id: publication.id, at: new Date(BASE + 1) },
@@ -1685,7 +1685,7 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
       resolution: null,
       served: { kind: "publication", id: publication.id, sha256: publication.sha256, at: at(1) },
       effective: { sha256: publication.sha256, status: "applied", error: null, at: at(2), publication: expect.objectContaining({ id: publication.id }) },
-      reported: { collectorVersion: "0.162.0", ip: null, hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
+      reported: { collectorVersion: "0.166.0", ip: null, hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
       enrollmentTokenId: created.tokens.rotate.id,
       lastSeenAt: at(3),
       liveness: "online",
@@ -2286,12 +2286,12 @@ describe("the fleet model's helpers", () => {
     expect((await read()).effective?.error).toBe("\uFFFD");
 
     fake.setCollectorState(world.organizationId, world.collectorId, {
-      reported: { collectorVersion: "0.162.0", ip: " 10.0.0.1\u00a0", hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
+      reported: { collectorVersion: "0.166.0", ip: " 10.0.0.1\u00a0", hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
     });
     fake.setCollectorState(world.organizationId, world.collectorId, {
       reported: { collectorVersion: "v".repeat(201), ip: "1".repeat(101), hostIp: "\u3000", attributes: { a: "\u0000" } },
     });
-    expect((await read()).reported).toEqual({ collectorVersion: "0.162.0", ip: "10.0.0.1", hostIp: "192.168.1.5", attributes: {} });
+    expect((await read()).reported).toEqual({ collectorVersion: "0.166.0", ip: "10.0.0.1", hostIp: "192.168.1.5", attributes: {} });
     // A collector version trimmed of Go's spaces, as stringAttribute trims it; spaces only leave it as stored.
     fake.setCollectorState(world.organizationId, world.collectorId, { reported: { collectorVersion: "\u3000 0.163.0\t\n" } });
     expect((await read()).reported.collectorVersion).toBe("0.163.0");

@@ -17,7 +17,7 @@ import pytest
 
 from app.catalog import binary_path
 from app.runner import _Prepared, _prepare
-from tests.binary_support import BINARY_DIR, OFFERED, check, expected_versions, held
+from tests.binary_support import BINARY_DIR, OFFERED, check, errors_match, expected_versions, held, unknown_detector
 
 pytestmark = pytest.mark.binary
 
@@ -58,7 +58,7 @@ def test_the_expected_versions_are_read_as_the_build_argument_is() -> None:
     assert expected_versions("") == []
     assert expected_versions("all") == OFFERED
     assert expected_versions("default") in ([version] for version in OFFERED)
-    assert expected_versions(" 0.161.0, 0.162.0 ") == ["0.161.0", "0.162.0"]
+    assert expected_versions(" 0.165.0, 0.166.0 ") == ["0.165.0", "0.166.0"]
 
 
 _check = check
@@ -244,13 +244,17 @@ async def test_a_build_error_root_path_masked_surfaces_with_its_requirement(vers
     result = await _check(version, ROOT_PATH_MASKING)
 
     assert result.valid is False
-    assert result.errors == [
-        {
-            "message": 'failed to create "resourcedetection" processor, in pipeline "metrics": '
-            "invalid detector key: no_such_detector",
-            "componentPath": "processors::resourcedetection",
-        }
-    ]
+    assert errors_match(
+        result.errors,
+        [
+            {
+                "message": unknown_detector(
+                    'failed to create "resourcedetection" processor, in pipeline "metrics": ', "no_such_detector", version
+                ),
+                "componentPath": "processors::resourcedetection",
+            }
+        ],
+    ), result.errors
     assert [(r["category"], r["title"]) for r in result.requirements] == [
         ("host_filesystem", "Mount the host filesystem at /nonexistent-root")
     ]
@@ -465,13 +469,17 @@ async def test_past_the_cap_a_masked_build_error_still_surfaces(version: str, st
 
     _private(result)
     assert result.valid is False
-    assert result.errors == [
-        {
-            "message": 'failed to create "resourcedetection" processor, in pipeline "metrics": '
-            "invalid detector key: no_such_detector",
-            "componentPath": "processors::resourcedetection",
-        }
-    ]
+    assert errors_match(
+        result.errors,
+        [
+            {
+                "message": unknown_detector(
+                    'failed to create "resourcedetection" processor, in pipeline "metrics": ', "no_such_detector", version
+                ),
+                "componentPath": "processors::resourcedetection",
+            }
+        ],
+    ), result.errors
     categories = {r["category"] for r in result.requirements}
     assert categories == ({"directory", "host_filesystem"} if root_path else {"directory"})
 

@@ -21,8 +21,13 @@ export const CONFIG_ROLLBACK_LABELS: Record<FleetConfigRollback, string> = {
   supervisor_rollback: "Supervisor rolls back",
 };
 
-/** The first collector version whose supervisor can roll back itself, on a Linux install. */
-export const SUPERVISOR_ROLLBACK_LINUX_FLOOR = "0.157.0";
+/**
+ * The first collector version whose supervisor can roll back itself, on a
+ * Linux install, with Telflo's supervisor configuration: before 0.161.0 the
+ * supervisor reports no configuration status and keeps no last working
+ * configuration without reports_remote_config, which Telflo never sets.
+ */
+export const SUPERVISOR_ROLLBACK_LINUX_FLOOR = "0.161.0";
 
 /**
  * The first collector version whose image carries the entrypoint that writes

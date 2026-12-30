@@ -858,7 +858,7 @@ describe("Play one, a definition's Run test", () => {
     await user.click(within(cardSync("zq-smoke-tests")).getByRole("button", { name: "Run test" }));
 
     await waitFor(() => expect(screen.getByRole("tab", { name: "Tests" })).toHaveAttribute("aria-selected", "true"));
-    expect(queue.mock.calls).toEqual([[GROUP_ID, MINE.id, VERSION.id, { definitionId: DEFINITION.id, yaml: YAML, collectorVersion: "0.162.0" }]]);
+    expect(queue.mock.calls).toEqual([[GROUP_ID, MINE.id, VERSION.id, { definitionId: DEFINITION.id, yaml: YAML, collectorVersion: "0.166.0" }]]);
     // The question's head is the definition's own input's.
     expect(head).toHaveBeenCalledWith(...TARGET, SUITE.id, DEFINITION.id, { signal: expect.any(AbortSignal) });
     await waitFor(() => expect(document.activeElement).toBe(selectedRow()));
@@ -888,7 +888,7 @@ describe("Play one, a definition's Run test", () => {
     await user.click(within(await screen.findByRole("dialog", { name: "Fixture may not match the receiver" })).getByRole("button", { name: "Run Anyway" }));
 
     await waitFor(() => expect(queue).toHaveBeenCalledOnce());
-    expect(queue.mock.calls[0]![3]).toEqual({ definitionId: DEFINITION.id, yaml: YAML, collectorVersion: "0.162.0" });
+    expect(queue.mock.calls[0]![3]).toEqual({ definitionId: DEFINITION.id, yaml: YAML, collectorVersion: "0.166.0" });
     await waitFor(() => expect(screen.getByRole("tab", { name: "Tests" })).toHaveAttribute("aria-selected", "true"));
     await waitFor(() => expect(document.activeElement).toBe(selectedRow()));
   });
@@ -929,7 +929,7 @@ describe("Play one, a definition's Run test", () => {
     await waitFor(() => expect(queue).toHaveBeenCalledOnce());
     await waitFor(() => expect(isHeld()).toBe(true));
     expect(head).toHaveBeenCalledOnce();
-    expect(queue.mock.calls[0]![3]).toEqual({ definitionId: DEFINITION.id, yaml: YAML, collectorVersion: "0.162.0" });
+    expect(queue.mock.calls[0]![3]).toEqual({ definitionId: DEFINITION.id, yaml: YAML, collectorVersion: "0.166.0" });
   });
 
   it("drops the question when its head answers after the version changed: no question, nothing queued, the hold released", async () => {
@@ -1045,7 +1045,7 @@ describe("Play all from a card", () => {
     await waitFor(() => expect(screen.getByRole("tab", { name: "Tests" })).toHaveAttribute("aria-selected", "true"));
     await waitFor(() => expect(queue).toHaveBeenCalledTimes(3));
     expect(queue.mock.calls.map((call) => call[3])).toEqual(
-      [DEFINITION, SECOND_DEFINITION, THIRD_DEFINITION].map((definition) => ({ definitionId: definition.id, yaml: YAML, collectorVersion: "0.162.0" })),
+      [DEFINITION, SECOND_DEFINITION, THIRD_DEFINITION].map((definition) => ({ definitionId: definition.id, yaml: YAML, collectorVersion: "0.166.0" })),
     );
     // No fixture-shape question for a Play all.
     expect(head).not.toHaveBeenCalled();

@@ -38,7 +38,7 @@ def test_a_signal_is_reported_as_128_plus_n(returncode: int, expected: int) -> N
 
 async def test_a_sigkilled_collector_is_invalid_with_its_message(binary_dir: Path) -> None:
     """A crash's empty stderr is never no errors and valid."""
-    binary = write_collector(binary_dir, "0.162.0", "kill -9 $$\n")
+    binary = write_collector(binary_dir, "0.166.0", "kill -9 $$\n")
 
     result = await _check(binary, YAML)
 
@@ -50,7 +50,7 @@ async def test_a_sigkilled_collector_is_invalid_with_its_message(binary_dir: Pat
 
 
 async def test_a_non_zero_exit_with_no_output_is_invalid(binary_dir: Path) -> None:
-    binary = write_collector(binary_dir, "0.162.0", "exit 3\n")
+    binary = write_collector(binary_dir, "0.166.0", "exit 3\n")
 
     result = await _check(binary, YAML)
 
@@ -63,7 +63,7 @@ async def test_a_non_zero_exit_whose_output_names_no_error_is_invalid(binary_dir
     valid, and none of it reaches the answer."""
     binary = write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         "echo '2026-10-06T10:00:00.000Z\tinfo\tsomething printed' >&2\nexit 1\n",
     )
 
@@ -76,7 +76,7 @@ async def test_a_non_zero_exit_whose_output_names_no_error_is_invalid(binary_dir
 async def test_a_go_panic_is_invalid_with_the_stopped_message(binary_dir: Path) -> None:
     binary = write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         "echo 'panic: runtime error: index out of range' >&2\necho 'goroutine 1 [running]:' >&2\nexit 2\n",
     )
 
@@ -87,7 +87,7 @@ async def test_a_go_panic_is_invalid_with_the_stopped_message(binary_dir: Path) 
 
 
 async def test_a_collector_past_the_time_limit_is_killed_and_reported(binary_dir: Path) -> None:
-    binary = write_collector(binary_dir, "0.162.0", "exec sleep 30\n")
+    binary = write_collector(binary_dir, "0.166.0", "exec sleep 30\n")
 
     # A hang guard, not a timing assertion: if the collector past its limit
     # were not killed, the check would hold the slot's task and `_check`
@@ -107,7 +107,7 @@ async def test_a_failure_that_is_only_requirements_is_valid_with_them(binary_dir
     requirement means a valid configuration with a checklist."""
     binary = write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         "echo 'Error: extensions::file_storage: directory must exist: stat /var/lib/otel: "
         "no such file or directory. You can enable the create_directory option to automatically create it' >&2\n"
         "exit 1\n",
@@ -123,7 +123,7 @@ async def test_a_failure_that_is_only_requirements_is_valid_with_them(binary_dir
 async def test_an_error_and_a_requirement_on_one_line_is_invalid(binary_dir: Path) -> None:
     binary = write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         "echo 'Error: receivers::otlp: must specify at least one protocol; extensions::file_storage: "
         "directory must exist: stat /var/lib/otel: no such file or directory' >&2\nexit 1\n",
     )
@@ -144,7 +144,7 @@ async def test_the_collector_never_sees_the_validators_secret(
     monkeypatch.setenv("OTELCOL_VALIDATOR_SECRETS_PREVIOUS", "previous-" + SECRET)
     binary = write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         'printf "Error: exporters::otlp: secret=%s\\n" "$OTELCOL_VALIDATOR_SECRET" >&2\n'
         "env | sed 's/^/exporters::otlp: env /' >&2\nexit 1\n",
     )
@@ -160,7 +160,7 @@ async def test_the_collector_never_sees_the_validators_secret(
 async def test_a_file_provider_never_reaches_the_collector(binary_dir: Path) -> None:
     """The collector echoes the file it was given: no `${file:` survives,
     whatever the dollar run (the neutralization)."""
-    binary = write_collector(binary_dir, "0.162.0", 'sed "s/^/Error: /" "${2#--config=}" >&2\nexit 1\n')
+    binary = write_collector(binary_dir, "0.166.0", 'sed "s/^/Error: /" "${2#--config=}" >&2\nexit 1\n')
     text = (
         "exporters:\n"
         "  otlp:\n"
@@ -181,7 +181,7 @@ async def test_a_file_provider_never_reaches_the_collector(binary_dir: Path) -> 
 
 
 async def test_the_collector_is_run_without_a_shell_on_a_temporary_file_it_cannot_keep(binary_dir: Path) -> None:
-    binary = write_collector(binary_dir, "0.162.0", 'echo "Error: $# $1 $2" >&2\nexit 1\n')
+    binary = write_collector(binary_dir, "0.166.0", 'echo "Error: $# $1 $2" >&2\nexit 1\n')
 
     result = await _check(binary, YAML)
 
@@ -195,7 +195,7 @@ async def test_the_collector_is_run_without_a_shell_on_a_temporary_file_it_canno
 async def test_a_tail_sampling_policy_without_conditions_is_an_error_even_when_validate_passes(
     binary_dir: Path,
 ) -> None:
-    binary = write_collector(binary_dir, "0.162.0", "exit 0\n")
+    binary = write_collector(binary_dir, "0.166.0", "exit 0\n")
     text = (
         "processors:\n"
         "  tail_sampling:\n"
@@ -218,7 +218,7 @@ async def test_a_tail_sampling_policy_without_conditions_is_an_error_even_when_v
 
 
 async def test_the_texts_requirements_reach_the_answer(binary_dir: Path) -> None:
-    binary = write_collector(binary_dir, "0.162.0", "exit 0\n")
+    binary = write_collector(binary_dir, "0.166.0", "exit 0\n")
     text = (
         "receivers:\n"
         "  otlp:\n"
@@ -261,7 +261,7 @@ async def test_a_key_named_like_a_requirement_is_an_error_end_to_end(binary_dir:
         "echo-invalid-key"
     ]
     stderr = case["runs"]["0.162.0"]["stderr"]
-    binary = write_collector(binary_dir, "0.162.0", f"printf '%s' {shlex.quote(stderr)} >&2\nexit 1\n")
+    binary = write_collector(binary_dir, "0.166.0", f"printf '%s' {shlex.quote(stderr)} >&2\nexit 1\n")
 
     result = await _check(binary, case["yaml"])
 
@@ -316,7 +316,7 @@ def test_a_cancelled_check_kills_and_reaps_its_collector_before_it_lets_go(
     config_file = tmp_path / "collector.config"
     binary = write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         f'echo "${{2#--config=}}" > {config_file}\necho $$ > {pid_file}.part\n'
         f"mv {pid_file}.part {pid_file}\nexec sleep 30\n",
     )

@@ -65,13 +65,13 @@ import {
 
 /** Collector versions a request may not name: not `major.minor.patch` in ASCII digits. */
 const COLLECTOR_VERSIONS_REFUSED: Array<[string, unknown]> = [
-  ["a v prefix", "v0.162.0"],
+  ["a v prefix", "v0.166.0"],
   ["two parts", "0.162"],
-  ["a pre-release suffix", "0.162.0-rc.1"],
+  ["a pre-release suffix", "0.166.0-rc.1"],
   ["Arabic-Indic digits", "٠.١٦٢.٠"],
   ["''", ""],
   ["65 characters", `0.0.${"1".repeat(61)}`],
-  ["U+0000", "0.162.0\u0000"],
+  ["U+0000", "0.166.0\u0000"],
   ["null", null],
   ["a number", 0.162],
 ];
@@ -244,7 +244,7 @@ describe("CreateConfigurationRequestSchema from a flow", () => {
     collectorDistribution: "otelcol-contrib",
     yamlContent,
     ...graph,
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
     sourceFlowSlug: "pii-redaction-gateway",
   };
 
@@ -285,10 +285,10 @@ describe("CreateConfigurationRequestSchema from a flow", () => {
   });
 
   it("accepts the collector version and the slug each without the content, or the other", () => {
-    expect(CreateConfigurationRequestSchema.parse({ name: "Gateway", collectorVersion: "0.161.0" })).toEqual({
+    expect(CreateConfigurationRequestSchema.parse({ name: "Gateway", collectorVersion: "0.165.0" })).toEqual({
       name: "Gateway",
       description: "",
-      collectorVersion: "0.161.0",
+      collectorVersion: "0.165.0",
     });
     expect(CreateConfigurationRequestSchema.parse({ name: "Gateway", sourceFlowSlug: "a" })).toEqual({
       name: "Gateway",
@@ -490,7 +490,7 @@ describe("ConfigurationVersionSchema", () => {
     updatedAt: "2026-09-28T09:15:00.000Z",
     publishedAt: "2026-09-28T10:00:00.000Z",
     publishedBy: { userId: "6f3d8b2c-9e40-4d7f-b0c1-2a3b4c5d6e7f", email: "publisher@example.com" },
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
     collectorVersionDeprecated: false,
     collectorVersionDeprecatedNote: null,
   };
@@ -556,7 +556,7 @@ describe("ConfigurationVersionSchema", () => {
 
   it("carries its collector version and whether the catalog deprecated it since, with the catalog's note", () => {
     expect(ConfigurationVersionSummarySchema.parse(summary)).toMatchObject({
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       collectorVersionDeprecated: false,
       collectorVersionDeprecatedNote: null,
     });
@@ -564,7 +564,7 @@ describe("ConfigurationVersionSchema", () => {
       ...summary,
       collectorVersion: "0.155.0",
       collectorVersionDeprecated: true,
-      collectorVersionDeprecatedNote: "Retired: upgrade to 0.162.0.",
+      collectorVersionDeprecatedNote: "Retired: upgrade to 0.166.0.",
     };
     expect(ConfigurationVersionSummarySchema.parse(deprecated)).toEqual(deprecated);
     expect(ConfigurationVersionSchema.safeParse({ ...version, ...deprecated }).success).toBe(true);
@@ -769,9 +769,9 @@ describe("CreateConfigurationVersionRequestSchema", () => {
   });
 
   it("accepts a collector version, left out meaning the source's", () => {
-    expect(CreateConfigurationVersionRequestSchema.parse({ ...request, collectorVersion: "0.161.0" })).toEqual({
+    expect(CreateConfigurationVersionRequestSchema.parse({ ...request, collectorVersion: "0.165.0" })).toEqual({
       ...request,
-      collectorVersion: "0.161.0",
+      collectorVersion: "0.165.0",
     });
     expect(CreateConfigurationVersionRequestSchema.parse(request)).not.toHaveProperty("collectorVersion");
   });
@@ -934,8 +934,8 @@ describe("SaveConfigurationVersionRequestSchema", () => {
 
   it("accepts a collector version, left out meaning the one stored", () => {
     expect(
-      SaveConfigurationVersionRequestSchema.parse({ yamlContent: "", ...EMPTY_GRAPH, collectorVersion: "0.161.0" }),
-    ).toEqual({ yamlContent: "", ...EMPTY_GRAPH, collectorVersion: "0.161.0" });
+      SaveConfigurationVersionRequestSchema.parse({ yamlContent: "", ...EMPTY_GRAPH, collectorVersion: "0.165.0" }),
+    ).toEqual({ yamlContent: "", ...EMPTY_GRAPH, collectorVersion: "0.165.0" });
     expect(SaveConfigurationVersionRequestSchema.parse({ yamlContent: "", ...EMPTY_GRAPH })).not.toHaveProperty(
       "collectorVersion",
     );
@@ -1107,8 +1107,8 @@ describe("a version's validation", () => {
         yaml: "receivers: {}\n",
       });
       expect(
-        ValidateConfigurationVersionRequestSchema.parse({ yaml: "receivers: {}\n", collectorVersion: "0.162.0" }),
-      ).toEqual({ yaml: "receivers: {}\n", collectorVersion: "0.162.0" });
+        ValidateConfigurationVersionRequestSchema.parse({ yaml: "receivers: {}\n", collectorVersion: "0.166.0" }),
+      ).toEqual({ yaml: "receivers: {}\n", collectorVersion: "0.166.0" });
     });
 
     it("keeps the text exactly as sent: not trimmed, its line endings as they are", () => {
@@ -1154,7 +1154,7 @@ describe("a version's validation", () => {
 
     it("refuses a missing text, a collector version that isn't major.minor.patch, and null", () => {
       expect(ValidateConfigurationVersionRequestSchema.safeParse({}).success).toBe(false);
-      for (const collectorVersion of ["0.162", "v0.162.0", "latest", "", null, 162]) {
+      for (const collectorVersion of ["0.162", "v0.166.0", "latest", "", null, 162]) {
         expect(ValidateConfigurationVersionRequestSchema.safeParse({ yaml: "a: 1\n", collectorVersion }).success).toBe(false);
       }
     });
@@ -1163,7 +1163,7 @@ describe("a version's validation", () => {
       expect(
         ValidateConfigurationVersionRequestSchema.safeParse({ yaml: "a: 1\n", distribution: "otelcol-contrib" }).success,
       ).toBe(false);
-      expect(ValidateConfigurationVersionRequestSchema.safeParse({ yaml: "a: 1\n", version: "0.162.0" }).success).toBe(
+      expect(ValidateConfigurationVersionRequestSchema.safeParse({ yaml: "a: 1\n", version: "0.166.0" }).success).toBe(
         false,
       );
     });
@@ -1172,7 +1172,7 @@ describe("a version's validation", () => {
   describe("ConfigurationValidationResponseSchema", () => {
     const answer = {
       status: "invalid",
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       errors: [{ message: 'unknown type: "nosuch" for id: "nosuch/2"', componentPath: "exporters::nosuch/2" }],
       requirements: [
         {

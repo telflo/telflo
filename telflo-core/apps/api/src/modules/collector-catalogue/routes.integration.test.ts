@@ -125,6 +125,8 @@ describe("the collector catalog, with fixture distributions and deprecated versi
   let passwordHash: string;
   /** Contrib's default version as the tables hold it. */
   let contribDefault: string;
+  /** The newest version Contrib offers (not deprecated), by number. */
+  let contribNewest: string;
 
   beforeAll(async () => {
     databases = openTestDatabases();
@@ -151,7 +153,7 @@ describe("the collector catalog, with fixture distributions and deprecated versi
       deprecated: fields.deprecatedNote !== undefined,
       deprecated_note: fields.deprecatedNote ?? null,
       container_image: `example/${distribution}:${number}`,
-      otelcol_contrib_version: distribution === CONTRIB ? null : "0.162.0",
+      otelcol_contrib_version: distribution === CONTRIB ? null : "0.166.0",
       supported_components: distribution === FIXTURE ? JSON.stringify(FIXTURE_SUPPORTED) : null,
       otelcol_contrib: "{}",
       opamp_supervisor: "{}",
@@ -191,6 +193,19 @@ describe("the collector catalog, with fixture distributions and deprecated versi
         .where("is_default", "=", true)
         .executeTakeFirstOrThrow()
     ).version;
+    const offered = await ownerDb
+      .selectFrom("collector_versions")
+      .select("version")
+      .where("distribution", "=", CONTRIB)
+      .where("deprecated", "=", false)
+      .execute();
+    const byNumber = (version: string) => version.split(".").map(Number);
+    contribNewest = offered
+      .map((row) => row.version)
+      .sort((a, b) => {
+        const [x, y] = [byNumber(a), byNumber(b)];
+        return (y[0]! - x[0]!) || (y[1]! - x[1]!) || (y[2]! - x[2]!);
+      })[0]!;
 
     server = buildServer({
       opampServer: opamp.client,
@@ -396,8 +411,9 @@ describe("the collector catalog, with fixture distributions and deprecated versi
       const offeredContrib = body.distributions[1]!.versions.map((offer) => offer.version);
       expect(offeredContrib).not.toContain(RETIRED);
       expect(offeredContrib).not.toContain(ALSO_RETIRED);
-      expect(offeredContrib[0]).toBe(contribDefault);
-      expect(body.distributions[1]!.versions.filter((offer) => offer.isDefault)).toHaveLength(1);
+      // Newest first by number: the default need not be the newest.
+      expect(offeredContrib[0]).toBe(contribNewest);
+      expect(body.distributions[1]!.versions.filter((offer) => offer.isDefault).map((offer) => offer.version)).toEqual([contribDefault]);
       // Contrib's are the committed catalog's, as the sync wrote them.
       expect(body.distributions[1]!.renamedTypes.length).toBeGreaterThan(0);
       expect(body.distributions[1]!.renamedTypes).toContainEqual({

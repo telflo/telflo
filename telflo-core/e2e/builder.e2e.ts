@@ -441,13 +441,13 @@ test("a node can't be dragged out of its pipeline; moving it, resizing a group a
   await expect(unsavedBadge(page)).toBeHidden();
 });
 
-test("an OTLP exporter dropped on a version pinned to 0.162.0 is written otlp_grpc/2, and saved, keeps its place after a reload", async ({
+test("an OTLP exporter dropped on a version pinned to 0.166.0 is written otlp_grpc/2, and saved, keeps its place after a reload", async ({
   page,
 }) => {
-  await openSeeded(page, STARTER_CONFIGURATION_YAML, "0.162.0");
+  await openSeeded(page, STARTER_CONFIGURATION_YAML, "0.166.0");
   await waitForCanvas(page);
   const traces = await shownNode(page, (await group(page, "Traces").getAttribute("data-id")) ?? "");
-  // The starter's exporters already hold otlp: the drop is numbered after it, in the spelling 0.162.0 knows.
+  // The starter's exporters already hold otlp: the drop is numbered after it, in the spelling 0.166.0 knows.
   const exporter = await dropFromToolbox(page, paletteChip(page, "Exporters", "OTLP"), {
     x: traces.x + traces.width - 260,
     y: traces.y + traces.height - 20,

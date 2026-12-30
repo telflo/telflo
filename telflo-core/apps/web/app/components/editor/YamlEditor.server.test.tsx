@@ -37,7 +37,7 @@ describe("YamlEditor on the server", () => {
   it("setMonacoSchema does nothing: no schema is fetched, then or when initMonaco is called", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("fetched on the server"));
 
-    setMonacoSchema("/schemas/otelcol-contrib/v0.162.0.json");
+    setMonacoSchema("/schemas/otelcol-contrib/v0.166.0.json");
     await expect(initMonaco()).resolves.toBeUndefined();
 
     expect(fetchSpy).not.toHaveBeenCalled();

@@ -22,9 +22,10 @@ release's images, Helm chart and Compose install are on its
   keys, `agent.config_apply_timeout: 30s` and
   `agent.automatic_config_rollback: true`, and the non-identifying
   attribute `telflo.supervisor_rollback: "true"`. The other modes
-  write none of them. The collector version has a floor: 0.157.0 on
-  Linux; 0.163.0 on containers and Kubernetes, the first image built with
-  the entrypoint that reads the mode (`CONFIG_ROLLBACK_MODE`, a name no
+  write none of them. The collector version has a floor: 0.161.0 on
+  Linux, the first supervisor that keeps a last working configuration
+  with Telflo's settings; 0.163.0 on containers and Kubernetes, the first
+  image built with the entrypoint that reads the mode (`CONFIG_ROLLBACK_MODE`, a name no
   group variable can take). An assignment below the floor is refused
   (400), and so is an install below it (409); the pickers and install
   sections show the floors. The supervisor-collector chart is 0.3.0, with
@@ -64,6 +65,42 @@ release's images, Helm chart and Compose install are on its
   create a fleet in "No rollback" mode and move its collectors there.
 - Deleting a configuration no longer deletes its published versions from
   the opamp-server, which 0.4.0 removed the endpoint for.
+- **Collector versions: 0.162.0 to 0.166.0 are offered, and 0.166.0 is the
+  default** (was 0.162.0). Upstream's 0.163.0 has no collector binaries, so
+  that line is 0.163.2. 0.167.0 is skipped: its supervisor's configuration
+  rollback fails. 0.159.0 to 0.161.0 are no longer offered:
+  - **0.159.0 and 0.160.0**: before 0.161.0, Telflo's installs never
+    reported configuration status. Their collectors keep running and
+    sending telemetry, but show Pending pickup and can't roll back.
+  - **0.161.0** works, and is retired to keep the validator and testing
+    images to five collectors.
+
+  Reinstall each collector on 0.159.0 to 0.161.0 on an offered version
+  (publish a version of its configuration on one first). A collector reinstalled with the same
+  identity (its supervisor's storage kept) still reads Pending pickup
+  until it is assigned a configuration that differs, even by a comment:
+  assign a changed configuration after reinstalling, or reinstall with a
+  fresh identity. The published images for 0.159.0 to 0.161.0 stay where
+  they are. 0.162.0's image predates the entrypoint that reads the
+  rollback mode, so "Supervisor rolls back" containers and Kubernetes
+  installs need 0.163.2 or later. A configuration version pinned to a retired version keeps its
+  pin, shown as `(deprecated)`.
+- The 20 built-in flows are pinned to 0.166.0 (they were on 0.162.0, and
+  eight on 0.159.0). A flow whose pin an admin changed keeps it.
+- The basic auth extension is `basic_auth` from 0.166.0 (was
+  `basicauth`): the palette writes the new name on a version pinned at or
+  after it, and the old name still works.
+- The OTTL checks use the OTTL of 0.166.0, `pkg/ottl` v1.5.0 (`pkg/ottl`
+  has its own versions since 0.164.0), so the public API's OTTL lint
+  answers `"ottlVersion": "v1.5.0"`.
+- Upstream changes to know before moving a configuration to a newer
+  version: 0.163.0 refuses a single string where an OTTL function takes a
+  list (`keep_keys(attributes, "x")`); 0.165.0 removes the `transform`
+  processor's `flatten_data` and the Elasticsearch exporter's
+  `mapping::mode`, `retry::max_requests` and `*_dynamic_index`, and
+  refuses again the unknown keys 0.160.0 to 0.164.0 let through in
+  sections with HTTP client settings (resource detection's
+  `client_config`, some Datadog keys).
 
 ### Fixed
 

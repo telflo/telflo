@@ -27,16 +27,16 @@ describe("the collector catalog's binaries", () => {
 
   it("finds a version's binaries by platform, a deprecated one's too, and nothing of an unknown version or distribution", async () => {
     const catalogue = createCollectorCatalogueRepository(db);
-    const found = await catalogue.findVersionBinaries("otelcol-contrib", "0.162.0");
-    expect(found?.version).toBe("0.162.0");
+    const found = await catalogue.findVersionBinaries("otelcol-contrib", "0.166.0");
+    expect(found?.version).toBe("0.166.0");
     expect(found?.otelcolContrib.linux_arm64).toEqual({
-      downloadUrl: `${RELEASES}/v0.162.0/otelcol-contrib_0.162.0_linux_arm64.tar.gz`,
+      downloadUrl: `${RELEASES}/v0.166.0/otelcol-contrib_0.166.0_linux_arm64.tar.gz`,
       sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
-    expect(found?.opampSupervisor.linux_amd64?.downloadUrl).toBe(`${RELEASES}/cmd%2Fopampsupervisor%2Fv0.162.0/opampsupervisor_0.162.0_linux_amd64`);
+    expect(found?.opampSupervisor.linux_amd64?.downloadUrl).toBe(`${RELEASES}/cmd%2Fopampsupervisor%2Fv0.166.0/opampsupervisor_0.166.0_linux_amd64`);
     expect((await catalogue.findVersionBinaries("otelcol-contrib", "0.158.0"))?.version).toBe("0.158.0");
     expect(await catalogue.findVersionBinaries("otelcol-contrib", "9.9.9")).toBeUndefined();
-    expect(await catalogue.findVersionBinaries("no-such-distribution", "0.162.0")).toBeUndefined();
+    expect(await catalogue.findVersionBinaries("no-such-distribution", "0.166.0")).toBeUndefined();
   });
 
   it("lists the offered versions' binaries, newest first by number, never a deprecated one", async () => {

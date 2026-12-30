@@ -30,7 +30,7 @@ def test_a_health_probe_writes_no_access_line(caplog: pytest.LogCaptureFixture, 
 @pytest.mark.parametrize(
     ("method", "path"),
     [
-        ("GET", "/validator/v1/validate/otelcol-contrib/0.162.0"),
+        ("GET", "/validator/v1/validate/otelcol-contrib/0.166.0"),
         ("POST", HEALTH_PATH),
         ("GET", f"{HEALTH_PATH}/"),
         ("GET", f"{HEALTH_PATH}x?x=1"),

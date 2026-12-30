@@ -206,7 +206,7 @@ describe("CollectorDetailsDialog's rows", () => {
     expect(rowValue("Target Version")).toHaveTextContent(/^checkout-otel @v4$/);
     expect(rowValue("Effective Version")).toHaveTextContent(/^checkout-otel @v4Running its target version\.$/);
     expect(rowValue("Applied")).toHaveTextContent("Applied 59 minutes ago");
-    expect(rowValue("Collector")).toHaveTextContent("v0.162.0");
+    expect(rowValue("Collector")).toHaveTextContent("v0.166.0");
     expect(rowValue("Error")).toHaveTextContent(/^—$/);
     // How long ago and the full time, no dot and no window (the liveness is Status's).
     expect(rowValue("Last Seen")).toHaveTextContent(new RegExp(`^5 seconds ago${formatDateTime("2026-10-14T09:59:55.000Z")}$`));
@@ -231,7 +231,7 @@ describe("CollectorDetailsDialog's rows", () => {
     [{ ip: null, hostIp: null }, "—"],
   ])("shows the address %o as %s", async (addresses, shown) => {
     api.getCollector.mockReturnValue(new Promise(() => undefined));
-    renderDetails(collector({ reported: { collectorVersion: "0.162.0", attributes: null, ...addresses } }));
+    renderDetails(collector({ reported: { collectorVersion: "0.166.0", attributes: null, ...addresses } }));
     await settled();
     expect(rowValue("IP Address")).toHaveTextContent(shown);
   });
@@ -863,7 +863,7 @@ describe("CollectorDetailsDialog's privacy", () => {
       pin: { kind: "version", versionId: version.versionId, publishedVersionId: PUBLISHED_VERSION_ID, version },
       resolution: { from: "pinnedVersion", publishedVersionId: PUBLISHED_VERSION_ID, sha256: sha256Of("a"), version },
       effective: { sha256: sha256Of("b"), status: "failed", error: errorText, at: "2026-10-14T09:58:00.000Z", publishedVersionId: null, version: null },
-      reported: { collectorVersion: "0.162.0", ip: address, hostIp: null, attributes: { [attributeKey]: attributeValue } },
+      reported: { collectorVersion: "0.166.0", ip: address, hostIp: null, attributes: { [attributeKey]: attributeValue } },
     });
     api.getCollector.mockResolvedValue(row);
     api.getCollectorErrors.mockResolvedValue({ errors: [collectorError({ message: errorText })], nextCursor: null });

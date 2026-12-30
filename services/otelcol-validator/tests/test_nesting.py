@@ -76,7 +76,7 @@ def test_too_deep_answers_invalid_through_the_api_without_the_collector(
     binary_dir: Path, tmp_path: Path, shape, depth: int
 ) -> None:
     marker = tmp_path / "collector-ran"
-    write_collector(binary_dir, "0.162.0", f"touch {marker}\nexit 0\n")
+    write_collector(binary_dir, "0.166.0", f"touch {marker}\nexit 0\n")
     text = shape(depth)
     assert len(text) <= 262_144
     with TestClient(create_app(make_settings(binary_dir))) as client:
@@ -88,7 +88,7 @@ def test_too_deep_answers_invalid_through_the_api_without_the_collector(
         "errors": [{"message": "The configuration nests too deeply.", "componentPath": None}],
         "requirements": [],
         "distribution": "otelcol-contrib",
-        "version": "0.162.0",
+        "version": "0.166.0",
     }
     assert not marker.exists()
 
@@ -96,7 +96,7 @@ def test_too_deep_answers_invalid_through_the_api_without_the_collector(
 @pytest.mark.parametrize("shape", [flow, block], ids=["flow", "block"])
 async def test_at_the_bound_the_collector_judges(binary_dir: Path, tmp_path: Path, shape) -> None:
     marker = tmp_path / "collector-ran"
-    binary = write_collector(binary_dir, "0.162.0", f"touch {marker}\nexit 0\n")
+    binary = write_collector(binary_dir, "0.166.0", f"touch {marker}\nexit 0\n")
 
     result = await runner.check_text(binary, shape(MAX_DEPTH), timeout_seconds=10)
 
@@ -138,7 +138,7 @@ def test_an_alias_chain_answers_invalid_through_the_api_without_the_collector(
     binary_dir: Path, tmp_path: Path
 ) -> None:
     marker = tmp_path / "collector-ran"
-    write_collector(binary_dir, "0.162.0", f"touch {marker}\nexit 0\n")
+    write_collector(binary_dir, "0.166.0", f"touch {marker}\nexit 0\n")
     with TestClient(create_app(make_settings(binary_dir))) as client:
         resp = client.post(VALIDATE_URL, json={"yaml": alias_chain(40)}, headers=auth_headers())
 

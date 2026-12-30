@@ -135,7 +135,7 @@ paths:
                         description: This configuration references EXPORT_URL via ${env:EXPORT_URL}. Set it in your deployment environment before starting the collector, or provide a default with ${env:EXPORT_URL:-fallback}.
                         componentPath: null
                     distribution: otelcol-contrib
-                    version: 0.162.0
+                    version: 0.166.0
                 invalid:
                   value:
                     valid: false
@@ -144,7 +144,7 @@ paths:
                         componentPath: exporters::nosuchexporter/2
                     requirements: []
                     distribution: otelcol-contrib
-                    version: 0.162.0
+                    version: 0.166.0
         "400":
           description: The path or the body is malformed.
           content:

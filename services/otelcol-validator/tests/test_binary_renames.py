@@ -69,6 +69,7 @@ CONFIGURATIONS: dict[tuple[str, str], tuple[str, str]] = {
     ("exporter", "otlphttp"): ("traces", "endpoint: http://localhost:4318"),
     ("exporter", "prometheusremotewrite"): ("metrics", "endpoint: http://localhost:9090/api/v1/write"),
     ("connector", "spanmetrics"): ("traces", "{}"),
+    ("extension", "basicauth"): ("traces", "client_auth:\n      username: u\n      password: p"),
 }
 
 OTLP_RECEIVER = "receivers:\n  otlp:\n    protocols:\n      grpc:\n"
@@ -97,6 +98,11 @@ def configuration(kind: str, name: str, signal: str, body: str) -> str:
             f"{OTLP_RECEIVER}connectors:\n  {name}:{component}\nexporters:\n  debug:\nservice:\n  pipelines:\n"
             f"    traces:\n      receivers: [otlp]\n      exporters: [{name}]\n"
             f"    metrics:\n      receivers: [{name}]\n      exporters: [debug]\n"
+        )
+    if kind == "extension":
+        return (
+            f"{OTLP_RECEIVER}extensions:\n  {name}:{component}\nexporters:\n  debug:\nservice:\n  extensions: [{name}]\n"
+            f"  pipelines:\n    {signal}:\n      receivers: [otlp]\n      exporters: [debug]\n"
         )
     raise AssertionError(f"no configuration for a {kind}")
 

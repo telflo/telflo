@@ -26,8 +26,8 @@ import { GROUP_ID, MINE, PUBLISHED_FIELDS, versionFixture } from "~/test/configu
 
 const TEXT = "receivers:\n  otlp:\n    protocols:\n      grpc: {}\nexporters:\n  debug: {}\n";
 const TYPED = `${TEXT}# typed\n`;
-const PIN = "0.162.0";
-const OTHER_PIN = "0.161.0";
+const PIN = "0.166.0";
+const OTHER_PIN = "0.165.0";
 const UNAVAILABLE = "Validation is unavailable. Your YAML was not checked — retry shortly.";
 const RATE_LIMITED = "Too many checks in the last minute. Checking again shortly.";
 
@@ -431,11 +431,11 @@ describe("only the newest answer", () => {
     validate.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
 
     act(() => store().setCollectorVersion(OTHER_PIN));
-    act(() => store().setCollectorVersion("0.160.0"));
-    await act(async () => newer.resolve({ ...VALID, collectorVersion: "0.160.0" }));
+    act(() => store().setCollectorVersion("0.164.0"));
+    await act(async () => newer.resolve({ ...VALID, collectorVersion: "0.164.0" }));
     await act(async () => older.resolve({ ...INVALID, collectorVersion: OTHER_PIN }));
 
-    expect(status()).toEqual({ status: "valid", collectorVersion: "0.160.0", requirements: [] });
+    expect(status()).toEqual({ status: "valid", collectorVersion: "0.164.0", requirements: [] });
   });
 
   it("drops an answer for the text before a change, even with nothing newer sent yet", async () => {
@@ -471,12 +471,12 @@ describe("a superseded check is aborted", () => {
     validate.mockImplementation(untilAborted);
 
     act(() => store().setCollectorVersion(OTHER_PIN));
-    act(() => store().setCollectorVersion("0.160.0"));
+    act(() => store().setCollectorVersion("0.164.0"));
     await flush();
 
     expect(sent().slice(1)).toEqual([
       { yaml: TEXT, collectorVersion: OTHER_PIN },
-      { yaml: TEXT, collectorVersion: "0.160.0" },
+      { yaml: TEXT, collectorVersion: "0.164.0" },
     ]);
     expect(signalOf(1)?.aborted).toBe(true);
     expect(signalOf(2)?.aborted).toBe(false);

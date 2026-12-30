@@ -327,7 +327,7 @@ describe("the Templates step", () => {
       signal: "logs",
       durationSeconds: 5,
       yaml: YAML,
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
     });
     expect(readHead).toHaveBeenCalledWith(OTLP_LOGS.id, { signal: expect.any(AbortSignal) });
     expect(useTestingStore.getState().selectedTemplate).toEqual({ id: OTLP_LOGS.id, name: OTLP_LOGS.name });

@@ -46,7 +46,7 @@ const created = (): unknown[] => fake.api.fleets.create.mock.calls.map((call) =>
 
 beforeEach(() => {
   token = `tf_${randomBytes(32).toString("base64url")}`;
-  command = `docker run -e OPAMP_TOKEN='${randomBytes(32).toString("base64url")}' ghcr.io/telflo/telflo/collector:0.162.0`;
+  command = `docker run -e OPAMP_TOKEN='${randomBytes(32).toString("base64url")}' ghcr.io/telflo/telflo/collector:0.166.0`;
   deleteCredentials();
   saveCredentials({ version: 1, server: SERVER, token, kind: "person", tokenName: "laptop", organizationId: ORG });
   fake.api.fleets.listAll.mockResolvedValue([fleet] as never);

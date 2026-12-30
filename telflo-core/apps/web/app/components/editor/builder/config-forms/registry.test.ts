@@ -157,7 +157,7 @@ describe("formFor", () => {
   it("gives the prometheus receiver and exporter each its own form, and prometheus_remote_write the remote write form", () => {
     expect(formFor("receiver", "prometheus")).toBe(PrometheusReceiverForm);
     expect(formFor("exporter", "prometheus")).toBe(PrometheusExporterForm);
-    // exporter/prometheusremotewriteexporter/metadata.yaml:2-3 (v0.162.0): `prometheus_remote_write` is the current type.
+    // exporter/prometheusremotewriteexporter/metadata.yaml:2-3 (v0.166.0): `prometheus_remote_write` is the current type.
     expect(RENAMED_TYPES.exporter.prometheus_remote_write).toBe("prometheusremotewrite");
     expect(formFor("exporter", "prometheus_remote_write")).toBe(PrometheusRemoteWriteExporterForm);
     expect(formFor("exporter", "prometheusremotewrite")).toBe(PrometheusRemoteWriteExporterForm);
@@ -167,7 +167,7 @@ describe("formFor", () => {
   it("gives statsd, cumulativetodelta, metricstransform and groupbyattrs their forms, and the collector's cumulative_to_delta and metrics_transform the palette's", () => {
     expect(formFor("receiver", "statsd")).toBe(StatsdReceiverForm);
     expect(formFor("processor", "statsd")).toBeUndefined();
-    // processor/cumulativetodeltaprocessor/metadata.yaml:2-3 and processor/metricstransformprocessor/metadata.yaml:2-3 (v0.162.0): the current types.
+    // processor/cumulativetodeltaprocessor/metadata.yaml:2-3 and processor/metricstransformprocessor/metadata.yaml:2-3 (v0.166.0): the current types.
     expect(RENAMED_TYPES.processor.cumulative_to_delta).toBe("cumulativetodelta");
     expect(RENAMED_TYPES.processor.metrics_transform).toBe("metricstransform");
     expect(formFor("processor", "cumulative_to_delta")).toBe(CumulativeToDeltaProcessorForm);
@@ -186,7 +186,7 @@ describe("formFor", () => {
     expect(formFor("processor", "probabilistic_sampler")).toBe(ProbabilisticSamplerForm);
     expect(formFor("processor", "span")).toBe(SpanProcessorForm);
     expect(formFor("connector", "spanmetrics")).toBe(SpanmetricsConnectorForm);
-    // connector/spanmetricsconnector/metadata.yaml:1-2 (v0.162.0): `type: span_metrics`, `deprecated_type: spanmetrics`.
+    // connector/spanmetricsconnector/metadata.yaml:1-2 (v0.166.0): `type: span_metrics`, `deprecated_type: spanmetrics`.
     expect(RENAMED_TYPES.connector.span_metrics).toBe("spanmetrics");
     expect(formFor("connector", "span_metrics")).toBe(SpanmetricsConnectorForm);
     expect(findPaletteEntry("connector", paletteSubType("span_metrics", "connector"))?.subType).toBe("spanmetrics");
@@ -197,7 +197,7 @@ describe("formFor", () => {
   it("gives transform and logdedup their forms, and the collector's log_dedup the palette's", () => {
     expect(formFor("processor", "transform")).toBe(TransformProcessorForm);
     expect(formFor("processor", "logdedup")).toBe(LogDedupProcessorForm);
-    // processor/logdedupprocessor/metadata.yaml:2-3 (v0.162.0): `type: log_dedup`, `deprecated_type: logdedup`.
+    // processor/logdedupprocessor/metadata.yaml:2-3 (v0.166.0): `type: log_dedup`, `deprecated_type: logdedup`.
     expect(RENAMED_TYPES.processor.log_dedup).toBe("logdedup");
     expect(formFor("processor", "log_dedup")).toBe(LogDedupProcessorForm);
     expect(findPaletteEntry("processor", paletteSubType("log_dedup", "processor"))?.subType).toBe("logdedup");
@@ -329,7 +329,7 @@ describe("the Kubernetes, host and logs components' forms", () => {
     expect(formFor("receiver", "docker_stats")).toBe(DockerStatsReceiverForm);
   });
 
-  // receiver/filelogreceiver/metadata.yaml:2-3 and fluentforwardreceiver/metadata.yaml:2-3 (v0.162.0):
+  // receiver/filelogreceiver/metadata.yaml:2-3 and fluentforwardreceiver/metadata.yaml:2-3 (v0.166.0):
   // `file_log` and `fluent_forward` are the current types, the palette's their deprecated aliases.
   it("gives the collector's file_log and fluent_forward the logs receivers' forms", () => {
     expect(formFor("receiver", "file_log")).toBe(FilelogReceiverForm);

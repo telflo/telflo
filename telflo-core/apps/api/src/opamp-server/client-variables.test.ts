@@ -49,7 +49,7 @@ async function aPublication(organizationId: string, yaml: string): Promise<strin
     sha256: sha256(yaml),
     publishedBy: null,
     publishedAt: "2026-10-20T09:00:00.000Z",
-    collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.166.0" },
   });
   expect(put.kind).toBe("created");
   return id;

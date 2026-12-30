@@ -1216,7 +1216,7 @@ describe("privacy", () => {
 // ── Dispatch ──
 
 describe("dispatch", () => {
-  it("the collector's host_metrics gets the Hostmetrics form (a deprecated_type at v0.162.0: metadata.yaml:2-3)", () => {
+  it("the collector's host_metrics gets the Hostmetrics form (a deprecated_type at v0.166.0: metadata.yaml:2-3)", () => {
     expect(formFor("receiver", "host_metrics")).toBe(HostmetricsReceiverForm);
     expect(formFor("receiver", "docker_stats")).toBe(DockerStatsReceiverForm);
     const renamed = CORPUS.replace("  hostmetrics:\n", "  host_metrics:\n").replace("receivers: [hostmetrics, docker_stats]", "receivers: [host_metrics, docker_stats]");

@@ -269,7 +269,7 @@ a `docker` stand-in and the real crane: "The publish scripts" below).
 
 To build it locally, for one version the catalog offers and the Docker
 engine's platform, loaded into the local engine:
-`scripts/build-collector-image.sh 0.162.0` (or `--platform linux/amd64` /
+`scripts/build-collector-image.sh 0.166.0` (or `--platform linux/amd64` /
 `linux/arm64`). The script reads the version's URLs and sha256 from
 `catalog/distributions/otelcol-contrib.json`, refuses an unknown or
 deprecated version and any value that isn't the catalog's format, and

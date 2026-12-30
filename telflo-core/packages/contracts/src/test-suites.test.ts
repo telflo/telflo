@@ -52,7 +52,7 @@ describe("the limits", () => {
       pipeline: "logs",
       signal: "logs",
       durationSeconds: 5,
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       queuedByUserId: USER_ID,
       inputName: "app-logs.json",
       errorCode: null,

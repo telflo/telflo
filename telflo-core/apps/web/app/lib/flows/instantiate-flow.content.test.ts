@@ -20,7 +20,7 @@ const CONTENT: ConfigurationContent = {
   yamlContent: "receivers:\n  otlp: {}\n",
   graph: { nodes: [], edges: [], pipelines: [] },
   collectorDistribution: "otelcol-contrib",
-  collectorVersion: "0.161.0",
+  collectorVersion: "0.165.0",
 };
 
 afterEach(() => {

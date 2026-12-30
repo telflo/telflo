@@ -628,22 +628,22 @@ describe("the collector version in a save: the pin follows whoever last picked i
   it("a pick alone marks the editor dirty, and Save sends it with the saved text, then marks it saved", async () => {
     const saveConfigurationVersion = storing();
     useEditorStore.getState().load({ organizationId: GROUP_ID, configuration: MINE, version: VERSION });
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     expect(selectIsDirty(useEditorStore.getState())).toBe(true);
     const { save } = await renderSave();
 
     await expect(save()).resolves.toEqual(SAVED);
 
     const [, , , body] = saveConfigurationVersion.mock.calls[0]!;
-    expect(body).toMatchObject({ yamlContent: SAVED_YAML, collectorVersion: "0.161.0" });
-    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(body).toMatchObject({ yamlContent: SAVED_YAML, collectorVersion: "0.165.0" });
+    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(useEditorStore.getState())).toBe(false);
   });
 
-  it("Ana's stale, untouched tab (a deprecated pin) saves text after Ben picked and saved 0.162.0: no pin is sent, and her picker then shows Ben's, clean", async () => {
+  it("Ana's stale, untouched tab (a deprecated pin) saves text after Ben picked and saved 0.166.0: no pin is sent, and her picker then shows Ben's, clean", async () => {
     // Ben's pick, which the server holds now; Ana's tab never saw it.
     const saveConfigurationVersion = storing({
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       collectorVersionDeprecated: false,
       collectorVersionDeprecatedNote: null,
     });
@@ -657,9 +657,9 @@ describe("the collector version in a save: the pin follows whoever last picked i
     expect(body).not.toHaveProperty("collectorVersion");
     expect(body.yamlContent).toBe(EDITED_YAML);
     expect(useEditorStore.getState()).toMatchObject({
-      collectorVersion: "0.162.0",
-      savedCollectorVersion: "0.162.0",
-      version: { collectorVersion: "0.162.0", collectorVersionDeprecated: false },
+      collectorVersion: "0.166.0",
+      savedCollectorVersion: "0.166.0",
+      version: { collectorVersion: "0.166.0", collectorVersionDeprecated: false },
     });
     expect(selectIsDirty(useEditorStore.getState())).toBe(false);
   });
@@ -679,7 +679,7 @@ describe("the collector version in a save: the pin follows whoever last picked i
   it("a pick back to the saved pin before Save is no pick: none is sent", async () => {
     const saveConfigurationVersion = storing();
     loadAndEdit();
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     useEditorStore.getState().setCollectorVersion(VERSION.collectorVersion);
     const { save } = await renderSave();
 
@@ -691,34 +691,34 @@ describe("the collector version in a save: the pin follows whoever last picked i
   it("marks saved the pin that was sent, so a pick during the save leaves the editor dirty", async () => {
     const { resolve, saveConfigurationVersion } = pendingSave();
     useEditorStore.getState().load({ organizationId: GROUP_ID, configuration: MINE, version: VERSION });
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     const { save } = await renderSave();
 
     const saving = save();
-    act(() => useEditorStore.getState().setCollectorVersion("0.160.0"));
-    resolve({ version: { ...VERSION, collectorVersion: "0.161.0", updatedAt: "2026-10-05T12:00:00.000Z" } });
+    act(() => useEditorStore.getState().setCollectorVersion("0.164.0"));
+    resolve({ version: { ...VERSION, collectorVersion: "0.165.0", updatedAt: "2026-10-05T12:00:00.000Z" } });
 
     await expect(saving).resolves.toEqual(SAVED);
-    expect(saveConfigurationVersion.mock.calls[0]![3].collectorVersion).toBe("0.161.0");
-    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.160.0", savedCollectorVersion: "0.161.0" });
+    expect(saveConfigurationVersion.mock.calls[0]![3].collectorVersion).toBe("0.165.0");
+    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.164.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(useEditorStore.getState())).toBe(true);
   });
 
   it("a pick during the save that picks the old saved pin back stays on screen, unsaved: it counts as a pick", async () => {
     const { resolve, saveConfigurationVersion } = pendingSave();
     useEditorStore.getState().load({ organizationId: GROUP_ID, configuration: MINE, version: VERSION });
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     const { save } = await renderSave();
 
     const saving = save();
     act(() => useEditorStore.getState().setCollectorVersion(VERSION.collectorVersion));
-    resolve({ version: { ...VERSION, collectorVersion: "0.161.0", updatedAt: "2026-10-05T12:00:00.000Z" } });
+    resolve({ version: { ...VERSION, collectorVersion: "0.165.0", updatedAt: "2026-10-05T12:00:00.000Z" } });
 
     await expect(saving).resolves.toEqual(SAVED);
-    expect(saveConfigurationVersion.mock.calls[0]![3].collectorVersion).toBe("0.161.0");
+    expect(saveConfigurationVersion.mock.calls[0]![3].collectorVersion).toBe("0.165.0");
     expect(useEditorStore.getState()).toMatchObject({
       collectorVersion: VERSION.collectorVersion,
-      savedCollectorVersion: "0.161.0",
+      savedCollectorVersion: "0.165.0",
     });
     expect(selectIsDirty(useEditorStore.getState())).toBe(true);
   });
@@ -729,22 +729,22 @@ describe("the collector version in a save: the pin follows whoever last picked i
     const { save } = await renderSave();
 
     const saving = save();
-    act(() => useEditorStore.getState().setCollectorVersion("0.160.0"));
+    act(() => useEditorStore.getState().setCollectorVersion("0.164.0"));
     // A teammate's pin, kept by the server.
-    resolve({ version: { ...VERSION, yamlContent: EDITED_YAML, collectorVersion: "0.161.0", updatedAt: "2026-10-05T12:00:00.000Z" } });
+    resolve({ version: { ...VERSION, yamlContent: EDITED_YAML, collectorVersion: "0.165.0", updatedAt: "2026-10-05T12:00:00.000Z" } });
 
     await expect(saving).resolves.toEqual(SAVED);
     expect(saveConfigurationVersion.mock.calls[0]![3]).not.toHaveProperty("collectorVersion");
-    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.160.0", savedCollectorVersion: "0.161.0" });
+    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.164.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(useEditorStore.getState())).toBe(true);
   });
 
-  it("a stale tab's typed text, no pick, refused because a teammate published 0.160.0: the re-read shows the published pin, the text kept", async () => {
+  it("a stale tab's typed text, no pick, refused because a teammate published 0.164.0: the re-read shows the published pin, the text kept", async () => {
     const saveConfigurationVersion = vi
       .spyOn(apiClient, "saveConfigurationVersion")
       .mockRejectedValue(new ApiError("configuration_version_published", "This version is published and can't be changed."));
     vi.spyOn(apiClient, "getConfigurationVersion").mockResolvedValue(
-      answerFor(MINE, { ...VERSION, ...PUBLISHED_FIELDS, collectorVersion: "0.160.0", updatedAt: "2026-10-04T11:30:00.000Z" }),
+      answerFor(MINE, { ...VERSION, ...PUBLISHED_FIELDS, collectorVersion: "0.164.0", updatedAt: "2026-10-04T11:30:00.000Z" }),
     );
     loadAndEdit();
     const { save } = await renderSave();
@@ -754,11 +754,11 @@ describe("the collector version in a save: the pin follows whoever last picked i
     expect(saveConfigurationVersion.mock.calls[0]![3]).not.toHaveProperty("collectorVersion");
     const state = useEditorStore.getState();
     expect(selectIsVersionPublished(state)).toBe(true);
-    expect(state).toMatchObject({ text: EDITED_YAML, collectorVersion: "0.160.0", savedCollectorVersion: "0.160.0" });
+    expect(state).toMatchObject({ text: EDITED_YAML, collectorVersion: "0.164.0", savedCollectorVersion: "0.164.0" });
     expect(selectIsDirty(state)).toBe(true);
   });
 
-  it("a stale tab that only picked, refused because a teammate published other text and 0.160.0: the re-read shows the teammate's text with the pick, dirty by the pin alone", async () => {
+  it("a stale tab that only picked, refused because a teammate published other text and 0.164.0: the re-read shows the teammate's text with the pick, dirty by the pin alone", async () => {
     const teammateText = `${SAVED_YAML}# Ben's published change\n`;
     const saveConfigurationVersion = vi
       .spyOn(apiClient, "saveConfigurationVersion")
@@ -768,27 +768,27 @@ describe("the collector version in a save: the pin follows whoever last picked i
         ...VERSION,
         ...PUBLISHED_FIELDS,
         yamlContent: teammateText,
-        collectorVersion: "0.160.0",
+        collectorVersion: "0.164.0",
         updatedAt: "2026-10-04T11:30:00.000Z",
       }),
     );
     useEditorStore.getState().load({ organizationId: GROUP_ID, configuration: MINE, version: VERSION });
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     const { save } = await renderSave();
 
     await expect(saveInAct(save)).resolves.toEqual(REFUSED);
 
-    expect(saveConfigurationVersion.mock.calls[0]![3]).toMatchObject({ yamlContent: SAVED_YAML, collectorVersion: "0.161.0" });
+    expect(saveConfigurationVersion.mock.calls[0]![3]).toMatchObject({ yamlContent: SAVED_YAML, collectorVersion: "0.165.0" });
     const state = useEditorStore.getState();
     expect(selectIsVersionPublished(state)).toBe(true);
     expect(state).toMatchObject({
       text: teammateText,
       savedText: teammateText,
-      collectorVersion: "0.161.0",
-      savedCollectorVersion: "0.160.0",
+      collectorVersion: "0.165.0",
+      savedCollectorVersion: "0.164.0",
     });
     expect(selectIsDirty(state)).toBe(true);
-    expect(selectIsDirty({ ...state, collectorVersion: "0.160.0" })).toBe(false);
+    expect(selectIsDirty({ ...state, collectorVersion: "0.164.0" })).toBe(false);
   });
 
   it("a 400 collector_version_unknown (a pick retired since the page read the catalog) says so, and keeps the pick unsaved", async () => {
@@ -797,14 +797,14 @@ describe("the collector version in a save: the pin follows whoever last picked i
     );
     const error = vi.spyOn(toast, "error");
     useEditorStore.getState().load({ organizationId: GROUP_ID, configuration: MINE, version: VERSION });
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     const { save } = await renderSave();
 
     await expect(saveInAct(save)).resolves.toEqual(REFUSED);
 
     expect(error).toHaveBeenCalledWith(COLLECTOR_VERSION_UNAVAILABLE_MESSAGE);
     expect(COLLECTOR_VERSION_UNAVAILABLE_MESSAGE).toBe("That collector version isn't available.");
-    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.162.0" });
+    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.166.0" });
     expect(selectIsDirty(useEditorStore.getState())).toBe(true);
   });
 });

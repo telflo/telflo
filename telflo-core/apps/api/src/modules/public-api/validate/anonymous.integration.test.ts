@@ -143,7 +143,7 @@ describe("POST /api/public/v1/validate/anonymous", () => {
       deprecated: fields.deprecated ?? false,
       deprecated_note: fields.deprecated ? "Retired fixture." : null,
       container_image: `example/${distribution}:${number}`,
-      otelcol_contrib_version: distribution === CONTRIB ? null : "0.162.0",
+      otelcol_contrib_version: distribution === CONTRIB ? null : "0.166.0",
       supported_components: null,
       otelcol_contrib: "{}",
       opamp_supervisor: "{}",

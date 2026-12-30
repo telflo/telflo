@@ -45,8 +45,11 @@ def test_catalog_loads_the_repository_catalogue() -> None:
     it retired is retired."""
     catalog = Catalog.load(DEFAULT_CATALOG_DIR)
 
+    assert catalog.state("otelcol-contrib", "0.166.0") is VersionState.OFFERED
+    assert catalog.state("otelcol-contrib", "0.163.2") is VersionState.OFFERED
     assert catalog.state("otelcol-contrib", "0.162.0") is VersionState.OFFERED
-    assert catalog.state("otelcol-contrib", "0.159.0") is VersionState.OFFERED
+    assert catalog.state("otelcol-contrib", "0.161.0") is VersionState.RETIRED
+    assert catalog.state("otelcol-contrib", "0.159.0") is VersionState.RETIRED
     assert catalog.state("otelcol-contrib", "0.147.0") is VersionState.RETIRED
     assert catalog.state("otelcol-contrib", "9.9.9") is VersionState.UNKNOWN
 
@@ -56,10 +59,10 @@ def test_catalog_ignores_fields_it_does_not_use() -> None:
     reader takes only distribution, version and deprecated."""
     catalog = Catalog.load(CATALOG_DIR)
 
-    assert catalog.state("otelcol-contrib", "0.162.0") is VersionState.OFFERED
+    assert catalog.state("otelcol-contrib", "0.166.0") is VersionState.OFFERED
     assert catalog.state("otelcol-contrib", "0.155.0") is VersionState.RETIRED
     assert catalog.state("clickstack", "2.36.0") is VersionState.UNKNOWN
-    assert catalog.offered_versions("otelcol-contrib") == ["0.162.0", "0.161.0"]
+    assert catalog.offered_versions("otelcol-contrib") == ["0.166.0", "0.165.0"]
 
 
 def test_catalog_refuses_an_unreadable_file(tmp_path: Path) -> None:
@@ -69,7 +72,7 @@ def test_catalog_refuses_an_unreadable_file(tmp_path: Path) -> None:
 
 
 def test_binary_layout_is_telflo_apps(tmp_path: Path) -> None:
-    assert binary_path(tmp_path, "0.162.0") == tmp_path / "v0.162.0" / "otelcol-contrib"
+    assert binary_path(tmp_path, "0.166.0") == tmp_path / "v0.166.0" / "otelcol-contrib"
 
 
 # ---------------------------------------------------------------------------
@@ -86,7 +89,7 @@ def test_validate_contrib_still_returns_expected_shape(client: TestClient) -> No
         "errors": [],
         "requirements": [],
         "distribution": "otelcol-contrib",
-        "version": "0.162.0",
+        "version": "0.166.0",
     }
 
 
@@ -98,8 +101,8 @@ def test_validate_contrib_raises_404_for_unknown_version(client: TestClient) -> 
 
 
 def test_validate_contrib_raises_503_when_binary_missing(client: TestClient) -> None:
-    """0.161.0 is offered by the test catalog but not held."""
-    resp = client.post("/validator/v1/validate/otelcol-contrib/0.161.0", json=BODY, headers=auth_headers())
+    """0.165.0 is offered by the test catalog but not held."""
+    resp = client.post("/validator/v1/validate/otelcol-contrib/0.165.0", json=BODY, headers=auth_headers())
 
     assert resp.status_code == 503
     assert resp.json()["error"]["code"] == "version_unavailable"
@@ -179,7 +182,7 @@ async def test_version_known_but_binary_missing_wins_over_body_issues(binary_dir
     result = await call_asgi(
         app,
         "POST",
-        "/validator/v1/validate/otelcol-contrib/0.161.0",
+        "/validator/v1/validate/otelcol-contrib/0.165.0",
         auth_headers(),
         [b"[]"],
         forbid_body=True,
@@ -219,22 +222,22 @@ def test_new_route_dispatches_otelcol_contrib(binary_dir: Path, tmp_path: Path) 
     """The collector run is the version's own: it records the path it was
     run as (the check runs in a child process, so nothing is stubbed)."""
     seen = tmp_path / "ran-as"
-    write_collector(binary_dir, "0.162.0", f'echo "$0" > {seen}\nexit 0\n')
+    write_collector(binary_dir, "0.166.0", f'echo "$0" > {seen}\nexit 0\n')
     with TestClient(create_app(make_settings(binary_dir))) as client:
         resp = client.post(VALIDATE_URL, json=BODY, headers=auth_headers())
 
     assert resp.status_code == 200
     body = resp.json()
-    assert body["version"] == "0.162.0"
+    assert body["version"] == "0.166.0"
     assert body["distribution"] == "otelcol-contrib"
     assert body["valid"] is True
-    assert Path(seen.read_text().strip()) == binary_dir / "v0.162.0" / "otelcol-contrib"
+    assert Path(seen.read_text().strip()) == binary_dir / "v0.166.0" / "otelcol-contrib"
 
 
 def test_legacy_route_is_not_ported(client: TestClient) -> None:
     """There is no contrib-only `/validate/{version}`: it answers 404 like
     any path no route has."""
-    resp = client.post("/validator/v1/validate/0.162.0", json=BODY, headers=auth_headers())
+    resp = client.post("/validator/v1/validate/0.166.0", json=BODY, headers=auth_headers())
 
     assert resp.status_code == 404
     assert resp.json()["error"]["code"] == "not_found"

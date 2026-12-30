@@ -3,4 +3,4 @@ name: supervisor-collector
 description: The Telflo platform's OpAMP-supervised OpenTelemetry collector for Kubernetes fleets.
 type: application
 version: 0.3.0
-appVersion: "0.162.0"
+appVersion: "0.166.0"

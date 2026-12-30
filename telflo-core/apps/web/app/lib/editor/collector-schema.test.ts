@@ -18,8 +18,8 @@ import {
 
 const CATALOGUE: Record<string, readonly SchemaCatalogueVersion[]> = {
   "otelcol-contrib": [
-    { version: "0.162.0", deprecated: false },
-    { version: "0.161.0", deprecated: false },
+    { version: "0.166.0", deprecated: false },
+    { version: "0.165.0", deprecated: false },
     { version: "0.158.0", deprecated: true },
   ],
   "grafana-alloy": [{ version: "1.0.0", deprecated: false }],
@@ -27,13 +27,13 @@ const CATALOGUE: Record<string, readonly SchemaCatalogueVersion[]> = {
 
 describe("schemaPathFor", () => {
   it("gives an offered version of a distribution with schemas its file", () => {
-    expect(schemaPathFor("otelcol-contrib", "0.162.0", CATALOGUE)).toBe("/schemas/otelcol-contrib/v0.162.0.json");
-    expect(schemaPathFor("otelcol-contrib", "0.161.0", CATALOGUE)).toBe("/schemas/otelcol-contrib/v0.161.0.json");
+    expect(schemaPathFor("otelcol-contrib", "0.166.0", CATALOGUE)).toBe("/schemas/otelcol-contrib/v0.166.0.json");
+    expect(schemaPathFor("otelcol-contrib", "0.165.0", CATALOGUE)).toBe("/schemas/otelcol-contrib/v0.165.0.json");
   });
 
   it("gives syntax only (null) to a null pin or distribution", () => {
     expect(schemaPathFor("otelcol-contrib", null, CATALOGUE)).toBeNull();
-    expect(schemaPathFor(null, "0.162.0", CATALOGUE)).toBeNull();
+    expect(schemaPathFor(null, "0.166.0", CATALOGUE)).toBeNull();
     expect(schemaPathFor(null, null, CATALOGUE)).toBeNull();
   });
 
@@ -48,9 +48,9 @@ describe("schemaPathFor", () => {
 
   it("gives syntax only to a distribution without schemas, even on a version it offers, and to one the catalog doesn't have", () => {
     expect(schemaPathFor("grafana-alloy", "1.0.0", CATALOGUE)).toBeNull();
-    expect(schemaPathFor("acme-collector", "0.162.0", CATALOGUE)).toBeNull();
+    expect(schemaPathFor("acme-collector", "0.166.0", CATALOGUE)).toBeNull();
     // An inherited property is no distribution.
-    expect(schemaPathFor("constructor", "0.162.0", CATALOGUE)).toBeNull();
+    expect(schemaPathFor("constructor", "0.166.0", CATALOGUE)).toBeNull();
   });
 
   it("reads the real catalog: each offered version of each distribution with schemas has its committed file, and a retired one gets none", () => {
@@ -91,14 +91,14 @@ describe("monacoYamlOptions (the one source of monaco-yaml's options: the editor
   it("with a schema: completion and hover on, no schema source in hover, the schema inline for every model, no schema request", () => {
     const schema = { type: "object", properties: { receivers: { type: "object" } } } as const;
 
-    expect(monacoYamlOptions({ uri: "http://localhost:53000/schemas/otelcol-contrib/v0.162.0.json", schema })).toEqual({
+    expect(monacoYamlOptions({ uri: "http://localhost:53000/schemas/otelcol-contrib/v0.166.0.json", schema })).toEqual({
       validate: true,
       completion: true,
       hover: true,
       hoverSchemaSource: false,
       format: {},
       enableSchemaRequest: false,
-      schemas: [{ uri: "http://localhost:53000/schemas/otelcol-contrib/v0.162.0.json", fileMatch: ["*"], schema }],
+      schemas: [{ uri: "http://localhost:53000/schemas/otelcol-contrib/v0.166.0.json", fileMatch: ["*"], schema }],
     });
   });
 
