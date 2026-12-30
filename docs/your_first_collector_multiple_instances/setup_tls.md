@@ -26,8 +26,9 @@ nginx serves two addresses, both on Server_01's IP:
   Quick Deploy downloads
 - `https://SERVER_01_IP:4443`: the agent endpoint the collectors connect to
 
-You'll set it up before Telflo is installed. When you're done, go back to
-[the walkthrough](README.md) and start at Step 1.
+This is the walkthrough's Step 3: Server_01 and Server_02 are prepared
+(Steps 1 and 2), and Telflo isn't installed yet. When you're done, go back
+to [the walkthrough](README.md) and continue at Step 4.
 
 ---
 
@@ -151,7 +152,7 @@ sudo systemctl reload nginx
 `nginx -t` prints `test is successful`.
 
 Port 8080 is the Telflo web app and port 51234 is its agent endpoint. Both
-come up when you install Telflo (the walkthrough's Step 3), so until then
+come up when you install Telflo (the walkthrough's Step 4), so until then
 nginx answers `502 Bad Gateway`.
 
 Two lines matter:
@@ -271,7 +272,7 @@ Any HTTP status code means it worked: `502` is expected until Telflo is
 installed, since nginx can't reach it yet. An `SSL certificate problem`
 means step 5 didn't take.
 
-TLS is set up. Go back to [the walkthrough](README.md) and start at Step 1.
+TLS is set up. Go back to [the walkthrough](README.md) and continue at Step 4.
 
 ---
 
@@ -286,7 +287,7 @@ TLS is set up. Go back to [the walkthrough](README.md) and start at Step 1.
   [Connecting collectors](../compose.md#connecting-collectors)).
 - **More collector machines** each need step 5: trust the CA once on each
   machine. The volume that hands it to the collector (the walkthrough's Step
-  6) is kept with the fleet's group, so it needs no change. A collector in
+  7) is kept with the fleet's group, so it needs no change. A collector in
   another group (the Cluster, or a gateway) needs the same volume on its
   group.
 - **Keep `ca.key` safe.** Anyone with it can make certificates your machines

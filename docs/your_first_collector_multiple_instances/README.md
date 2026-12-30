@@ -17,20 +17,17 @@ flowchart LR
     C -- " Connects to Telflo (https) " --> T
 ```
 
-## Prerequisite: TLS
-
-Telflo serves plain `http` unless you put TLS in front of it, and it allows
-plain `http` only from Server_01 itself. Server_02 reaches Telflo over the
-network, so this walkthrough uses `https`.
-
-Before Step 1, [set up TLS with your own certificate authority](setup_tls.md),
-then come back here. Its last step checks that Server_02 trusts Telflo.
+Server_02 reaches Telflo over the network, so this walkthrough uses
+`https`: once both servers are ready, you'll set up TLS (Step 3) before you
+install Telflo.
 
 ---
 
 ## Step 1: Prepare Server_01
 
-- **Role:** Control plane: runs Telflo
+Create an Ubuntu 26.04 VM for Server_01, set up as below.
+This server will be the control plane that runs Telflo.
+
 - **Ubuntu install:** Full install, with a GUI
 - **Dependencies:** Docker Engine, Docker Compose v2
 
@@ -80,11 +77,14 @@ to apply it everywhere.
 
 > [!NOTE]
 > Server_02 must be able to reach Server_01 over the network. Write down
-> Server_01's IP address now: you'll need it when you install Telflo.
+> Server_01's IP address now: you'll need it to set up TLS and to install
+> Telflo.
 
 ## Step 2: Prepare Server_02
 
-- **Role:** Kubernetes cluster with an agent collector
+Create a second Ubuntu 26.04 VM for Server_02, set up as below.
+This server will host the Kubernetes cluster that runs an agent collector.
+
 - **Ubuntu install:** Minimized server, no GUI
 - **Dependencies:** k3s (a small Kubernetes distribution), Helm
 
@@ -127,11 +127,24 @@ helm version
 
 ---
 
-## Step 3: Quick Deploy Telflo
+## Step 3: Set up TLS
+
+Telflo serves plain `http` unless you put TLS in front of it, and it allows
+plain `http` only from Server_01 itself. Server_02 reaches Telflo over the
+network, so it needs `https`.
+
+With both servers ready, [set up TLS with your own certificate
+authority](setup_tls.md): you'll make the CA and Telflo's certificate and
+install nginx on Server_01, then trust the CA on Server_02. Its last step
+checks that Server_02 trusts Telflo. Then come back here for Step 4.
+
+---
+
+## Step 4: Quick Deploy Telflo
 
 Copy the command below. It's the Quick Start command from the main README,
 with the `https` addresses served by the nginx you installed on Server_01
-while [setting up TLS](setup_tls.md).
+while [setting up TLS](setup_tls.md) in Step 3.
 
 ```sh
 # Install Telflo; people reach it at https://YOUR_IP, collectors at https://YOUR_IP:4443
@@ -167,7 +180,7 @@ and your organization (lower left) is selected.
 ![Create Basic Config](first_login.png)
 
 
-## Step 4: Deploy a Configuration
+## Step 5: Deploy a Configuration
 
 Now we need to create a configuration and deploy it. We'll start with a very simple Configuration.
 Click the "+ New configuration" button to create a Blank Configuration and name it "Basic Config". 
@@ -208,14 +221,14 @@ The UI should look like this
 
 Now click "Save" and "Publish". Once published, the Configuration is ready to deploy to a fleet of machines.
 
-## Step 5: Create a Fleet
+## Step 6: Create a Fleet
 
 On the left menu bar, click "Fleet" to open the fleet management screen. No fleet exits so 
 we will get the default screen.
 
 ![First Fleet](first_fleet.png)
 
-## Step 6: Configure the Fleet
+## Step 7: Configure the Fleet
 
 Click the "+ New Fleet" button and choose "Kubernetes (Helm)" (Server_02 will run k3s deployments). 
 Name the fleet "first_fleet" and click "Create Fleet". You should see the fleet overview page. There
@@ -252,7 +265,7 @@ The fleet now has a configuration assigned and is ready to deploy.
 
 ![Install With Helm](install_with_helm.png)
 
-## Step 7: Deploy a Collector
+## Step 8: Deploy a Collector
 
 Click the "Install" button to open the "Install Dialog." Ensure the "Agent" group is selected. 
 
@@ -266,7 +279,7 @@ the quick deploy commands.
 Navigate to a terminal in the Server_02 VM. 
 
 Paste the Quick Deploy command and press enter. It installs the collector
-with the volume you added in Step 6. Return to Server_01
+with the volume you added in Step 7. Return to Server_01
 and refresh telflo. You should see the collector connected.
 
 ![Connected Collector](connected_collector.png)
