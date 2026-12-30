@@ -333,7 +333,7 @@ describe("the public quick-deploy download", () => {
     return { fleetId: body.fleet.id, defaultGroupId: body.defaultGroup.id, defaultTokenId: body.tokens.default.id, label, bearers: [body.tokens.default.bearer, body.tokens.rotate.bearer] };
   };
 
-  const publishedVersion = async (organizationId: string, creatorUserId: string, collectorVersion = "0.162.0", yaml = YAML) => {
+  const publishedVersion = async (organizationId: string, creatorUserId: string, collectorVersion = "0.166.0", yaml = YAML) => {
     const configuration = await addConfiguration(ownerDb, { organizationId, created_by_user_id: creatorUserId, name: `nginx-logs-${randomUUID()}` });
     const version = await addConfigurationVersion(ownerDb, {
       configurationId: configuration.id,
@@ -470,7 +470,7 @@ describe("the public quick-deploy download", () => {
       const world = await aWorld();
       const { id, secret } = await made(world);
       // The group's version changes after the link is made: the download renders the current one.
-      const newer = await publishedVersion(world.organizationId, world.admin.userId, "0.160.0");
+      const newer = await publishedVersion(world.organizationId, world.admin.userId, "0.164.0");
       await assign(world, world.defaultGroupId, newer.versionId);
       calls = [];
 
@@ -489,7 +489,7 @@ describe("the public quick-deploy download", () => {
         for (const secretText of [...world.bearers, world.label, secret]) expect(text).not.toContain(secretText);
       }
       const script = files.get("start_supervisor.sh")!;
-      expect(script).toContain("otelcol_version='0.160.0'\n");
+      expect(script).toContain("otelcol_version='0.164.0'\n");
       expect(script).toContain("root_path='/etc/otelcol'\n");
       expect(script).toContain(`export NGINX_ENV='${VALUE}'\n`);
       expect(script).toContain(`export BACKEND_API_KEY='it'\\''s $(echo EXPANDED) prod'\n`);
@@ -663,7 +663,7 @@ describe("the public quick-deploy download", () => {
       await expectRefused(
         await download(secret),
         409,
-        "Collector v0.162.0 has no arm64 binaries to install. Choose the other arch, or publish a version that has them.",
+        "Collector v0.166.0 has no arm64 binaries to install. Choose the other arch, or publish a version that has them.",
         id,
       );
       overrides.withoutPlatform = undefined;
@@ -1057,7 +1057,7 @@ describe("the public quick-deploy download", () => {
     const aKubernetesWorld = async () => {
       const { organizationId, person: admin } = await member("admin");
       const fleet = await created(admin, organizationId, "kubernetes-supervisor");
-      const published = await publishedVersion(organizationId, admin.userId, "0.162.0", KUBERNETES_YAML);
+      const published = await publishedVersion(organizationId, admin.userId, "0.166.0", KUBERNETES_YAML);
       const gatewayId = await gateway({ admin, organizationId, fleetId: fleet.fleetId }, "traces-sampling", published.versionId);
       calls = [];
       logLines = [];
@@ -1113,7 +1113,7 @@ describe("the public quick-deploy download", () => {
       const world = await aKubernetesWorld();
       const { id, secret } = await madeHelm(world);
       // The group's version and settings change after the link is made: the download renders the current ones.
-      const newer = await publishedVersion(world.organizationId, world.admin.userId, "0.160.0", KUBERNETES_YAML);
+      const newer = await publishedVersion(world.organizationId, world.admin.userId, "0.164.0", KUBERNETES_YAML);
       await assign(world, world.gatewayId, newer.versionId);
       expect(
         (await send(world.admin, "PATCH", `${groupsPath(world)}/${world.gatewayId}`, { annotations: kubernetesSettings("gateway", { namespace: "tracing-2", replicas: 5, volumes: VOLUMES }) }))
@@ -1141,7 +1141,7 @@ describe("the public quick-deploy download", () => {
       expect(response.body).toBe(
         helmValuesYaml(helmValuesInputOf(current, values.token, [{ name: "NGINX_ENV", value: VALUE }, { name: "BACKEND_API_KEY", value: QUOTED }])),
       );
-      expect(values).toMatchObject({ image: { tag: "0.160.0" }, replicas: 5, collectorEnv: { NGINX_ENV: VALUE, BACKEND_API_KEY: QUOTED } });
+      expect(values).toMatchObject({ image: { tag: "0.164.0" }, replicas: 5, collectorEnv: { NGINX_ENV: VALUE, BACKEND_API_KEY: QUOTED } });
       expect(response.body).not.toContain(world.label);
       expect(response.body).not.toContain(secret);
 
@@ -1253,7 +1253,7 @@ describe("the public quick-deploy download", () => {
       const unassigned = await seededHelm(world, unassignedId);
       await expectRefused(await download(unassigned.secret), 409, COLLECTOR_GROUP_UNASSIGNED_MESSAGE, unassigned.id);
       // A deleted configuration's version, before its settings.
-      const doomed = await publishedVersion(world.organizationId, world.admin.userId, "0.162.0", KUBERNETES_YAML);
+      const doomed = await publishedVersion(world.organizationId, world.admin.userId, "0.166.0", KUBERNETES_YAML);
       const doomedId = await gateway(world, "doomed-pool", doomed.versionId);
       expect((await unreadable(doomedId)).kind).toBe("updated");
       await ownerDb.updateTable("configurations").set({ deleted_at: new Date() }).where("id", "=", doomed.configurationId).execute();

@@ -86,6 +86,12 @@ export interface OrganizationsTable {
    */
   public_install_links_enabled: Generated<boolean>;
   /**
+   * The config rollback mode a new fleet of the organization takes
+   * (migration 1700000000047): telflo_rollback, no_rollback or
+   * supervisor_rollback. Only an admin changes it.
+   */
+  config_rollback_mode: Generated<"telflo_rollback" | "no_rollback" | "supervisor_rollback">;
+  /**
    * The logo's id (migration 1700000000036): a new one per upload; its
    * bytes are the file store's (`organizations/<id>/logos/<logo_id>`).
    * Null: no logo. Set exactly when `logo_content_type` is

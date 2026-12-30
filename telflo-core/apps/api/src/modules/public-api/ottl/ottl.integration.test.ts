@@ -171,7 +171,7 @@ describe("POST /api/public/v1/ottl/lint", () => {
       expect(response.statusCode).toBe(200);
       expect(response.headers["cache-control"]).toBe("no-store");
       const body = response.json<LintBody>();
-      expect(body).toMatchObject({ valid: false, checked: 3, ottlVersion: "v0.162.0", skipped: [] });
+      expect(body).toMatchObject({ valid: false, checked: 3, ottlVersion: "v0.166.0", skipped: [] });
       expect(body.items).toEqual([
         { kind: "condition", index: 0, input: conditions[0], valid: true, error: null, context: "log", location: null, note: null },
         {

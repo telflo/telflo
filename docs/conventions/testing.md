@@ -107,7 +107,7 @@ both places.
 | Security | Explicit tests for refresh rotation, reuse detection, session revocation, CSRF, token expiry |
 | Schema boundary | Integration test asserting zero foreign keys leave the `opamp_server` schema (the opamp-server's, in its own repository); the stack's smoke test shows neither side's role can connect to the other's database |
 | Naming | CI grep failing the build on `telflow` in any casing |
-| Browser | Playwright in Chromium, Firefox and WebKit (`npm run test:e2e`, files `telflo-core/e2e/*.e2e.ts`). Its own APIs and web dev servers, in two pairs ("Browser tests on two pairs" below: the open-source defaults on API 28080 and web 23100, the SaaS's values on 28081 and 23102), and its own database (`telflo_platform_e2e_test`), so it runs alongside vitest and never touches the development servers. Its API's opamp-server is the same fake, run as a Playwright web server on 127.0.0.1:28085 (`e2e/start-fake-opamp-server.ts`; no Go in the browser tests): each contract violation goes to stderr and a file, and global setup's teardown fails the run on any. The fake also listens on a test-only control port, 127.0.0.1:28084 (`E2E_OPAMP_CONTROL_PORT`), through which the tests enroll collectors and set their last seen, drift state and reported attributes and addresses, record their errors (a pin is made through the contract's routes; there are no imports, and an imports path is a plain `404`), and seed a fleet's token history in number, for its paging, as they drive the collector tester through its control route on 28088; the E2E API never calls it. The API sends some of its calls to the opamp-server after the response (an organization's registration, a deleted configuration's clean-up, the removal of a snapshot whose publish failed to record), so the E2E API (`e2e/start-api.ts` only, never the API itself) counts its after-response jobs (`e2e/support/after-response.ts`'s counting runner) and answers the count on `/__e2e/after-response-pending`; the teardown asks it, at most 50 times, until it reads 0, and only then reads the violations file, failing the run if the jobs never settle. Users are seeded in the database; expiry is simulated by minting an expired access token, never by waiting |
+| Browser | Playwright in Chromium, Firefox and WebKit (`npm run test:e2e`, files `telflo-core/e2e/*.e2e.ts`). Its own APIs and web dev servers, in two pairs ("Browser tests on two pairs" below: the open-source defaults on API 28080 and web 23100, the SaaS's values on 28081 and 23102), and its own database (`telflo_platform_e2e_test`), so it runs alongside vitest and never touches the development servers. Its API's opamp-server is the same fake, run as a Playwright web server on 127.0.0.1:28085 (`e2e/start-fake-opamp-server.ts`; no Go in the browser tests): each contract violation goes to stderr and a file, and global setup's teardown fails the run on any. The fake also listens on a test-only control port, 127.0.0.1:28084 (`E2E_OPAMP_CONTROL_PORT`), through which the tests enroll collectors and set their last seen, drift state and reported attributes and addresses, record their errors (a pin is made through the contract's routes; there are no imports, and an imports path is a plain `404`), and seed a fleet's token history in number, for its paging, as they drive the collector tester through its control route on 28088; the E2E API never calls it. The API sends some of its calls to the opamp-server after the response (an organization's registration, the removal of a snapshot whose publish failed to record), so the E2E API (`e2e/start-api.ts` only, never the API itself) counts its after-response jobs (`e2e/support/after-response.ts`'s counting runner) and answers the count on `/__e2e/after-response-pending`; the teardown asks it, at most 50 times, until it reads 0, and only then reads the violations file, failing the run if the jobs never settle. Users are seeded in the database; expiry is simulated by minting an expired access token, never by waiting |
 
 ## Registering a resource (the cross-tenant suite)
 
@@ -269,7 +269,7 @@ a `docker` stand-in and the real crane: "The publish scripts" below).
 
 To build it locally, for one version the catalog offers and the Docker
 engine's platform, loaded into the local engine:
-`scripts/build-collector-image.sh 0.162.0` (or `--platform linux/amd64` /
+`scripts/build-collector-image.sh 0.166.0` (or `--platform linux/amd64` /
 `linux/arm64`). The script reads the version's URLs and sha256 from
 `catalog/distributions/otelcol-contrib.json`, refuses an unknown or
 deprecated version and any value that isn't the catalog's format, and
@@ -608,7 +608,7 @@ request to the gateway on the host, and `helm_client_get` to
 `http://gateway`; the quick-deploy helpers they share are defined before the
 install steps, outside the image's condition. The Agent's facts are compared
 exactly with the platform's chart
-(`oci://ghcr.io/telflo/telflo/charts/supervisor-collector`, `0.2.0`), its
+(`oci://ghcr.io/telflo/telflo/charts/supervisor-collector`, `0.3.0`), its
 image repository (`ghcr.io/telflo/telflo/collector`) and its
 `fullnameOverride`, the fleet id's first 8 characters and `-default` (the
 stack's `TELFLO_HELM_CHART_*` and `TELFLO_COLLECTOR_IMAGE_REPOSITORY` must
@@ -835,7 +835,7 @@ The mail tests send through a real TLS connection to an in-process relay,
 throwaway minikube profile (`CHECK_HELM_PROFILE`, default `telflo-helm-check`),
 against a throwaway compose stack, through the platform's API as a person
 it registers there, from the platform's **published** chart and image
-(`oci://ghcr.io/telflo/telflo/charts/supervisor-collector` at `0.2.0`,
+(`oci://ghcr.io/telflo/telflo/charts/supervisor-collector` at `0.3.0`,
 `ghcr.io/telflo/telflo/collector`: the stack's defaults, each group's
 facts checked for all three; it has no local-chart option): the Agent, the
 Cluster and a 2-replica gateway (with a read-only `hostPath` volume) each

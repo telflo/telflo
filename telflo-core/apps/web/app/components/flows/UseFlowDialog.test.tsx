@@ -87,7 +87,7 @@ describe("UseFlowDialog", () => {
       description: TAIL_SAMPLING.summary,
       yamlContent: TAIL_SAMPLING.yaml,
       collectorDistribution: "otelcol-contrib",
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       sourceFlowSlug: TAIL_SAMPLING.slug,
     });
     // config_created, with no properties: no flow's name or text in an event.
@@ -95,9 +95,9 @@ describe("UseFlowDialog", () => {
   });
 
   it("quotes the flow's own pin", async () => {
-    renderDialog(makeFlow({ collectorVersion: "0.161.0" }));
+    renderDialog(makeFlow({ collectorVersion: "0.165.0" }));
 
-    expect(await screen.findByText("pinned to collector v0.161.0")).toBeInTheDocument();
+    expect(await screen.findByText("pinned to collector v0.165.0")).toBeInTheDocument();
     expect(screen.queryByText(/This flow was built for/)).toBeNull();
   });
 
@@ -120,14 +120,14 @@ describe("UseFlowDialog", () => {
       const createConfiguration = vi.spyOn(apiClient, "createConfiguration").mockResolvedValue({ configuration: MINE });
       const { user } = renderDialog(makeFlow({ collectorVersion: RETIRED_VERSION }));
 
-      expect(await screen.findByText("pinned to collector v0.162.0")).toBeInTheDocument();
+      expect(await screen.findByText("pinned to collector v0.166.0")).toBeInTheDocument();
       expect(
-        screen.getByText("This flow was built for collector v0.155.0, which is no longer offered; your copy will use v0.162.0."),
+        screen.getByText("This flow was built for collector v0.155.0, which is no longer offered; your copy will use v0.166.0."),
       ).toBeInTheDocument();
       await user.click(await createButton());
 
       expect(await screen.findByText(`landed on /editor/${MINE.id}`)).toBeInTheDocument();
-      expect(createConfiguration.mock.calls[0]![1]).toMatchObject({ collectorVersion: "0.162.0" });
+      expect(createConfiguration.mock.calls[0]![1]).toMatchObject({ collectorVersion: "0.166.0" });
     });
 
     it("sends the flow's pin while the catalog is unread, and toasts the API's refusal", async () => {

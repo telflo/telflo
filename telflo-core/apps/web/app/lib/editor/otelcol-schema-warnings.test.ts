@@ -2,7 +2,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { CATALOGUE_VERSIONS, offeredVersions, paletteDefaultsFixture } from "../../../scripts/palette-defaults.js";
-import { spelledType } from "~/lib/collector/renamed-types.js";
 import { CORPUS } from "~/lib/graph/corpus/corpus.js";
 import { committedSchemaWorker, WARNING, type Diagnostic, type SchemaWorker } from "~/test/schema-worker.js";
 import { checkedVersion, seededFlows, type CatalogueOffer } from "~/test/seeded-flows.js";
@@ -69,9 +68,6 @@ interface ExpectedWarnings {
   reason: string;
 }
 
-/** The versions before the collector named the awss3 receiver `aws_s3` (the catalog's rename). */
-const beforeAwsS3Receiver = (version: string) => spelledType("receiver", "awss3", DISTRIBUTION, version) !== "aws_s3";
-
 const notAllowed = (key: string) => `Property ${key} is not allowed.`;
 
 /**
@@ -109,12 +105,6 @@ const EXPECTED_WARNINGS: readonly ExpectedWarnings[] = [
     text: "corpus forms-storage.yaml",
     warnings: [[6, notAllowed("x-rotation")]],
     reason: "A top-level x-* key holds an anchor; the collector refuses unknown top-level keys.",
-  },
-  {
-    text: "corpus forms-storage.yaml",
-    on: beforeAwsS3Receiver,
-    warnings: [[28, notAllowed("aws_s3/replay")]],
-    reason: "The receiver under its 0.162.0 name: a collector before the rename has no aws_s3 type.",
   },
   // Keys made up for the parser's and the text edits' tests: no component
   // reads them, and the collector refuses every one.

@@ -129,6 +129,7 @@ const UNAVAILABLE = () => new ApiError("fleets_unavailable", FLEETS_UNAVAILABLE_
 describe("the fleet list (/fleet-management)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
     useUserStore.getState().clear();
   });
 

@@ -380,7 +380,7 @@ describe("every change writes the text through the text edits, and takes one ent
     const before = store();
     expect(store().connect({ source: nodeOf("processors.batch", "traces").id, target: spanmetrics.id })).toEqual({ ok: true });
     // The group adopts the ungrouped end, a connector included. The
-    // version is pinned to 0.162.0, which knows spanmetrics as span_metrics
+    // version is pinned to 0.166.0, which knows spanmetrics as span_metrics
     // (since 0.151.0): the palette writes that.
     expectOneEntry(before, "Add Spanmetrics to traces");
     expect(store().text).toContain("exporters: [otlp, span_metrics]");

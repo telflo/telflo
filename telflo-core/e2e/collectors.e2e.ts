@@ -230,7 +230,7 @@ test("sorts by name and by last seen, each header alternating ascending and desc
   await expectNames(page, ["sort-b", "sort-c", "sort-a"]);
   // Status follows the liveness: seen 3 minutes ago, Unknown; Last seen the time alone.
   await expect(collectorRow(page, "sort-b").locator("td").nth(5)).toHaveText("Unknown (unknown: last seen 2–5 minutes ago)");
-  await expect(collectorRow(page, "sort-b").locator("td").nth(8)).toHaveText(/^3 minutes ago \(/);
+  await expect(collectorRow(page, "sort-b").locator("td").nth(10)).toHaveText(/^3 minutes ago \(/);
   await readAfter(page, () => lastSeenHeader.getByRole("button").click());
   await expect(lastSeenHeader).toHaveAttribute("aria-sort", "descending");
   await expectNames(page, ["sort-a", "sort-c", "sort-b"]);
@@ -248,7 +248,7 @@ test("a collector's details: its rows, attributes and error history, no imported
   const applyError = `canary-apply-error-${canary}`;
   const collector = await enrollFakeCollector(organizationId, fleetId, {
     name,
-    reported: { collectorVersion: "0.162.0", ip: "10.0.0.7", hostIp: "192.168.1.7", attributes: { "host.name": attributeValue } },
+    reported: { collectorVersion: "0.166.0", ip: "10.0.0.7", hostIp: "192.168.1.7", attributes: { "host.name": attributeValue } },
   });
   // Nothing assigned: it runs its own file, whose apply it reports failing.
   await setFakeCollectorState(organizationId, collector.id, {
@@ -264,16 +264,16 @@ test("a collector's details: its rows, attributes and error history, no imported
   await status.hover();
   await expect(page.getByRole("tooltip")).toHaveText("online: seen in the last minute");
   await expect(collectorRow(page, name).locator("td").nth(6)).toHaveText(/^Nothing assigned \(nothing assigned: no pin, /);
-  await expect(collectorRow(page, name).locator("td").nth(8).locator("[aria-hidden='true']")).toHaveCount(0);
+  await expect(collectorRow(page, name).locator("td").nth(10).locator("[aria-hidden='true']")).toHaveCount(0);
   // Dismissed (Radix keeps a hovered tooltip open while the pointer may be on its way to it).
   await page.keyboard.press("Escape");
   await expect(page.getByRole("tooltip")).toBeHidden();
 
-  // Nothing sent: the grid's Version dash says so on hover, a tooltip in fixed words.
+  // Nothing assigned: the grid's Target Version dash says so on hover, a tooltip in fixed words.
   const version = collectorRow(page, name).locator("td").nth(7).locator("[tabindex='0']");
-  await expect(version).toHaveText("— (Nothing sent yet: it runs its own file.)");
+  await expect(version).toHaveText("— (Nothing assigned: no pin, and no published version on its group.)");
   await version.hover();
-  await expect(page.getByRole("tooltip")).toHaveText("Nothing sent yet: it runs its own file.");
+  await expect(page.getByRole("tooltip")).toHaveText("Nothing assigned: no pin, and no published version on its group.");
 
   await collectorRow(page, name).getByRole("button", { name, exact: true }).click();
   const details = page.getByRole("dialog", { name });
@@ -286,8 +286,8 @@ test("a collector's details: its rows, attributes and error history, no imported
   await expect(details).toContainText(
     "No pin, and no published version on its group; it keeps running what it has: its own file, or the last published version it was sent.",
   );
-  // Its Effective Version: a dash, its meaning under it.
-  await expect(details).toContainText("—Nothing sent yet: it runs its own file.");
+  // Its Effective Version: a dash, its meaning under it (it was never sent a published version).
+  await expect(details).toContainText("—Unknown: not a published version Telflo sent.");
   await expect(details).not.toContainText(/import/i);
   await expect(details.getByRole("button", { name: "View YAML" })).toHaveCount(0);
   await expect(details.getByText(applyError)).toBeVisible();
@@ -680,9 +680,9 @@ test("the bulk pin's Version and Variable group both start at Leave as is: Pin w
   await expect(variableGroupCell(page, "vg-000")).toHaveText(variableGroup.name);
   await expect(variableGroupCell(page, "vg-002")).toHaveText("Organization values");
 
-  // Follow each collector's group: null.
+  // Follow group assignment: null.
   await openBulkPin();
-  await choose(page, dialog, "Variable group", "Follow each collector's group");
+  await choose(page, dialog, "Variable group", "Follow group assignment");
   const followed = await pin("2 collectors follow their group's variable group.");
   expect(followed).toEqual({ collectorIds: expect.any(Array), pinnedVariableGroupId: null });
   expect(await pinnedVariableGroups()).toEqual([null, null, null]);
@@ -700,9 +700,9 @@ test("the bulk pin's Version and Variable group both start at Leave as is: Pin w
   expect(await pinnedVariableGroups()).toEqual([variableGroup.id, variableGroup.id, null]);
   expect((await collectorThroughApi(page, organizationId, fleetId, third!.id)).pin).toBeNull();
 
-  // The Version alone to Follow each collector's group: the pin null, no variable group field; today's toast.
+  // The Version alone to Follow group assignment: the pin null, no variable group field; today's toast.
   await openBulkPin();
-  await choose(page, dialog, "Published version", "Follow each collector's group");
+  await choose(page, dialog, "Published version", "Follow group assignment");
   const unpinned = await pin("Unpinned 2 collectors.");
   expect(unpinned).toEqual({ collectorIds: expect.any(Array), pin: null });
   expect(Object.hasOwn(unpinned, "pinnedVariableGroupId")).toBe(false);

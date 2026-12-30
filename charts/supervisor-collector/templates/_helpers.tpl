@@ -83,9 +83,11 @@ call with a plain `{{- include ... }}` right after serviceAccountName.
 {{- end -}}
 
 {{/*
-Collector container env. Contrib set is emitted always; the ClickStack block
-(CLICKHOUSE_* + OPAMP_SERVER_URL) is emitted only when .Values.clickhouse.endpoint
-is set, so contrib deploys render byte-identical env. Pre-indented to 12 spaces.
+Collector container env. Contrib set is emitted always; CONFIG_ROLLBACK_MODE
+only when .Values.configRollback is set (so a chart without it renders the same
+env); the ClickStack block (CLICKHOUSE_* + OPAMP_SERVER_URL) is emitted only when
+.Values.clickhouse.endpoint is set, so contrib deploys render byte-identical env.
+Pre-indented to 12 spaces.
 */}}
 {{- define "tsc.collectorEnv" }}
             - name: OPAMP_TOKEN
@@ -106,6 +108,10 @@ is set, so contrib deploys render byte-identical env. Pre-indented to 12 spaces.
               valueFrom: { fieldRef: { fieldPath: status.podIP } }
             - name: OPAMP_SERVER_NAME
               value: $(POD_NAME)
+{{- if .Values.configRollback }}
+            - name: CONFIG_ROLLBACK_MODE
+              value: {{ .Values.configRollback | quote }}
+{{- end }}
 {{- if .Values.clickhouse.endpoint }}
             - name: OPAMP_SERVER_URL
               value: {{ .Values.endpoint | quote }}

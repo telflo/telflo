@@ -16,20 +16,25 @@
         }
       ],
       "versions": {
-        "0.159.0": {
-          "contrib": { "repository": "open-telemetry/opentelemetry-collector-contrib", "tag": "v0.159.0", "commit": "1120cc0714bf4d14600105e5673c3b00fe87467a" },
-          "core": { "repository": "open-telemetry/opentelemetry-collector", "tag": "v0.159.0", "commit": "69c0873044e80fe1f0647a0bc5afec6244bcad76" },
-          "releases": { "repository": "open-telemetry/opentelemetry-collector-releases", "tag": "v0.159.0", "commit": "f817832365a9a2b829bc7c25feffcf8834585dea" }
+        "0.163.2": {
+          "contrib": { "repository": "open-telemetry/opentelemetry-collector-contrib", "tag": "v0.163.0", "commit": "df849b5403c041d5e799e7846392a6f18b0b55ae" },
+          "core": { "repository": "open-telemetry/opentelemetry-collector", "tag": "v0.163.0", "commit": "5177a6a85ca3783068077e25aec6cebbe1d50d1f" },
+          "releases": { "repository": "open-telemetry/opentelemetry-collector-releases", "tag": "v0.163.2", "commit": "6c65793ec707f673304e52dfcb642684fda1a048" }
         },
-        "0.160.0": {
-          "contrib": { "repository": "open-telemetry/opentelemetry-collector-contrib", "tag": "v0.160.0", "commit": "982f20b8a8e8a2569fab3e27cf8b008e8a5080c1" },
-          "core": { "repository": "open-telemetry/opentelemetry-collector", "tag": "v0.160.0", "commit": "cd3455cf3a7f672208140b1ebb1581c542b2b0ed" },
-          "releases": { "repository": "open-telemetry/opentelemetry-collector-releases", "tag": "v0.160.0", "commit": "5c31bfdc7e8a68aed5e173673c6946299a694ee6" }
+        "0.164.0": {
+          "contrib": { "repository": "open-telemetry/opentelemetry-collector-contrib", "tag": "v0.164.0", "commit": "18fcec7bd1f5b4702a40a1861e0b5eb95f9a3152" },
+          "core": { "repository": "open-telemetry/opentelemetry-collector", "tag": "v0.164.0", "commit": "f532e15ef29b6ed7fefad2b23a0fefd27120ef9b" },
+          "releases": { "repository": "open-telemetry/opentelemetry-collector-releases", "tag": "v0.164.0", "commit": "bf626fce5c8053ac6ae9c6c5f4c408c8c182740e" }
         },
-        "0.161.0": {
-          "contrib": { "repository": "open-telemetry/opentelemetry-collector-contrib", "tag": "v0.161.0", "commit": "3f8455d8038a985398861171e5310bc9b4e988b2" },
-          "core": { "repository": "open-telemetry/opentelemetry-collector", "tag": "v0.161.0", "commit": "0bf928af5487d3c4e0b4174eabb7ba075c322517" },
-          "releases": { "repository": "open-telemetry/opentelemetry-collector-releases", "tag": "v0.161.0", "commit": "619d1d0d06e9488a4a38e993f09605bbc13db592" }
+        "0.165.0": {
+          "contrib": { "repository": "open-telemetry/opentelemetry-collector-contrib", "tag": "v0.165.0", "commit": "f56f9a38c9864e892af542f1dbd28f475d6779dc" },
+          "core": { "repository": "open-telemetry/opentelemetry-collector", "tag": "v0.165.0", "commit": "e883d737e49935984df6b064e512eed6cdc0d289" },
+          "releases": { "repository": "open-telemetry/opentelemetry-collector-releases", "tag": "v0.165.0", "commit": "b9425f263115f328bc3bd4e65b825101b499f144" }
+        },
+        "0.166.0": {
+          "contrib": { "repository": "open-telemetry/opentelemetry-collector-contrib", "tag": "v0.166.0", "commit": "706ba19f3c7773e7085225c2547e05ee89e9b8fa" },
+          "core": { "repository": "open-telemetry/opentelemetry-collector", "tag": "v0.166.0", "commit": "4b5ae43f8998fedf783b52917ff0ffb7cad1ed48" },
+          "releases": { "repository": "open-telemetry/opentelemetry-collector-releases", "tag": "v0.166.0", "commit": "d104c3ca0d4086782b1fc6a23c34df1fe6cc2497" }
         },
         "0.162.0": {
           "contrib": { "repository": "open-telemetry/opentelemetry-collector-contrib", "tag": "v0.162.0", "commit": "ae8c507510f48f433ab47dd1c6b01a59d6c388b5" },

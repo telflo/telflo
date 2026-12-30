@@ -29,7 +29,7 @@ import {
 } from "~/test/fleets.js";
 import { COLLECTOR_CONFIGURATION_LABELS, collectorConfigurationMeaning, UNASSIGNED_COLLECTOR_MEANING } from "./CollectorConfigurationCell.js";
 import { LIVENESS_LABELS, LIVENESS_WINDOWS } from "./CollectorStatusCell.js";
-import { CollectorsTable, VERSION_MEANINGS, type CollectorsTableProps } from "./CollectorsTable.js";
+import { CollectorsTable, EFFECTIVE_MEANINGS, PINNED_WORDS, TARGET_MEANINGS, VERSION_MATCH_WORDS, versionMatch, type CollectorsTableProps } from "./CollectorsTable.js";
 import { DRIFT_MEANINGS } from "./ConfigurationSyncCell.js";
 
 // A server fleet's collectors grid. The server's `liveness` decides Status and
@@ -107,7 +107,7 @@ function cellOf(name: string, header: string): HTMLElement {
 }
 
 describe("CollectorsTable's columns", () => {
-  it("has its columns in order, a selection column first, Group and Version, Variable group after Group, Configuration after Status", () => {
+  it("has its columns in order, a selection column first, Group and the two versions, Variable group after Group, Configuration after Status", () => {
     renderTable([collector()]);
     expect(screen.getAllByRole("columnheader").map((each) => each.textContent)).toEqual([
       "",
@@ -117,7 +117,9 @@ describe("CollectorsTable's columns", () => {
       "Variable group",
       "Status",
       "Configuration",
-      "Version",
+      "Target Version",
+      "Versions match",
+      "Effective Version",
       "Last seen",
       "Actions",
     ]);
@@ -215,6 +217,7 @@ describe("CollectorsTable's columns", () => {
     it.each([
       ["inSync", "In sync", "bg-ok"],
       ["pending", "Pending pickup", "bg-warn"],
+      ["rolledBack", "Rolled back", "bg-warn"],
       ["failed", "Apply failed", "bg-fail"],
       ["drifted", "Drifted", "bg-fail"],
       ["unassigned", "Nothing assigned", "bg-muted-foreground/40"],
@@ -240,95 +243,138 @@ describe("CollectorsTable's columns", () => {
     it("says the drift meanings, and its own for Nothing assigned", () => {
       expect(collectorConfigurationMeaning("inSync")).toBe(`in sync: ${DRIFT_MEANINGS.inSync}`);
       expect(collectorConfigurationMeaning("pending")).toBe(`pending pickup: ${DRIFT_MEANINGS.pending}`);
+      expect(collectorConfigurationMeaning("rolledBack")).toBe(
+        "rolled back: its latest configuration, with its variables filled in, failed; it went back to the last one that worked",
+      );
       expect(collectorConfigurationMeaning("failed")).toBe(`apply failed: ${DRIFT_MEANINGS.failed}`);
       expect(collectorConfigurationMeaning("drifted")).toBe(`drifted: ${DRIFT_MEANINGS.drifted}`);
       expect(collectorConfigurationMeaning("unassigned")).toBe(
         "nothing assigned: no pin, and no published version on its group; it keeps running what it has: its own file, or the last published version it was sent.",
       );
       expect(UNASSIGNED_COLLECTOR_MEANING).not.toBe(DRIFT_MEANINGS.unassigned);
-      expect(Object.keys(COLLECTOR_CONFIGURATION_LABELS)).toEqual(["inSync", "pending", "failed", "drifted", "unassigned"]);
+      expect(Object.keys(COLLECTOR_CONFIGURATION_LABELS)).toEqual(["inSync", "pending", "rolledBack", "failed", "drifted", "unassigned"]);
     });
   });
 
-  describe("Version: what was served", () => {
-    it("centers the column, its header and its cells", () => {
-      renderTable([collector(), collector({ id: "c6d7e8f9-0a1b-4c2d-b3e4-f5a6b7c8d9e0", name: "web-02", served: null })]);
-      const header = screen.getAllByRole("columnheader").find((each) => each.textContent === "Version")!;
-      expect(header).toHaveClass("text-center");
-      expect(header).not.toHaveClass("text-left");
-      for (const name of ["web-01", "web-02"]) {
-        expect(cellOf(name, "Version").firstElementChild).toHaveClass("text-center");
+  it("marks a pinned collector's name with a small pin, its words as tooltip and screen-reader text; an unpinned one has none", async () => {
+    const pin = { kind: "version", versionId: VERSION_ID, publishedVersionId: PUBLISHED_VERSION_ID, version: publishedVersion() } as const;
+    renderTable([collector({ pin }), collector({ id: "c6d7e8f9-0a1b-4c2d-b3e4-f5a6b7c8d9e0", name: "web-02" })]);
+    const pinned = cellOf("web-01", "Name");
+    // The name's button keeps the name alone as its accessible name.
+    expect(within(pinned).getByRole("button", { name: "web-01" })).toBeInTheDocument();
+    const words = within(pinned).getByText(PINNED_WORDS);
+    expect(words).toHaveClass("sr-only");
+    const trigger = words.parentElement as HTMLElement;
+    expect(trigger).toHaveAttribute("tabindex", "0");
+    expect(trigger).not.toHaveAttribute("title");
+    expect(trigger).not.toHaveAttribute("aria-label");
+    expect(trigger.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(pinned.textContent).toBe(`${PINNED_WORDS}web-01`);
+    act(() => trigger.focus());
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(PINNED_WORDS);
+    expect(cellOf("web-02", "Name").textContent).toBe("web-02");
+    expect(within(cellOf("web-02", "Name")).queryByText(PINNED_WORDS)).toBeNull();
+  });
+
+  describe("Target Version and Effective Version", () => {
+    const EARLIER_VERSION_ID = "d7e8f9a0-1b2c-4d3e-8f4a-5b6c7d8e9f01";
+    const EARLIER_PUBLISHED_ID = "e8f9a0b1-2c3d-4e4f-9a5b-6c7d8e9f0a12";
+    const running = (fields: Partial<NonNullable<Collector["effective"]>>): Collector["effective"] => ({ ...collector().effective!, ...fields });
+
+    it("centers the two columns, their headers and their cells", () => {
+      renderTable([collector(), collector({ id: "c6d7e8f9-0a1b-4c2d-b3e4-f5a6b7c8d9e0", name: "web-02", resolution: null, effective: null })]);
+      for (const label of ["Target Version", "Effective Version"]) {
+        const header = screen.getAllByRole("columnheader").find((each) => each.textContent === label)!;
+        expect(header).toHaveClass("text-center");
+        expect(header).not.toHaveClass("text-left");
+        for (const name of ["web-01", "web-02"]) {
+          expect(cellOf(name, label).firstElementChild).toHaveClass("text-center");
+        }
       }
     });
 
     // "{configurationName} @v{n}", as the Groups tab's, with no title.
-    it("links a published version served to the editor, '{configurationName} @v{n}', with no title", () => {
+    it("links its target and what it runs to the editor, '{configurationName} @v{n}', with no title", () => {
       renderTable([collector()]);
-      const link = within(cellOf("web-01", "Version")).getByRole("link", { name: "checkout-otel @v4" });
-      expect(link).toHaveAttribute("href", `/editor/${CONFIGURATION_ID}/${VERSION_ID}`);
-      expect(link.textContent).toBe("checkout-otel @v4");
-      expect(link).not.toHaveAttribute("title");
+      for (const label of ["Target Version", "Effective Version"]) {
+        const link = within(cellOf("web-01", label)).getByRole("link", { name: "checkout-otel @v4" });
+        expect(link).toHaveAttribute("href", `/editor/${CONFIGURATION_ID}/${VERSION_ID}`);
+        expect(link.textContent).toBe("checkout-otel @v4");
+        expect(link).not.toHaveAttribute("title");
+      }
     });
 
     it("truncates a long configuration name at 16rem, never @v{n}, its full text and its meaning in the one tooltip", async () => {
       const long = `nginx-logs-${"x".repeat(120)}`;
-      renderTable([collector({ served: { ...collector().served!, version: publishedVersion({ configurationName: long }) } })]);
-      const cell = cellOf("web-01", "Version");
-      const link = within(cell).getByRole("link", { name: `${long} @v4` });
+      renderTable([collector({ resolution: { ...collector().resolution!, version: publishedVersion({ configurationName: long }) } })]);
+      const link = within(cellOf("web-01", "Target Version")).getByRole("link", { name: `${long} @v4` });
       expect(within(link).getByText(long)).toHaveClass("inline-block", "truncate", "max-w-64");
       expect(link.textContent).toBe(`${long} @v4`);
       act(() => link.focus());
       const tooltip = await screen.findByRole("tooltip");
-      expect([...tooltip.querySelectorAll("p")].map((line) => line.textContent)).toEqual([`${long} @v4`, VERSION_MEANINGS.version]);
+      expect([...tooltip.querySelectorAll("p")].map((line) => line.textContent)).toEqual([`${long} @v4`, TARGET_MEANINGS.version]);
       expect(screen.getAllByRole("tooltip")).toHaveLength(1);
     });
 
-    it("links to the served version, not the target, when they differ", () => {
+    it("after a rollback, keeps the target and shows the version it went back to as Effective, with its meaning", async () => {
       renderTable([
         collector({
-          served: {
-            kind: "version",
-            publishedVersionId: PUBLISHED_VERSION_ID,
+          drift: "rolledBack",
+          effective: running({ publishedVersionId: EARLIER_PUBLISHED_ID, version: publishedVersion({ versionNumber: 3, versionId: EARLIER_VERSION_ID }) }),
+        }),
+      ]);
+      expect(within(cellOf("web-01", "Target Version")).getByRole("link", { name: "checkout-otel @v4" })).toBeInTheDocument();
+      const effective = within(cellOf("web-01", "Effective Version")).getByRole("link", { name: "checkout-otel @v3" });
+      expect(effective).toHaveAttribute("href", `/editor/${CONFIGURATION_ID}/${EARLIER_VERSION_ID}`);
+      expect(cellOf("web-01", "Effective Version").textContent).toBe(`checkout-otel @v3 (${EFFECTIVE_MEANINGS.rolledBack})`);
+      act(() => effective.focus());
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(`checkout-otel @v3${EFFECTIVE_MEANINGS.rolledBack}`);
+    });
+
+    it("shows a new target before it is applied, and the version it still runs as Effective", () => {
+      renderTable([
+        collector({
+          resolution: {
+            from: "groupVersion",
+            publishedVersionId: "f0a1b2c3-4d5e-4f6a-8b7c-9d0e1f2a3b4c",
             sha256: sha256Of("c"),
-            at: "2026-10-14T09:00:00.000Z",
-            version: publishedVersion({ versionNumber: 3, versionId: "c6d7e8f9-0a1b-4c2d-b3e4-f5a6b7c8d9e0" }),
+            version: publishedVersion({ versionNumber: 5, versionId: "c6d7e8f9-0a1b-4c2d-b3e4-f5a6b7c8d9e0" }),
           },
           drift: "pending",
         }),
       ]);
-      expect(within(cellOf("web-01", "Version")).getByRole("link", { name: "checkout-otel @v3" })).toHaveAttribute(
+      expect(within(cellOf("web-01", "Target Version")).getByRole("link", { name: "checkout-otel @v5" })).toHaveAttribute(
         "href",
         `/editor/${CONFIGURATION_ID}/c6d7e8f9-0a1b-4c2d-b3e4-f5a6b7c8d9e0`,
       );
+      expect(cellOf("web-01", "Effective Version").textContent).toBe(`checkout-otel @v4 (${EFFECTIVE_MEANINGS.other})`);
     });
 
-    const DELETED_SERVED = { kind: "version", publishedVersionId: PUBLISHED_VERSION_ID, sha256: sha256Of("a"), at: null, version: null } as const;
-    const FORMS = [
-      ["a published version served", collector().served, "checkout-otel @v4", "version"],
-      ["a deleted configuration's version", DELETED_SERVED, "Deleted configuration", "deleted"],
-      [
-        "a deleted published version",
-        { kind: "version", publishedVersionId: null, sha256: sha256Of("a"), at: null, version: null },
-        "Deleted configuration",
-        "deleted",
-      ],
+    const DELETED_TARGET = { from: "groupVersion", publishedVersionId: PUBLISHED_VERSION_ID, sha256: sha256Of("a"), version: null } as const;
+    const TARGET_FORMS = [
+      ["its target", collector().resolution, "checkout-otel @v4", "version"],
+      ["a deleted configuration's version", DELETED_TARGET, "Deleted configuration", "deleted"],
       ["nothing", null, "—", "nothing"],
     ] as const;
 
-    it.each(FORMS.slice(1))("shows %s as %s, with no link", (_why, served, words) => {
-      renderTable([collector({ served })]);
-      const cell = cellOf("web-01", "Version");
+    /** What a collector runs when it runs its target: that version, nothing reported when it has none. */
+    const runningTarget = (resolution: Collector["resolution"]): Collector["effective"] =>
+      resolution === null ? null : running({ publishedVersionId: resolution.publishedVersionId, version: resolution.version });
+
+    it.each(TARGET_FORMS.slice(1))("shows a target of %s as %s, with no link", (_why, resolution, words) => {
+      renderTable([collector({ resolution, effective: runningTarget(resolution) })]);
+      const cell = cellOf("web-01", "Target Version");
       expect(within(cell).queryByRole("link")).toBeNull();
       expect(within(cell).getByText(words)).toHaveClass("text-muted-foreground");
     });
 
-    // What each form means, the collector's running state, as Configuration's meaning is shown.
-    it.each(FORMS)(
-      "says what the Version for %s means as tooltip text, on hover and on keyboard focus, and as screen-reader text",
-      async (_why, served, words, form) => {
-        const { user } = renderTable([collector({ served })]);
-        const cell = cellOf("web-01", "Version");
-        const meaning = VERSION_MEANINGS[form];
+    // What each form means, as Configuration's meaning is shown.
+    it.each(TARGET_FORMS)(
+      "says what a Target Version of %s means as tooltip text, on hover and on keyboard focus, and as screen-reader text",
+      async (_why, resolution, words, form) => {
+        const { user } = renderTable([collector({ resolution, effective: runningTarget(resolution) })]);
+        const cell = cellOf("web-01", "Target Version");
+        const meaning = TARGET_MEANINGS[form];
         const trigger = (form === "version" ? within(cell).getByRole("link") : cell.querySelector("[tabindex='0']")) as HTMLElement;
         expect(trigger).toHaveAttribute("data-state", "closed");
         expect(trigger).not.toHaveAttribute("title");
@@ -360,24 +406,72 @@ describe("CollectorsTable's columns", () => {
       },
     );
 
-    it("says the Version meanings' words", () => {
-      expect(VERSION_MEANINGS).toEqual({
-        version: "Running: the last published version it was sent.",
-        nothing: "Nothing sent yet: it runs its own file.",
-        deleted: "Running a version of a configuration since deleted.",
+    it.each([
+      ["nothing reported", { effective: null }, "—", "nothing"],
+      ["bytes no known published version holds", { effective: running({ publishedVersionId: null, version: null }) }, "—", "unknown"],
+      ["a version of a configuration since deleted", { effective: running({ version: null }) }, "Deleted configuration", "deleted"],
+      ["its target, reporting it failed to apply it", { drift: "failed", effective: running({ status: "failed", error: "bad receiver" }) }, "checkout-otel @v4", "failing"],
+    ] as const satisfies readonly (readonly [string, Partial<Collector>, string, keyof typeof EFFECTIVE_MEANINGS])[])(
+      "says what an Effective Version of %s means, as screen-reader text and on keyboard focus",
+      async (_why, overrides, words, form) => {
+        renderTable([collector(overrides)]);
+        const cell = cellOf("web-01", "Effective Version");
+        const meaning = EFFECTIVE_MEANINGS[form];
+        expect(cell.textContent).toBe(`${words} (${meaning})`);
+        expect(within(cell).getByText(`(${meaning})`, { exact: false })).toHaveClass("sr-only");
+        const trigger = (words.endsWith("@v4") ? within(cell).getByRole("link") : cell.querySelector("[tabindex='0']")) as HTMLElement;
+        expect(trigger).not.toHaveAttribute("title");
+        expect(trigger).not.toHaveAttribute("aria-label");
+        act(() => trigger.focus());
+        expect(await screen.findByRole("tooltip")).toHaveTextContent(meaning);
+      },
+    );
+
+    it("says whether it runs its target between the two: '=' or '≠' in the Configuration dot's color, nothing when neither is known", () => {
+      const earlier = running({ publishedVersionId: EARLIER_PUBLISHED_ID, version: publishedVersion({ versionNumber: 3, versionId: EARLIER_VERSION_ID }) });
+      const rows: [string, Partial<Collector>, string | null, string | null, string | null][] = [
+        ["in-sync", {}, "=", VERSION_MATCH_WORDS.same, "text-ok"],
+        ["rolled-back", { drift: "rolledBack", effective: earlier }, "≠", VERSION_MATCH_WORDS.different, "text-warn"],
+        ["failing", { drift: "failed", effective: running({ status: "failed", error: "bad receiver" }) }, "=", VERSION_MATCH_WORDS.same, "text-fail"],
+        ["pending", { drift: "pending", effective: null }, "≠", VERSION_MATCH_WORDS.different, "text-warn"],
+        ["unassigned", { drift: "unassigned", resolution: null, effective: null }, null, null, null],
+      ];
+      renderTable(rows.map(([name, overrides], index) => collector({ ...overrides, name, id: `00000000-0000-4000-9000-00000000000${index}` })));
+      for (const [name, , sign, words, color] of rows) {
+        const cell = cellOf(name, "Versions match");
+        if (sign === null) {
+          expect(cell.textContent).toBe("");
+          continue;
+        }
+        expect(cell.textContent).toBe(`${sign}${words}`);
+        // The sign is hidden from assistive technology; its words are read instead.
+        expect(within(cell).getByText(sign)).toHaveAttribute("aria-hidden", "true");
+        expect(within(cell).getByText(words!)).toHaveClass("sr-only");
+        expect(within(cell).getByText(sign).parentElement).toHaveClass(color!);
+      }
+      expect(versionMatch(collector())).toBe("same");
+      expect(versionMatch(collector({ resolution: null }))).toBe("different");
+      expect(versionMatch(collector({ resolution: null, effective: null }))).toBe("none");
+    });
+
+    it("says the Target Version meanings' words", () => {
+      expect(TARGET_MEANINGS).toEqual({
+        version: "Its target: its pin, else its group's published version.",
+        nothing: "Nothing assigned: no pin, and no published version on its group.",
+        deleted: "Its target is a version of a configuration since deleted.",
       });
     });
 
     it("still goes to the editor from the version's link, its tooltip open", async () => {
       const { user } = renderTableAt([collector()]);
-      const link = within(cellOf("web-01", "Version")).getByRole("link", { name: "checkout-otel @v4" });
+      const link = within(cellOf("web-01", "Target Version")).getByRole("link", { name: "checkout-otel @v4" });
       act(() => link.focus());
-      expect(await screen.findByRole("tooltip")).toHaveTextContent(VERSION_MEANINGS.version);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(TARGET_MEANINGS.version);
       await user.keyboard("{Enter}");
       expect(await screen.findByText(`editor ${CONFIGURATION_ID} ${VERSION_ID}`)).toBeInTheDocument();
 
       await user.click(screen.getByRole("link", { name: "back" }));
-      await user.click(within(cellOf("web-01", "Version")).getByRole("link", { name: "checkout-otel @v4" }));
+      await user.click(within(cellOf("web-01", "Target Version")).getByRole("link", { name: "checkout-otel @v4" }));
       expect(await screen.findByText(`editor ${CONFIGURATION_ID} ${VERSION_ID}`)).toBeInTheDocument();
     });
   });
@@ -427,6 +521,8 @@ describe("CollectorsTable's columns", () => {
       expect(headers.map((header) => within(header).queryByRole("button")?.textContent ?? null)).toEqual([
         null,
         "Name",
+        null,
+        null,
         null,
         null,
         null,
@@ -530,14 +626,8 @@ describe("CollectorsTable's columns", () => {
         collector({
           name,
           groupId: GATEWAYS_GROUP_ID,
-          reported: { collectorVersion: "0.162.0", ip: own, hostIp: host, attributes: { "host.name": name } },
-          served: {
-            kind: "version",
-            publishedVersionId: PUBLISHED_VERSION_ID,
-            sha256: sha256Of("a"),
-            at: "2026-10-14T09:00:00.000Z",
-            version: publishedVersion({ configurationName }),
-          },
+          reported: { collectorVersion: "0.166.0", ip: own, hostIp: host, attributes: { "host.name": name } },
+          resolution: { from: "groupVersion", publishedVersionId: PUBLISHED_VERSION_ID, sha256: sha256Of("a"), version: publishedVersion({ configurationName }) },
         }),
         collector({
           id: "00000000-0000-4000-9000-000000000002",
@@ -545,7 +635,9 @@ describe("CollectorsTable's columns", () => {
           groupId: GATEWAYS_GROUP_ID,
           drift: "unassigned",
           liveness: "offline",
+          resolution: null,
           served: null,
+          effective: null,
           reported: { collectorVersion: null, ip: own, hostIp: null, attributes: null },
         }),
         collector({
@@ -553,7 +645,9 @@ describe("CollectorsTable's columns", () => {
           name: `${name}-c`,
           groupId: GATEWAYS_GROUP_ID,
           drift: "drifted",
-          served: { kind: "version", publishedVersionId: null, sha256: sha256Of("b"), at: null, version: null },
+          resolution: { from: "groupVersion", publishedVersionId: PUBLISHED_VERSION_ID, sha256: sha256Of("b"), version: null },
+          // It runs another version than its target, naming the configuration.
+          effective: { ...collector().effective!, publishedVersionId: "a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d", version: publishedVersion({ configurationName }) },
           reported: { collectorVersion: null, ip: own, hostIp: null, attributes: null },
         }),
       ],
@@ -566,8 +660,9 @@ describe("CollectorsTable's columns", () => {
     expect(container.textContent).toContain(`${configurationName} @v4`);
     expect(container.textContent).toContain("Deleted configuration");
     for (const text of [name, groupName, configurationName, host, own]) expectNoAttributeHolds(text);
-    // Status, Configuration, Version and Last seen on each of the three rows: the Version's three forms among them.
-    expect(await expectNoAttributeHoldsInOpenTooltips(name, container)).toBe(12);
+    // Status, Configuration, Target Version, Effective Version and Last seen on each of the three rows, the
+    // Target Version's three forms among them.
+    expect(await expectNoAttributeHoldsInOpenTooltips(name, container)).toBe(15);
     for (const text of [groupName, configurationName, host, own]) await expectNoAttributeHoldsInOpenTooltips(text, container);
   });
 });
@@ -589,7 +684,9 @@ describe("CollectorsTable on a Kubernetes-supervisor fleet", () => {
       "Variable group",
       "Status",
       "Configuration",
-      "Version",
+      "Target Version",
+      "Versions match",
+      "Effective Version",
       "Last seen",
       "Actions",
     ]);

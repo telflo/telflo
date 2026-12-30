@@ -508,10 +508,10 @@ describe("useCreateVersion", () => {
 
 describe("the collector version a create carries", () => {
   it("sends an unsaved pick, as the text is; the source keeps its own", async () => {
-    // v2 saved at 0.162.0; the person picks 0.161.0 and types, then creates v3.
-    const createConfigurationVersion = answering({ ...CREATED, collectorVersion: "0.161.0" });
+    // v2 saved at 0.166.0; the person picks 0.165.0 and types, then creates v3.
+    const createConfigurationVersion = answering({ ...CREATED, collectorVersion: "0.165.0" });
     loadAndEdit();
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     const { create } = await renderCreate();
 
     await expect(createInAct(create)).resolves.toBe(true);
@@ -519,34 +519,34 @@ describe("the collector version a create carries", () => {
     expect(createConfigurationVersion.mock.calls[0]![2]).toMatchObject({
       sourceVersionId: SOURCE.id,
       yamlContent: EDITED_YAML,
-      collectorVersion: "0.161.0",
+      collectorVersion: "0.165.0",
     });
     // The new version is open, at the pin it was created with, clean.
-    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(useEditorStore.getState())).toBe(false);
   });
 
   it("sends no pin when nothing was picked: the server takes the source's saved one, and the new version opens at it", async () => {
-    // A teammate picked 0.161.0 on the source and saved since this tab loaded it at 0.160.0.
-    const createConfigurationVersion = answering({ ...CREATED, collectorVersion: "0.161.0" });
+    // A teammate picked 0.165.0 on the source and saved since this tab loaded it at 0.164.0.
+    const createConfigurationVersion = answering({ ...CREATED, collectorVersion: "0.165.0" });
     useEditorStore.getState().load({
       organizationId: GROUP_ID,
       configuration: MINE,
-      version: { ...SOURCE, collectorVersion: "0.160.0" },
+      version: { ...SOURCE, collectorVersion: "0.164.0" },
     });
     const { create } = await renderCreate();
 
     await expect(createInAct(create)).resolves.toBe(true);
 
     expect(createConfigurationVersion.mock.calls[0]![2]).not.toHaveProperty("collectorVersion");
-    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(useEditorStore.getState()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(useEditorStore.getState())).toBe(false);
   });
 
   it("a pick back to the saved pin is no pick: none is sent", async () => {
     const createConfigurationVersion = answering();
     loadAndEdit();
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     useEditorStore.getState().setCollectorVersion(SOURCE.collectorVersion);
     const { create } = await renderCreate();
 
@@ -561,12 +561,12 @@ describe("the collector version a create carries", () => {
     );
     const error = vi.spyOn(toast, "error");
     loadAndEdit();
-    useEditorStore.getState().setCollectorVersion("0.161.0");
+    useEditorStore.getState().setCollectorVersion("0.165.0");
     const { create } = await renderCreate();
 
     await expect(createInAct(create)).resolves.toBe(false);
 
     expect(error).toHaveBeenCalledWith(COLLECTOR_VERSION_UNAVAILABLE_MESSAGE);
-    expect(useEditorStore.getState()).toMatchObject({ version: SOURCE, collectorVersion: "0.161.0" });
+    expect(useEditorStore.getState()).toMatchObject({ version: SOURCE, collectorVersion: "0.165.0" });
   });
 });

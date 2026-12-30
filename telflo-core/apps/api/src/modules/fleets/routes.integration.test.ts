@@ -41,6 +41,7 @@ interface FleetBody {
   label: string;
   type: string;
   status: string;
+  configRollback?: string;
   createdBy: { userId: string; email: string } | null;
   createdAt: string;
   updatedAt: string;
@@ -317,6 +318,26 @@ describe("the fleet routes", () => {
 
   // -------------------------------------------------------------------------
 
+  it("creates a fleet with the organization's rollback mode: sent to the opamp-server, and in the reply", async () => {
+    const { organizationId, admin } = await team();
+    await ownerDb
+      .updateTable("organizations")
+      .set({ config_rollback_mode: "supervisor_rollback" })
+      .where("id", "=", organizationId)
+      .execute();
+
+    const create = await send(admin, "POST", fleetsPath(organizationId), {
+      label: "supervised",
+      type: "server",
+      rotateExpiresAt: tomorrow(),
+    });
+    expect(create.statusCode).toBe(201);
+    expect(create.json<CreatedBody>().fleet.configRollback).toBe("supervisor_rollback");
+    expect(calls.filter((call) => call.operation === "createFleet").at(-1)?.args[1]).toMatchObject({
+      configRollback: "supervisor_rollback",
+    });
+  });
+
   describe.each(["admin", "contributor"] as const)("for a %s (every member)", (role) => {
     it("creates a fleet (201, no-store, both bearers once), lists it, reads it, renames and archives it, and deletes it", async () => {
       const { organizationId, admin, contributor } = await team();
@@ -337,6 +358,7 @@ describe("the fleet routes", () => {
         label: "edge-prod",
         type: "server",
         status: "active",
+        configRollback: "telflo_rollback",
         createdBy: { userId: person.userId, email: person.email },
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
@@ -1124,12 +1146,22 @@ describe("the fleet routes", () => {
         offline: 0,
         inSync: 0,
         pending: 0,
+        rolledBack: 0,
         failed: 0,
         drifted: 0,
         unassigned: 2,
         lastSeenAt: seen.toISOString(),
         rotateToken: null,
       });
+    });
+
+    it("answers the fleet's configRollback in the list and the read, and a rolledBack count of zero with no collector rolled back", async () => {
+      const { organizationId, admin } = await team();
+      const { fleet } = await created(admin, organizationId);
+      const list = await send(admin, "GET", fleetsPath(organizationId));
+      const read = await send(admin, "GET", fleetPath(organizationId, fleet.id));
+      expect(list.json<{ fleets: FleetBody[] }>().fleets[0]).toMatchObject({ configRollback: "telflo_rollback", summary: { rolledBack: 0 } });
+      expect(read.json<{ fleet: FleetBody }>().fleet).toMatchObject({ configRollback: "telflo_rollback", summary: { rolledBack: 0 } });
     });
 
     it.each(["lastSeenAt", "rotateToken"])("answers 503 when the opamp-server's summary lacks %s: the client refuses it", async (field) => {

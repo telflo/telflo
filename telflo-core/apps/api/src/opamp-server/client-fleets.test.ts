@@ -48,12 +48,18 @@ let labels = 0;
 /** A fleet created through the client, under a fresh id; answers the `created` result. */
 async function aFleet(
   organizationId: string,
-  fields: { label?: string; type?: "server" | "kubernetes-supervisor"; rotateExpiresAt?: string | null } = {},
+  fields: {
+    label?: string;
+    type?: "server" | "kubernetes-supervisor";
+    rotateExpiresAt?: string | null;
+    configRollback?: "telflo_rollback" | "no_rollback" | "supervisor_rollback";
+  } = {},
 ) {
   const result = await client.createFleet(organizationId, {
     id: randomUUID(),
     label: fields.label ?? `fleet-${++labels}`,
     type: fields.type ?? "server",
+    configRollback: fields.configRollback ?? "telflo_rollback",
     rotateExpiresAt: fields.rotateExpiresAt ?? null,
     actor: ACTOR,
   });
@@ -62,20 +68,25 @@ async function aFleet(
 }
 
 /** A published version of the organization's, of `configurationId` (a fresh one by default). */
-async function aPublication(organizationId: string, configurationId = randomUUID()): Promise<{ id: string; sha256: string }> {
+async function aPublication(
+  organizationId: string,
+  configurationId = randomUUID(),
+): Promise<{ id: string; sha256: string; configuration: { id: string; name: string }; version: { id: string; number: number; label: string | null } }> {
   const id = randomUUID();
   const yaml = `receivers: {}\n# ${id}\n`;
+  const configuration = { id: configurationId, name: "payments-gateway" };
+  const version = { id: randomUUID(), number: 1, label: null };
   const result = await client.postPublication(organizationId, id, {
-    configuration: { id: configurationId, name: "payments-gateway" },
-    version: { id: randomUUID(), number: 1, label: null },
+    configuration,
+    version,
     yaml,
     sha256: sha256Hex(yaml),
     publishedBy: null,
     publishedAt: "2026-10-03T14:02:11.000Z",
-    collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.166.0" },
   });
   expect(result.kind).toBe("created");
-  return { id, sha256: sha256Hex(yaml) };
+  return { id, sha256: sha256Hex(yaml), configuration, version };
 }
 
 /** An organization with a fleet holding a second group, and a collector in it (with an error). */
@@ -184,6 +195,7 @@ describe("createFleet", () => {
       id,
       label: "edge-prod",
       type: "server",
+      configRollback: "telflo_rollback",
       rotateExpiresAt: at(30 * 24 * HOUR),
       actor: ACTOR,
     });
@@ -196,6 +208,7 @@ describe("createFleet", () => {
         label: "edge-prod",
         type: "server",
         status: "active",
+        configRollback: "telflo_rollback",
         createdBy: ACTOR,
         createdAt: at(0),
         updatedAt: at(0),
@@ -208,12 +221,23 @@ describe("createFleet", () => {
     });
   });
 
+  it("sends configRollback in its body, and reads it back as the fleet's mode", async () => {
+    const organizationId = await anOrganization();
+
+    for (const configRollback of ["telflo_rollback", "no_rollback", "supervisor_rollback"] as const) {
+      const result = await aFleet(organizationId, { configRollback });
+      expect(result.fleet.configRollback).toBe(configRollback);
+      expect(await client.getFleet(organizationId, result.fleet.id)).toMatchObject({ kind: "found", fleet: { configRollback } });
+    }
+  });
+
   it("sends a null actor as null: the client never names one itself", async () => {
     const organizationId = await anOrganization();
 
     const result = await client.createFleet(organizationId, {
       label: "edge",
       type: "kubernetes-supervisor",
+      configRollback: "telflo_rollback",
       rotateExpiresAt: null,
       actor: null,
     });
@@ -224,7 +248,7 @@ describe("createFleet", () => {
   it("creates under a server-made id when none is given", async () => {
     const organizationId = await anOrganization();
 
-    const result = await client.createFleet(organizationId, { label: "edge", type: "server", rotateExpiresAt: null, actor: ACTOR });
+    const result = await client.createFleet(organizationId, { label: "edge", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: ACTOR });
 
     expect(result).toMatchObject({ kind: "created", fleet: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), organizationId } });
   });
@@ -237,6 +261,7 @@ describe("createFleet", () => {
       id: created.fleet.id,
       label: "edge",
       type: "server",
+      configRollback: "telflo_rollback",
       rotateExpiresAt: null,
       actor: ACTOR,
     });
@@ -249,7 +274,7 @@ describe("createFleet", () => {
     const organizationId = await anOrganization();
     const created = await aFleet(organizationId, { label: "edge" });
     const other = await anOrganization();
-    const request = { id: created.fleet.id, label: "other", type: "server" as const, rotateExpiresAt: null, actor: ACTOR };
+    const request = { id: created.fleet.id, label: "other", type: "server" as const, configRollback: "telflo_rollback" as const, rotateExpiresAt: null, actor: ACTOR };
 
     expect(await client.createFleet(organizationId, request)).toEqual({ kind: "fleet_conflict" });
     expect(await client.createFleet(other, { ...request, label: "edge" })).toEqual({ kind: "fleet_conflict" });
@@ -260,12 +285,12 @@ describe("createFleet", () => {
     await aFleet(organizationId, { label: "edge" });
 
     expect(
-      await client.createFleet(organizationId, { id: randomUUID(), label: "edge", type: "server", rotateExpiresAt: null, actor: ACTOR }),
+      await client.createFleet(organizationId, { id: randomUUID(), label: "edge", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: ACTOR }),
     ).toEqual({ kind: "fleet_label_taken" });
   });
 
   it("is organization_not_found for an organization that isn't registered", async () => {
-    expect(await client.createFleet(randomUUID(), { label: "edge", type: "server", rotateExpiresAt: null, actor: ACTOR })).toEqual({
+    expect(await client.createFleet(randomUUID(), { label: "edge", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: null, actor: ACTOR })).toEqual({
       kind: "organization_not_found",
     });
   });
@@ -274,7 +299,7 @@ describe("createFleet", () => {
     const organizationId = await anOrganization();
 
     expect(
-      await client.createFleet(organizationId, { label: "edge", type: "server", rotateExpiresAt: at(-MINUTE), actor: ACTOR }),
+      await client.createFleet(organizationId, { label: "edge", type: "server", configRollback: "telflo_rollback", rotateExpiresAt: at(-MINUTE), actor: ACTOR }),
     ).toEqual({ kind: "invalid", code: "invalid_request" });
   });
 });
@@ -338,6 +363,7 @@ describe("getFleet", () => {
           pending: 0,
           failed: 0,
           drifted: 0,
+          rolledBack: 0,
           unassigned: 1,
           lastSeenAt: at(0),
           rotateToken: { expiresAt: null, graceEndsAt: null, validCount: 1 },
@@ -830,7 +856,7 @@ describe("collectors", () => {
   it("reads a collector with what it reported of itself", async () => {
     const { organizationId, fleetId, groupId, collectorId } = await aWorld();
     fake.setCollectorState(organizationId, collectorId, {
-      reported: { collectorVersion: "0.162.0", ip: "10.0.0.5", hostIp: null, attributes: { "host.name": "edge-01" } },
+      reported: { collectorVersion: "0.166.0", ip: "10.0.0.5", hostIp: null, attributes: { "host.name": "edge-01" } },
       effective: { sha256: "a".repeat(64), status: "failed", error: "receivers: unknown type" },
     });
 
@@ -841,12 +867,55 @@ describe("collectors", () => {
         fleetId,
         groupId,
         name: "edge-01",
-        reported: { collectorVersion: "0.162.0", ip: "10.0.0.5", hostIp: null, attributes: { "host.name": "edge-01" } },
+        reported: { collectorVersion: "0.166.0", ip: "10.0.0.5", hostIp: null, attributes: { "host.name": "edge-01" } },
         effective: { status: "failed", error: "receivers: unknown type" },
         liveness: "online",
       },
     });
     expect(await client.getCollectorInstance(organizationId, fleetId, randomUUID())).toEqual({ kind: "collector_not_found" });
+  });
+
+  it("reads a rolled back collector's sync, and counts it in its fleet's summary", async () => {
+    const { organizationId, fleetId, collectorId } = await aWorld();
+    const publication = await aPublication(organizationId);
+    await client.pinCollectorInstances(organizationId, fleetId, { collectorIds: [collectorId], pin: { kind: "publication", id: publication.id } });
+    fake.setCollectorState(organizationId, collectorId, {
+      served: { kind: "publication", id: publication.id },
+      effective: { sha256: publication.sha256, status: "applied" },
+      latestHistory: "rolled_back",
+    });
+
+    expect(await client.getCollectorInstance(organizationId, fleetId, collectorId)).toMatchObject({
+      kind: "found",
+      collector: { sync: "rolledBack" },
+    });
+    expect(await client.getFleet(organizationId, fleetId)).toMatchObject({ kind: "found", fleet: { summary: { rolledBack: 1, inSync: 0 } } });
+  });
+
+  it("reads what a collector runs: the served version on the served hash, the version rolled back to after a rollback, null when none is known", async () => {
+    const { organizationId, fleetId, collectorId } = await aWorld();
+    const assigned = await aPublication(organizationId);
+    const earlier = await aPublication(organizationId);
+    const effectiveOf = async () => {
+      const read = await client.getCollectorInstance(organizationId, fleetId, collectorId);
+      if (read.kind !== "found") throw new Error("expected found");
+      return read.collector.effective;
+    };
+
+    fake.setCollectorState(organizationId, collectorId, {
+      served: { kind: "publication", id: assigned.id },
+      effective: { sha256: assigned.sha256, status: "applied" },
+    });
+    expect((await effectiveOf())?.publication).toEqual({ id: assigned.id, configuration: assigned.configuration, version: assigned.version });
+
+    fake.setCollectorState(organizationId, collectorId, {
+      effective: { sha256: earlier.sha256, status: "applied", publication: { id: earlier.id } },
+      latestHistory: "rolled_back",
+    });
+    expect((await effectiveOf())?.publication).toEqual({ id: earlier.id, configuration: earlier.configuration, version: earlier.version });
+
+    fake.setCollectorState(organizationId, collectorId, { effective: { sha256: "c".repeat(64), status: "applied" }, latestHistory: null });
+    expect((await effectiveOf())?.publication).toBeNull();
   });
 
   it("pins collectors in bulk, naming the ids the fleet doesn't hold, and unpins them", async () => {
@@ -936,6 +1005,57 @@ describe("collectors", () => {
     expect(await client.deleteCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "deleted" });
     expect(await client.getCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "collector_not_found" });
     expect(await client.deleteCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "collector_not_found" });
+  });
+
+  describe("retryCollectorInstance", () => {
+    it("offers a rolled back collector's configuration again: retried, with the next history version", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+      fake.setCollectorState(organizationId, collectorId, { latestHistory: "rolled_back", historyVersion: 2 });
+
+      expect(await client.retryCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "retried", version: 3 });
+      expect(await client.getCollectorInstance(organizationId, fleetId, collectorId)).toMatchObject({ kind: "found" });
+    });
+
+    it("refuses a collector whose latest configuration is neither rolled back nor failed: collector_not_retryable", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+      fake.setCollectorState(organizationId, collectorId, { latestHistory: "served_success" });
+
+      expect(await client.retryCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "collector_not_retryable" });
+    });
+
+    it("is not retryable twice: the first retry's row is offered", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+      fake.setCollectorState(organizationId, collectorId, { latestHistory: "failed" });
+
+      expect(await client.retryCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "retried", version: 2 });
+      expect(await client.retryCollectorInstance(organizationId, fleetId, collectorId)).toEqual({ kind: "collector_not_retryable" });
+    });
+
+    it("names what isn't held: organization_not_found, fleet_not_found, collector_not_found", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+
+      expect(await client.retryCollectorInstance(randomUUID(), fleetId, collectorId)).toEqual({ kind: "organization_not_found" });
+      expect(await client.retryCollectorInstance(organizationId, randomUUID(), collectorId)).toEqual({ kind: "fleet_not_found" });
+      expect(await client.retryCollectorInstance(organizationId, fleetId, randomUUID())).toEqual({ kind: "collector_not_found" });
+    });
+
+    it("is invalid for an id that isn't a UUID", async () => {
+      const { organizationId, fleetId } = await aWorld();
+
+      expect(await client.retryCollectorInstance(organizationId, fleetId, "nope")).toMatchObject({ kind: "invalid" });
+      fake.takeViolations();
+    });
+
+    it("throws when a 201 lacks its version", async () => {
+      const { organizationId, fleetId, collectorId } = await aWorld();
+      fake.setCollectorState(organizationId, collectorId, { latestHistory: "rolled_back" });
+      fake.nextFault("malformed_reply");
+
+      await expect(client.retryCollectorInstance(organizationId, fleetId, collectorId)).rejects.toThrow(
+        "The opamp-server's reply to retryCollectorInstance (201) didn't match its schema at: version.",
+      );
+      fake.takeViolations(); // the malformed reply's
+    });
   });
 
   it("lists a collector's errors newest first, paged", async () => {

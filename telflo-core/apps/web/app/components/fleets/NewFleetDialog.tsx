@@ -2,7 +2,14 @@ import { Loader2 } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useRevalidator } from "react-router";
 import { toast } from "sonner";
-import { FLEET_LABEL_MAXIMUM_LENGTH, FleetLabelSchema, type Fleet, type FleetErrorCode, type FleetType } from "@telflo/contracts";
+import {
+  CONFIG_ROLLBACK_LABELS,
+  FLEET_LABEL_MAXIMUM_LENGTH, FleetLabelSchema,
+  rollbackFloorProblem,
+  type Fleet,
+  type FleetErrorCode,
+  type FleetType,
+} from "@telflo/contracts";
 import { COPY_THEM_NOW, CreatedFleetTokens, type CreatedTokens } from "~/components/fleets/CreatedFleetTokens.js";
 import { DialogErrorAlert } from "~/components/fleets/DialogErrorAlert.js";
 import { Button } from "~/components/ui/button.js";
@@ -35,6 +42,7 @@ import {
   type FleetField,
 } from "~/lib/fleets.js";
 import { useOpeningKey } from "~/lib/hooks/use-opening-key.js";
+import { useOrganizationRollback } from "~/lib/hooks/use-organization-rollback.js";
 import { randomUuid } from "~/lib/ids.js";
 
 /*
@@ -83,6 +91,11 @@ import { randomUuid } from "~/lib/ids.js";
  *   dropped from its state as it closes, and a create's answer arriving after
  *   the switch (201, or a 200 and its reveals) shows nothing and toasts
  *   nothing.
+ * - **The rollback line:** when it opens, the dialog reads the organization's
+ *   settings (10 s hang guard) and shows "Rollback: {label} (your
+ *   organization's setting)" once that succeeds; while it loads or if it
+ *   fails, nothing shows and nothing is said. The create never waits for it
+ *   and never sends `configRollback`: the server reads the setting.
  * No fleet label, and no bearer, goes in an attribute, a toast other than the
  * label's own (masked: the shell is ph-mask), a log, a URL or storage.
  */
@@ -192,12 +205,17 @@ function NewFleetSession({
   const [problems, setProblems] = useState<Partial<Record<FleetField, string>>>({});
   /** Whether any attempt of this session had an unknown outcome: never cleared, so a later `fleet_conflict` closes. */
   const hadUnknownOutcome = useRef(false);
+  /** The organization's rollback mode, once read; null while loading or if the read failed. */
+  const rollback = useOrganizationRollback(open, organizationId);
   // Reentry guard: a double Enter lands before the state re-renders.
   const creatingRef = useRef(false);
 
   // Closed from outside while the tokens show (an organization switch closes it): the bearers leave the
   // session's state at once, not when the next opening replaces the session.
   if (!open && stage.kind === "created") setStage({ kind: "done" });
+
+  /** The image floor's words for a Kubernetes fleet in the supervisor mode (no catalog version may meet it yet); Linux installs aren't blocked. */
+  const imageFloorProblem = rollback === null ? null : rollbackFloorProblem(rollback, "0.0.0", "image");
 
   const creating = stage.kind === "creating";
   /** Nothing but Done closes the dialog: while it works, and once the tokens show. */
@@ -461,6 +479,15 @@ function NewFleetSession({
                     </p>
                   )}
                 </div>
+              )}
+
+              {rollback !== null && (
+                <p className="text-xs text-muted-foreground">
+                  Rollback: {CONFIG_ROLLBACK_LABELS[rollback]} (your organization's setting)
+                </p>
+              )}
+              {rollback !== null && type === "kubernetes-supervisor" && imageFloorProblem !== null && (
+                <p className="text-xs text-muted-foreground">{imageFloorProblem}</p>
               )}
 
               {locked && <DialogErrorAlert error={UNKNOWN_OUTCOME_MESSAGE} />}

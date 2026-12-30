@@ -98,26 +98,26 @@ describe("a run's stored results", () => {
     });
 
     it("version_unavailable names the version", () => {
-      expect(versionUnavailableFailure("0.162.0")).toEqual({
+      expect(versionUnavailableFailure("0.166.0")).toEqual({
         code: "version_unavailable",
-        message: "Collector v0.162.0 isn't installed in the tester. Pick another version or try again later.",
+        message: "Collector v0.166.0 isn't installed in the tester. Pick another version or try again later.",
       });
     });
 
     it("version_retired names the version, in its own words", () => {
-      expect(versionRetiredFailure("0.162.0")).toEqual({
+      expect(versionRetiredFailure("0.166.0")).toEqual({
         code: "version_retired",
-        message: "Collector v0.162.0 is no longer offered by the tester. Pick a newer collector version.",
+        message: "Collector v0.166.0 is no longer offered by the tester. Pick a newer collector version.",
       });
-      expect(unavailableFailure("version_retired", "0.162.0")).toEqual(versionRetiredFailure("0.162.0"));
+      expect(unavailableFailure("version_retired", "0.166.0")).toEqual(versionRetiredFailure("0.166.0"));
     });
 
     it("version_unknown names the version, in its own neutral words", () => {
-      expect(versionUnknownFailure("0.162.0")).toEqual({
+      expect(versionUnknownFailure("0.166.0")).toEqual({
         code: "version_unknown",
-        message: "Collector v0.162.0 isn't available in the tester. Pick another collector version.",
+        message: "Collector v0.166.0 isn't available in the tester. Pick another collector version.",
       });
-      expect(unavailableFailure("version_unknown", "0.162.0")).toEqual(versionUnknownFailure("0.162.0"));
+      expect(unavailableFailure("version_unknown", "0.166.0")).toEqual(versionUnknownFailure("0.166.0"));
     });
 
     it.each<[TesterUnavailableReason, string]>([
@@ -133,7 +133,7 @@ describe("a run's stored results", () => {
       ["http_status", "tester_error"],
       ["invalid_request", "tester_error"],
     ])("a run the tester didn't answer, %s: %s", (reason, code) => {
-      expect(unavailableFailure(reason, "0.162.0").code).toBe(code);
+      expect(unavailableFailure(reason, "0.166.0").code).toBe(code);
     });
 
     it("is stored as the error's code and message, and nothing else", () => {

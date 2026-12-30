@@ -6,9 +6,13 @@ import {
   COLLECTOR_NAME_MAXIMUM_LENGTH,
   CollectorNameSchema,
   FLEETS_UNAVAILABLE_MESSAGE,
+  rollbackFloorProblem,
+  rollbackKindOfFleet,
   type Collector,
   type CollectorGroup,
   type CollectorPinRequest,
+  type ConfigurationVersionListItem,
+  type FleetConfigRollback,
   type FleetType,
   type UpdateCollectorRequest,
   type VariablesUndefinedDetails,
@@ -36,6 +40,7 @@ import { followGroupWords, UNNAMED_VARIABLE_GROUP, isVariableGroupGone, variable
 import { COLLECTOR_NOT_FOUND_MESSAGE, DELETED_VERSION_WORDS } from "./CollectorDetailsDialog.js";
 import {
   ConfigurationVersionPicker,
+  newestChoosableVersionId,
   useConfigurationPickerKept,
   useConfigurationVersions,
   usePublishedConfigurations,
@@ -188,6 +193,8 @@ export interface EditCollectorDialogProps {
   groups: CollectorGroup[] | null;
   /** The fleet's type: a Kubernetes fleet's groups are named by role, and its Pin has the canary note. */
   fleetType?: FleetType;
+  /** The fleet's rollback mode: a `supervisor_rollback` fleet's picker disables a version below its collector-version floor. */
+  configRollback?: FleetConfigRollback;
   /** After an update, a 404 for the collector or the fleet, or closing after an unknown outcome: the grid reloads its page and the fleet. */
   onChanged: () => void;
   /** Where the focus goes once the dialog has closed (Radix's `onCloseAutoFocus`): the host gives it back to the opener. */
@@ -208,6 +215,7 @@ function EditCollectorSession({
   fleetId,
   groups: tabGroups,
   fleetType = "server",
+  configRollback = "telflo_rollback",
   onChanged,
   onCloseAutoFocus,
 }: EditCollectorDialogProps) {
@@ -296,10 +304,14 @@ function EditCollectorSession({
     choice === "version" ? versionId : null,
   );
 
+  // A `supervisor_rollback` fleet needs a collector version from its floor: a version below it is offered, not choosable.
+  const versionDisabledReason = (version: ConfigurationVersionListItem) =>
+    rollbackFloorProblem(configRollback, version.collectorVersion, rollbackKindOfFleet(fleetType));
+
   // Only a read picks: after a failed read, "Try again"'s answer still preselects the newest.
   if (pickNewest && versions.configurationId === configurationId && versions.status === "read") {
     setPickNewest(false);
-    setVersionId(versions.versions[0]?.id ?? null);
+    setVersionId(newestChoosableVersionId(versions.versions, versionDisabledReason));
   }
 
   if (collector === null) {
@@ -593,6 +605,7 @@ function EditCollectorSession({
                   }}
                   disabled={saving}
                   kept={pickerKept}
+                  versionDisabledReason={versionDisabledReason}
                 />
               )}
               {hint !== null && <p className="text-xs text-warn">{hint}</p>}

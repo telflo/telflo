@@ -15,7 +15,7 @@ import { GROUP_ID, MINE, versionFixture } from "~/test/configurations.js";
  */
 
 const TEXT = "receivers:\n  otlp: {}\n";
-const VALID: CollectorValidationOutcome = { status: "valid", collectorVersion: "0.162.0", requirements: [] };
+const VALID: CollectorValidationOutcome = { status: "valid", collectorVersion: "0.166.0", requirements: [] };
 const initialState = useEditorStore.getState();
 const store = () => useEditorStore.getState();
 
@@ -23,7 +23,7 @@ function open(id?: string) {
   store().load({
     organizationId: GROUP_ID,
     configuration: MINE,
-    version: versionFixture({ yamlContent: TEXT, collectorVersion: "0.162.0", ...(id ? { id } : {}) }),
+    version: versionFixture({ yamlContent: TEXT, collectorVersion: "0.166.0", ...(id ? { id } : {}) }),
   });
 }
 
@@ -71,9 +71,9 @@ describe("selectCollectorValidation", () => {
     store().setText(TEXT);
     expect(selectCollectorValidation(store()).status).toBe("valid");
 
-    store().setCollectorVersion("0.161.0");
+    store().setCollectorVersion("0.165.0");
     expect(selectCollectorValidation(store())).toBe(VALIDATION_VALIDATING);
-    store().setCollectorVersion("0.162.0");
+    store().setCollectorVersion("0.166.0");
     expect(selectCollectorValidation(store()).status).toBe("valid");
 
     // Kept, but for a version no longer open.

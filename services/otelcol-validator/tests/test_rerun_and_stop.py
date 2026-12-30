@@ -75,7 +75,7 @@ async def test_a_masked_build_error_is_surfaced_by_the_rerun(binary_dir: Path) -
     """file_storage's missing directory hides the no_such_detector build
     error (valid: true). The rerun meets the directory and the build error
     surfaces, with the directory still a requirement."""
-    binary = write_collector(binary_dir, "0.162.0", STAGING_COLLECTOR)
+    binary = write_collector(binary_dir, "0.166.0", STAGING_COLLECTOR)
 
     result = await _check(binary, MASKING_CONFIG)
 
@@ -98,7 +98,7 @@ async def test_without_a_meetable_requirement_there_is_no_rerun(binary_dir: Path
         "exit 1\n"
     )
     # No file_storage block in the config, so the directory can't be repointed.
-    binary = write_collector(binary_dir, "0.162.0", only_requirement)
+    binary = write_collector(binary_dir, "0.166.0", only_requirement)
     text = "receivers:\n  otlp:\n    protocols:\n      grpc: {}\n"
 
     result = await _check(binary, text)
@@ -162,7 +162,7 @@ service:
 
 
 async def test_a_build_error_masked_by_root_path_is_surfaced_by_the_rerun(binary_dir: Path) -> None:
-    binary = write_collector(binary_dir, "0.162.0", ROOT_PATH_COLLECTOR)
+    binary = write_collector(binary_dir, "0.166.0", ROOT_PATH_COLLECTOR)
 
     result = await _check(binary, ROOT_PATH_MASKING_CONFIG)
 
@@ -277,7 +277,7 @@ exit 0
 async def test_one_directory_shared_through_an_anchor_is_repointed_once(
     binary_dir: Path, collector: str, text: str, requirement: tuple[str, str]
 ) -> None:
-    binary = write_collector(binary_dir, "0.162.0", collector)
+    binary = write_collector(binary_dir, "0.166.0", collector)
 
     result = await _check(binary, text)
 

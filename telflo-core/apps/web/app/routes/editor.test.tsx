@@ -383,7 +383,7 @@ describe("the editor page (/editor/{id}/{versionId})", () => {
       renderPage();
 
       await loaded();
-      expect(await screen.findByRole("combobox", { name: /collector version/i })).toHaveTextContent(/^v0\.162\.0$/);
+      expect(await screen.findByRole("combobox", { name: /collector version/i })).toHaveTextContent(/^v0\.166\.0$/);
       expect(screen.getByLabelText("Distribution: Otel Contrib (locked at creation)")).toBeInTheDocument();
       expect(readCatalogue).toHaveBeenCalledOnce();
     });

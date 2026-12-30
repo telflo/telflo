@@ -223,11 +223,11 @@ and the OpAMP supervisor under separate tags, `v<version>` and
    `withoutSettings` if it takes none), or a setting upstream names after a
    Go field (a capital first letter): check each against the collector's Go
    at the tag and edit `otelcol-schemas/open-parts.json`.
-   Six of its entries are limited to versions ending at 0.162.0
-   (sd_notify, span_pruning, credentialsfile's `retry_on_failure_config`,
-   the two azure `resource_attributes_config`, carbon's
-   `internal/protocol.parser_config`): where one still holds at the new
-   version, the run says to extend its `versions`. A component the
+   Some of its entries are limited to the versions that need them
+   (`versions`): components upstream gave a schema later, such as `drain`
+   and `span_pruning`, or definitions only some versions use, such as
+   memory_limiter's `garbage_collector_config`. Where one still holds at
+   the new version, the run says to extend its `versions`. A component the
    manifest newly builds from outside contrib and core goes in
    `inputs.json`'s `external`, with its module, kind, type and repository.
    The web's schema

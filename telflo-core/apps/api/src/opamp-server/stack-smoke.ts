@@ -19,7 +19,7 @@ import { runStackSmokeCommand } from "./smoke.js";
 // checks that organization was registered there. The group-* modes check a
 // group organization the smoke test created, renamed or deleted through
 // the gateway, the publications mode the snapshots of a configuration it
-// published, then deleted, through the gateway, and the publication mode
+// published through the gateway, and the publication mode
 // the one snapshot of a version it published: its version's id, its YAML
 // by the SHA-256 the smoke test computed from the YAML it saved, and its
 // collector, the configuration's distribution and the version's pin as the

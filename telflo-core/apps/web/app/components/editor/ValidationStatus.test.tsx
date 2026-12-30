@@ -53,7 +53,7 @@ beforeEach(() => {
   useEditorStore.getState().load({
     organizationId: GROUP_ID,
     configuration: MINE,
-    version: versionFixture({ yamlContent: TEXT, collectorVersion: "0.162.0" }),
+    version: versionFixture({ yamlContent: TEXT, collectorVersion: "0.166.0" }),
   });
 });
 
@@ -75,19 +75,19 @@ describe("ValidationStatus (basics)", () => {
   it("still shows the red error row for a real rejection", () => {
     answerValidation({
       status: "invalid",
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       errors: [{ message: "unknown receiver", componentPath: "receivers::x" }],
       requirements: [],
     });
     renderBar();
-    expect(screen.getByText("1 error · v0.162.0")).toBeInTheDocument();
+    expect(screen.getByText("1 error · v0.166.0")).toBeInTheDocument();
     expect(screen.queryByText(/validation unavailable/i)).toBeNull();
   });
 });
 
 describe("ValidationStatus's states", () => {
   it("nothing for empty text, whatever was answered before", () => {
-    answerValidation({ status: "valid", collectorVersion: "0.162.0", requirements: [] });
+    answerValidation({ status: "valid", collectorVersion: "0.166.0", requirements: [] });
     act(() => useEditorStore.getState().setText(""));
     const { container } = renderBar();
     expect(container).toBeEmptyDOMElement();
@@ -99,23 +99,23 @@ describe("ValidationStatus's states", () => {
     expect(container.querySelector("svg.animate-spin")).not.toBeNull();
   });
 
-  it("config valid · v0.162.0, with the version the API checked against", () => {
-    answerValidation({ status: "valid", collectorVersion: "0.161.0", requirements: [] });
+  it("config valid · v0.166.0, with the version the API checked against", () => {
+    answerValidation({ status: "valid", collectorVersion: "0.165.0", requirements: [] });
     renderBar();
-    expect(screen.getByText("config valid · v0.161.0")).toBeInTheDocument();
+    expect(screen.getByText("config valid · v0.165.0")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("1 error / {n} errors · v0.162.0, with a chevron, the list collapsed until clicked", async () => {
+  it("1 error / {n} errors · v0.166.0, with a chevron, the list collapsed until clicked", async () => {
     answerValidation({
       status: "invalid",
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       errors: [REFUSAL, { message: "second", componentPath: null }],
       requirements: [],
     });
     const { user, container } = renderBar();
 
-    const toggle = screen.getByRole("button", { name: "2 errors · v0.162.0" });
+    const toggle = screen.getByRole("button", { name: "2 errors · v0.166.0" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(toggle.querySelector("svg")).not.toBeNull();
     expect(container).not.toHaveTextContent("second");
@@ -147,25 +147,25 @@ describe("ValidationStatus's states", () => {
   });
 
   it("shows an answer only for exactly the text and pin on screen: another text, or another pin, is validating", () => {
-    answerValidation({ status: "valid", collectorVersion: "0.162.0", requirements: [] });
+    answerValidation({ status: "valid", collectorVersion: "0.166.0", requirements: [] });
     act(() => useEditorStore.getState().setText(`${TEXT}# typed\n`));
     const { rerender, onJump } = renderBar();
     expect(screen.getByText("validating config…")).toBeInTheDocument();
 
     act(() => useEditorStore.getState().setText(TEXT));
     rerender(<ValidationStatus onJump={onJump} />);
-    expect(screen.getByText("config valid · v0.162.0")).toBeInTheDocument();
+    expect(screen.getByText("config valid · v0.166.0")).toBeInTheDocument();
 
-    act(() => useEditorStore.getState().setCollectorVersion("0.161.0"));
+    act(() => useEditorStore.getState().setCollectorVersion("0.165.0"));
     expect(screen.getByText("validating config…")).toBeInTheDocument();
   });
 });
 
 describe("the error rows", () => {
   async function expanded(errors: { message: string; componentPath: string | null }[]) {
-    answerValidation({ status: "invalid", collectorVersion: "0.162.0", errors, requirements: [] });
+    answerValidation({ status: "invalid", collectorVersion: "0.166.0", errors, requirements: [] });
     const view = renderBar();
-    await view.user.click(screen.getByRole("button", { name: /errors? · v0\.162\.0/ }));
+    await view.user.click(screen.getByRole("button", { name: /errors? · v0\.166\.0/ }));
     return view;
   }
 
@@ -205,7 +205,7 @@ describe("the requirements row", () => {
   it("1 deployment requirement, collapsible, each with its title, description and component path", async () => {
     answerValidation({
       status: "valid",
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       requirements: [requirement("Set environment variable TOKEN", "exporters::otlp/2")],
     });
     const { user, container } = renderBar();
@@ -223,17 +223,17 @@ describe("the requirements row", () => {
   it("{n} deployment requirements, shown with errors too: requirements are never errors", () => {
     answerValidation({
       status: "invalid",
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       errors: [REFUSAL],
       requirements: [requirement("A"), requirement("B")],
     });
     renderBar();
-    expect(screen.getByText("1 error · v0.162.0")).toBeInTheDocument();
+    expect(screen.getByText("1 error · v0.166.0")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "2 deployment requirements" })).toBeInTheDocument();
   });
 
   it("none, no row", () => {
-    answerValidation({ status: "valid", collectorVersion: "0.162.0", requirements: [] });
+    answerValidation({ status: "valid", collectorVersion: "0.166.0", requirements: [] });
     renderBar();
     expect(screen.queryByText(/deployment requirement/)).toBeNull();
   });
@@ -247,7 +247,7 @@ describe("no attribute holds a message, a path or the text", () => {
       { status: "retired" as const, collectorVersion: "0.155.0" },
       {
         status: "invalid" as const,
-        collectorVersion: "0.162.0",
+        collectorVersion: "0.166.0",
         errors: [REFUSAL, { message: "marker-message-2", componentPath: "exporters::otlp/2" }],
         requirements: [
           { category: "env_var" as const, title: "marker-title", description: "marker-description", componentPath: "marker-path-r" },

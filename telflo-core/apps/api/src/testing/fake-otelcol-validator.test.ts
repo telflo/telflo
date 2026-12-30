@@ -30,7 +30,7 @@ afterAll(async () => {
   await fake.close();
 });
 
-const validateUrl = (distribution = "otelcol-contrib", version = "0.162.0") =>
+const validateUrl = (distribution = "otelcol-contrib", version = "0.166.0") =>
   `${fake.url}/validator/v1/validate/${distribution}/${version}`;
 
 function post(
@@ -53,7 +53,7 @@ describe("the fake otelcol-validator's request validation", () => {
     expect(response.status).toBe(200);
     expect(fake.takeViolations()).toEqual([]);
     expect(fake.takeRequests()).toEqual([
-      { distribution: "otelcol-contrib", version: "0.162.0", yaml: "receivers:\n  otlp: {}\n" },
+      { distribution: "otelcol-contrib", version: "0.166.0", yaml: "receivers:\n  otlp: {}\n" },
     ]);
   });
 
@@ -79,7 +79,7 @@ describe("the fake otelcol-validator's request validation", () => {
 
     expect(response.status).toBe(200);
     expect(fake.takeRequests()).toEqual([
-      { distribution: "otelcol-contrib", version: "0.162.0", yaml: "receivers:\n  otlp: {}\n", organizationVariables },
+      { distribution: "otelcol-contrib", version: "0.166.0", yaml: "receivers:\n  otlp: {}\n", organizationVariables },
     ]);
   });
 
@@ -130,7 +130,7 @@ describe("the fake otelcol-validator's request validation", () => {
   });
 
   it("catches a distribution or a version that isn't in the path's format, answering 400", async () => {
-    for (const url of [validateUrl("OpenTelemetry", "0.162.0"), validateUrl("otelcol-contrib", "latest")]) {
+    for (const url of [validateUrl("OpenTelemetry", "0.166.0"), validateUrl("otelcol-contrib", "latest")]) {
       const response = await post({ yaml: "a: 1\n" }, {}, url);
       expect(response.status).toBe(400);
       expect(fake.takeViolations()).toEqual([expect.stringContaining("path parameter")]);
@@ -296,7 +296,7 @@ describe("the fake otelcol-validator's faults", () => {
 describe("the fake otelcol-validator's close", () => {
   it("rejects while a violation is unread, so a test that forgets to look still fails", async () => {
     const own = await startFakeOtelcolValidator();
-    await fetch(`${own.url}/validator/v1/validate/otelcol-contrib/0.162.0`, { method: "POST", body: "{}" });
+    await fetch(`${own.url}/validator/v1/validate/otelcol-contrib/0.166.0`, { method: "POST", body: "{}" });
 
     await expect(own.close()).rejects.toThrow(/contract violations no test read/);
   });
@@ -304,7 +304,7 @@ describe("the fake otelcol-validator's close", () => {
   it("ends a request it holds (hang) when it closes", async () => {
     const own = await startFakeOtelcolValidator();
     own.nextFault("hang");
-    const pending = fetch(`${own.url}/validator/v1/validate/otelcol-contrib/0.162.0`, {
+    const pending = fetch(`${own.url}/validator/v1/validate/otelcol-contrib/0.166.0`, {
       method: "POST",
       headers: { authorization: `Bearer ${own.secret}`, "content-type": "application/json" },
       body: JSON.stringify({ yaml: "a: 1\n" }),
@@ -347,7 +347,7 @@ describe("the fake otelcol-validator's options", () => {
   it("tells onViolation each violation as it records it, and still keeps it for takeViolations", async () => {
     const told: string[] = [];
     const own = await startFakeOtelcolValidator({ onViolation: (message) => told.push(message) });
-    await fetch(`${own.url}/validator/v1/validate/otelcol-contrib/0.162.0`, { method: "POST", body: "{}" });
+    await fetch(`${own.url}/validator/v1/validate/otelcol-contrib/0.166.0`, { method: "POST", body: "{}" });
 
     expect(told).toEqual([expect.stringContaining("no Authorization: Bearer header")]);
     expect(own.takeViolations()).toEqual(told);

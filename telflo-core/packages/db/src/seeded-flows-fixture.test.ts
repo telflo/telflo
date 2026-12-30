@@ -53,7 +53,7 @@ describe("the seeded flows' fixture", () => {
   });
 
   it("is two-space JSON ending in one newline, the same text every time", () => {
-    const flows = [{ slug: "a-flow", collector_distribution: "otelcol-contrib", collector_version: "0.162.0", yaml_content: "receivers: {}\n" }];
+    const flows = [{ slug: "a-flow", collector_distribution: "otelcol-contrib", collector_version: "0.166.0", yaml_content: "receivers: {}\n" }];
     const text = serializedSeededFlowsFixture(flows);
     expect(text).toBe(`${JSON.stringify(seededFlowsFixture(flows), null, 2)}\n`);
     expect(text.endsWith("}\n")).toBe(true);
@@ -62,7 +62,7 @@ describe("the seeded flows' fixture", () => {
     expect(JSON.parse(text)).toEqual({
       description: expect.stringContaining("Generated: never edit by hand."),
       script: SEEDED_FLOWS_SCRIPT,
-      flows: [{ slug: "a-flow", collectorDistribution: "otelcol-contrib", collectorVersion: "0.162.0", yaml: "receivers: {}\n" }],
+      flows: [{ slug: "a-flow", collectorDistribution: "otelcol-contrib", collectorVersion: "0.166.0", yaml: "receivers: {}\n" }],
     });
   });
 

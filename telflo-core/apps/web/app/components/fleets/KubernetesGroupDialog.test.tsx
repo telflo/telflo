@@ -16,6 +16,7 @@ import {
   type ConfigurationsPage,
   type ConfigurationVersionListItem,
   type CreateCollectorGroupRequest,
+  type FleetConfigRollback,
   type UpdateCollectorGroupRequest,
 } from "@telflo/contracts";
 import * as apiClient from "~/lib/api-client.js";
@@ -161,7 +162,10 @@ function serve() {
 let spies: ReturnType<typeof serve>;
 
 /** The dialog open for `target` in GROUP_ID, on a page that can reopen it, switch organization and replace the row (a poll). */
-async function renderDialog(target: KubernetesGroupTarget, { replaced }: { replaced?: KubernetesGroupTarget } = {}) {
+async function renderDialog(
+  target: KubernetesGroupTarget,
+  { replaced, configRollback = "telflo_rollback" }: { replaced?: KubernetesGroupTarget; configRollback?: FleetConfigRollback } = {},
+) {
   openedGroup = target.group;
   const onOpenChange = vi.fn();
   const onChanged = vi.fn();
@@ -190,6 +194,7 @@ async function renderDialog(target: KubernetesGroupTarget, { replaced }: { repla
           target={row}
           organizationId={organizationId}
           fleetId={FLEET_ID}
+          configRollback={configRollback}
           onChanged={onChanged}
         />
       </>
@@ -294,6 +299,33 @@ describe("KubernetesGroupDialog's titles and words", () => {
     expect(dialog()).not.toHaveTextContent(GATEWAY_ADDRESS_LABEL);
     expect(field("Namespace")).toHaveValue("telflo-collectors");
     expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+  });
+});
+
+describe("KubernetesGroupDialog's supervisor-rollback floor", () => {
+  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
+
+  it("shows a 0.162.0 version disabled with the image words in a supervisor_rollback fleet", async () => {
+    api.versions = api.versions.map((version) => ({ ...version, collectorVersion: "0.162.0" }));
+    const { user } = await renderDialog(agentRow(), { configRollback: "supervisor_rollback" });
+    await user.click(combobox("Configuration"));
+    await user.click(await screen.findByRole("option", { name: "checkout-otel" }));
+    // Every version is below the image floor: none is chosen for the person.
+    await waitFor(() => expect(combobox("Version")).toBeEnabled());
+    expect(combobox("Version")).toHaveTextContent("Pick a version");
+    await user.click(combobox("Version"));
+    const option = await screen.findByRole("option", { name: /@v5/ });
+    expect(option).toHaveAttribute("aria-disabled", "true");
+    expect(option).toHaveTextContent(IMAGE_WORDS);
+  });
+
+  it("leaves a telflo_rollback fleet's versions selectable", async () => {
+    const { user } = await renderDialog(agentRow());
+    await pickVersion(user);
+    await user.click(combobox("Version"));
+    const option = await screen.findByRole("option", { name: /@v5/ });
+    expect(option).not.toHaveAttribute("aria-disabled", "true");
+    expect(option).not.toHaveTextContent("Supervisor rollback");
   });
 });
 

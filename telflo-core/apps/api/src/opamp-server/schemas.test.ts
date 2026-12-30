@@ -122,6 +122,7 @@ describe("NAME_PATTERN", () => {
       label: "🚀".repeat(80),
       type: "server",
       status: "active",
+      configRollback: "telflo_rollback",
       createdBy: null,
       createdAt: "2026-10-13T09:00:00.000Z",
       updatedAt: "2026-10-13T09:00:00.000Z",

@@ -82,11 +82,11 @@ describe("createConfigurationFromFlow", () => {
   });
 
   it("pins the version the flow was validated against, not the catalog's default", async () => {
-    // 0.161.0 is offered, and isn't the default (0.162.0).
+    // 0.165.0 is offered, and isn't the default (0.166.0).
     const createConfiguration = created();
-    await instantiate(makeFlow({ collectorVersion: "0.161.0" }));
+    await instantiate(makeFlow({ collectorVersion: "0.165.0" }));
 
-    expect(sent(createConfiguration).collectorVersion).toBe("0.161.0");
+    expect(sent(createConfiguration).collectorVersion).toBe("0.165.0");
   });
 
   it("pins the distribution the flow declares, not the default", async () => {
@@ -124,7 +124,7 @@ describe("createConfigurationFromFlow", () => {
 
       await instantiate(flow);
 
-      expect(sent(createConfiguration)).toMatchObject({ collectorDistribution: CONTRIB.id, collectorVersion: "0.162.0" });
+      expect(sent(createConfiguration)).toMatchObject({ collectorDistribution: CONTRIB.id, collectorVersion: "0.166.0" });
       expect(flow).toEqual(before);
     });
 
@@ -146,20 +146,20 @@ describe("createConfigurationFromFlow", () => {
 
 describe("flowCopyPin and pinMovedSentence", () => {
   it("keeps an offered pin, and says nothing", () => {
-    const pin = flowCopyPin(makeFlow({ collectorVersion: "0.160.0" }), CATALOGUE);
-    expect(pin).toEqual({ distribution: CONTRIB.id, version: "0.160.0", movedFrom: null });
+    const pin = flowCopyPin(makeFlow({ collectorVersion: "0.164.0" }), CATALOGUE);
+    expect(pin).toEqual({ distribution: CONTRIB.id, version: "0.164.0", movedFrom: null });
     expect(pinMovedSentence(pin)).toBeNull();
   });
 
   it("moves a pin the catalog doesn't offer to the default, and says so", () => {
     const pin = flowCopyPin(makeFlow({ collectorVersion: RETIRED_VERSION }), CATALOGUE);
-    expect(pin).toEqual({ distribution: CONTRIB.id, version: "0.162.0", movedFrom: RETIRED_VERSION });
-    expect(pinMovedSentence(pin)).toBe("This flow was built for collector v0.155.0, which is no longer offered; your copy will use v0.162.0.");
+    expect(pin).toEqual({ distribution: CONTRIB.id, version: "0.166.0", movedFrom: RETIRED_VERSION });
+    expect(pinMovedSentence(pin)).toBe("This flow was built for collector v0.155.0, which is no longer offered; your copy will use v0.166.0.");
   });
 
   it("falls back to the distribution's first version when none is marked the default", () => {
     const noDefault = { ...CONTRIB, versions: CONTRIB.versions.map((offer) => ({ ...offer, isDefault: false })) };
-    expect(flowCopyPin(makeFlow({ collectorVersion: RETIRED_VERSION }), [noDefault]).version).toBe("0.162.0");
+    expect(flowCopyPin(makeFlow({ collectorVersion: RETIRED_VERSION }), [noDefault]).version).toBe("0.166.0");
   });
 
   it("keeps the pin when the catalog can't say: unread, a distribution it doesn't list, or one offering nothing", () => {

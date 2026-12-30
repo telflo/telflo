@@ -3,7 +3,7 @@ import type { Flow } from "@telflo/contracts";
 /*
  * Flows as the signed-in API answers them, for the web's tests: a
  * tail-sampling flow (a real multi-pipeline configuration, so a copy's
- * canvas is populated end to end), on Contrib 0.162.0, the catalog
+ * canvas is populated end to end), on Contrib 0.166.0, the catalog
  * fixture's default (`~/test/collector-distributions`).
  */
 
@@ -67,7 +67,7 @@ export function makeFlow(overrides: Partial<Flow> = {}): Flow {
     tags: ["sampling", "cost"],
     yaml: TAIL_SAMPLING_YAML,
     collectorDistribution: "otelcol-contrib",
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
     sourceUrl: null,
     published: true,
     sortOrder: 30,

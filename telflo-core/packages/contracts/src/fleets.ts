@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FleetConfigRollbackSchema } from "./config-rollback.js";
 
 /*
  * The platform's fleet routes, under
@@ -40,6 +41,8 @@ import { z } from "zod";
  *     {kind: "version", publishedVersionId}      {kind: "publication", id}
  *     {kind: "version", publishedVersionId:      {kind: null, id: null}: the
  *      null}                                     published version deleted
+ *   collector.effective.publishedVersionId     collector.effective.publication.id
+ *     (null)                                     (publication null: unknown)
  *   usage.publishedVersions[]                  usage.publications[]
  *     .publishedVersionId                        .id
  *     .recorded {number, label}                  .version {number, label}
@@ -208,6 +211,7 @@ export const FleetSummarySchema = z
     offline: z.number().int().min(0),
     inSync: z.number().int().min(0),
     pending: z.number().int().min(0),
+    rolledBack: z.number().int().min(0),
     failed: z.number().int().min(0),
     drifted: z.number().int().min(0),
     unassigned: z.number().int().min(0),
@@ -221,6 +225,7 @@ const fleetFields = {
   label: z.string(),
   type: FleetTypeSchema,
   status: FleetStatusSchema,
+  configRollback: FleetConfigRollbackSchema,
   createdBy: FleetActorSchema.nullable(),
   createdAt: instant,
   updatedAt: instant,
@@ -425,7 +430,7 @@ export const COLLECTOR_PIN_MAXIMUM_COLLECTORS = 500;
 export const COLLECTOR_SORTS = ["created", "lastSeen", "name"] as const;
 export const COLLECTOR_SORT_ORDERS = ["asc", "desc"] as const;
 export const COLLECTOR_LIVENESSES = ["online", "warning", "unknown", "offline"] as const;
-export const COLLECTOR_DRIFTS = ["inSync", "pending", "failed", "drifted", "unassigned"] as const;
+export const COLLECTOR_DRIFTS = ["inSync", "pending", "rolledBack", "failed", "drifted", "unassigned"] as const;
 
 /** The number of code points of `value`: what openapi.yaml's lengths count. */
 function codePointLength(value: string): number {
@@ -1309,12 +1314,22 @@ export const CollectorSchema = z
     pinnedVariableGroupId: uuid.nullable(),
     resolution: CollectorResolutionSchema.nullable(),
     served: CollectorServedSchema.nullable(),
+    /**
+     * What it last reported of the configuration it runs. `publishedVersionId`
+     * is the published version that hash is of: the served one, or after a
+     * rollback the one it rolled back to (while `resolution` and `served`
+     * still name the one assigned); null when none is known (bytes it was
+     * never sent, or a published version deleted). `version` is the
+     * platform's names for it, or null where the platform holds no live one.
+     */
     effective: z
       .object({
         sha256: z.string(),
         status: z.enum(["applied", "applying", "failed"]),
         error: z.string().nullable(),
         at: instant,
+        publishedVersionId: uuid.nullable(),
+        version: PublishedVersionSchema.nullable(),
       })
       .strict()
       .nullable(),
@@ -1336,6 +1351,9 @@ export const CollectorSchema = z
   .strict();
 
 export const CollectorResponseSchema = z.object({ collector: CollectorSchema }).strict();
+
+/** A collector's retry: the configuration version the opamp-server offered it again. */
+export const CollectorRetryResponseSchema = z.object({ version: z.number().int().min(1) }).strict();
 
 /** One page of the fleet's collectors. */
 export const CollectorsPageSchema = z.object({ collectors: z.array(CollectorSchema), nextCursor: z.string().nullable() }).strict();
@@ -1389,6 +1407,7 @@ export type CollectorResolution = z.infer<typeof CollectorResolutionSchema>;
 export type CollectorServed = z.infer<typeof CollectorServedSchema>;
 export type Collector = z.infer<typeof CollectorSchema>;
 export type CollectorResponse = z.infer<typeof CollectorResponseSchema>;
+export type CollectorRetryResponse = z.infer<typeof CollectorRetryResponseSchema>;
 export type CollectorsPage = z.infer<typeof CollectorsPageSchema>;
 export type PinCollectorsResponse = z.infer<typeof PinCollectorsResponseSchema>;
 export type CollectorError = z.infer<typeof CollectorErrorSchema>;
@@ -1467,6 +1486,10 @@ export const FLEET_ERROR_CODES = [
   "collector_group_settings_unreadable",
   // The public install with no group named, on a Kubernetes fleet holding several.
   "collector_group_required",
+  // A collector's retry with nothing to retry (409).
+  "collector_not_retryable",
+  // A supervisor_rollback fleet's version below its floor: an assignment (400), an install (409).
+  "collector_version_below_rollback_floor",
 ] as const;
 
 export type FleetErrorCode = (typeof FLEET_ERROR_CODES)[number];

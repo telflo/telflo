@@ -80,7 +80,7 @@ async def _check(binary: Path, text: str, slots: asyncio.Semaphore | None = None
 def _ran_marker(binary_dir: Path, tmp_path: Path) -> tuple[Path, Path]:
     """A collector that records that it ran."""
     marker = tmp_path / "collector-ran"
-    return write_collector(binary_dir, "0.162.0", f"touch {marker}\nexit 0\n"), marker
+    return write_collector(binary_dir, "0.166.0", f"touch {marker}\nexit 0\n"), marker
 
 
 # ---------------------------------------------------------------------------
@@ -227,7 +227,7 @@ def test_the_bomb_answers_invalid_through_the_api(binary_dir: Path, tmp_path: Pa
         "errors": [{"message": "The configuration expands too many YAML aliases.", "componentPath": None}],
         "requirements": [],
         "distribution": "otelcol-contrib",
-        "version": "0.162.0",
+        "version": "0.166.0",
     }
     assert not marker.exists()
 
@@ -256,7 +256,7 @@ async def test_a_configuration_with_a_few_anchors_still_works(binary_dir: Path, 
 async def test_the_pre_processing_waits_for_a_slot(binary_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """With every slot taken, the text isn't touched: 503 without starting
     the check's child, the only place the text is read."""
-    binary = write_collector(binary_dir, "0.162.0", "exit 0\n")
+    binary = write_collector(binary_dir, "0.166.0", "exit 0\n")
     calls = 0
     run_child = runner._run_child
 

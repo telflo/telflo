@@ -24,9 +24,9 @@ import { signInThroughApi, skipEditorTour } from "./support/session.js";
 // container, a `yaml-language-server` modeline in the text requests nothing,
 // and each pin's file is requested once per tab.
 //
-// The pins are the catalog's offered 0.162.0 and 0.161.0, written out:
-// `awss3` became `aws_s3` in 0.162.0 (the catalog's renamedTypes), so the
-// two show the schema following the pin. A test fails first, saying so,
+// The pins are the catalog's offered 0.166.0 and 0.165.0, written out:
+// the extension `basicauth` became `basic_auth` in 0.166.0 (the catalog's
+// renamedTypes), so the two show the schema following the pin. A test fails first, saying so,
 // when the catalog no longer offers either. The retired pin is the
 // catalog's first deprecated row (as validation.e2e.ts reads it).
 //
@@ -39,8 +39,8 @@ import { signInThroughApi, skipEditorTour } from "./support/session.js";
 
 const PASSWORD = "correct horse battery staple";
 
-const NEW_PIN = "0.162.0";
-const OLD_PIN = "0.161.0";
+const NEW_PIN = "0.166.0";
+const OLD_PIN = "0.165.0";
 
 /** The schema file the editor fetches for `pin`. */
 const schemaPath = (pin: string) => `/schemas/otelcol-contrib/v${pin}.json`;
@@ -88,6 +88,8 @@ async function readCatalogue(): Promise<{ retiredVersion: string }> {
 
 /** The line under `receivers:` where completion is asked for: two spaces, with a sibling below it (a lone `o:\n  ` gets no completion). */
 const COMPLETION_LINE = 2;
+/** The blank, indented line under `extensions:` (last section of the text), where the renamed extension's completion is asked for. */
+const EXTENSION_LINE = 16;
 
 /**
  * A small configuration's lines: an empty, indented line under
@@ -110,6 +112,9 @@ function configurationLines({ protocols = "protocols", note = "a note" } = {}): 
     `    traces:`,
     `      receivers: [otlp]`,
     `      exporters: [debug]`,
+    `extensions:`,
+    `  `,
+    `  health_check: {}`,
     ``,
   ];
 }
@@ -258,12 +263,12 @@ async function pickVersion(page: Page, version: string): Promise<void> {
   await expect(list).toBeHidden();
 }
 
-/** Waits until completion under `receivers:` offers `name` (the pin's schema in effect: completion is off without one). */
-async function expectOffered(page: Page, prefix: string, name: string): Promise<string[]> {
+/** Waits until completion under `extensions:` offers `name` (the pin's schema in effect: completion is off without one). */
+async function expectOffered(page: Page, prefix: string, name: string, line = EXTENSION_LINE): Promise<string[]> {
   let shown: string[] = [];
   await expect
     .poll(async () => {
-      shown = labels(await offered(page, COMPLETION_LINE, prefix));
+      shown = labels(await offered(page, line, prefix));
       return shown;
     })
     .toContain(name);
@@ -333,16 +338,16 @@ function monacoPlacement(page: Page): Promise<{
 // ── The tests ──────────────────────────────────────────────────────────────
 
 for (const [pin, name, oldName] of [
-  [NEW_PIN, "aws_s3", "awss3"],
-  [OLD_PIN, "awss3", "aws_s3"],
+  [NEW_PIN, "basic_auth", "basicauth"],
+  [OLD_PIN, "basicauth", "basic_auth"],
 ] as const) {
-  test(`completion under receivers: on ${pin} offers ${name}, never ${oldName}, and no old spelling`, async ({ page }) => {
+  test(`completion on ${pin} offers ${name}, never ${oldName}, and no old spelling`, async ({ page }) => {
     await readCatalogue();
     const { configurationId } = await seedSignedIn(page, configurationLines().join("\n"), pin);
     await openYaml(page, configurationId);
 
-    const s3 = await expectOffered(page, "awss", name);
-    expect(s3).not.toContain(oldName);
+    const renamed = await expectOffered(page, "basic", name);
+    expect(renamed).not.toContain(oldName);
     // The pin's names: otlp, and file_log, never its old spelling filelog (an
     // alias the collector still reads, accepted through a pattern only).
     expect(labels(await offered(page, COMPLETION_LINE, "otl"))).toContain("otlp");
@@ -400,11 +405,11 @@ test("picking another offered version in the toolbar switches what completion of
     if (frame === page.mainFrame()) navigations += 1;
   });
 
-  expect(await expectOffered(page, "awss", "aws_s3")).not.toContain("awss3");
+  expect(await expectOffered(page, "basic", "basic_auth")).not.toContain("basicauth");
 
   await pickVersion(page, OLD_PIN);
 
-  expect(await expectOffered(page, "awss", "awss3")).not.toContain("aws_s3");
+  expect(await expectOffered(page, "basic", "basicauth")).not.toContain("basic_auth");
   expect(requestsFor(requests, schemaPath(OLD_PIN))).toBe(1);
   // Nothing saved (the only writes are the validator's checks) and nothing reloaded.
   const writes = requests.filter((request) => request.method() !== "GET" && !/\/validation$/.test(new URL(request.url()).pathname));
@@ -418,7 +423,7 @@ test("a pin picked while its schema file is on its way offers neither pin's name
   await readCatalogue();
   const { configurationId } = await seedSignedIn(page, configurationLines().join("\n"), NEW_PIN);
   await openYaml(page, configurationId);
-  expect(await expectOffered(page, "awss", "aws_s3")).not.toContain("awss3");
+  expect(await expectOffered(page, "basic", "basic_auth")).not.toContain("basicauth");
 
   // The old pin's file held back until the test lets it through.
   let release!: () => void;
@@ -434,14 +439,14 @@ test("a pin picked while its schema file is on its way offers neither pin's name
     await pickVersion(page, OLD_PIN);
     await reached;
 
-    // While it is held: syntax only, so neither aws_s3 (the previous pin's) nor awss3 (not here yet).
-    expect(await offered(page, COMPLETION_LINE, "awss")).toEqual({ none: true });
+    // While it is held: syntax only, so neither basic_auth (the previous pin's) nor basicauth (not here yet).
+    expect(await offered(page, EXTENSION_LINE, "basic")).toEqual({ none: true });
     expect(await offered(page, COMPLETION_LINE, "")).toEqual({ none: true });
   } finally {
     release();
   }
 
-  expect(await expectOffered(page, "awss", "awss3")).not.toContain("aws_s3");
+  expect(await expectOffered(page, "basic", "basicauth")).not.toContain("basic_auth");
 });
 
 test("a version pinned to a retired collector offers no completion, warns about nothing, and still marks a syntax error in red", async ({
@@ -473,6 +478,7 @@ test("with completion and hover open, every widget is inside the editor's replay
   const note = `quokka${randomUUID().replace(/-/g, "").slice(0, 12)}`;
   const { configurationId } = await seedSignedIn(page, configurationLines({ note }).join("\n"), NEW_PIN);
   await openYaml(page, configurationId);
+  // A receiver whose suggestion carries a description, so completion's details pane opens (basic_auth's has none).
   const typed = "awss";
   // Words the text holds and the editor shows, and the schema's address.
   const forbidden = [
@@ -487,7 +493,7 @@ test("with completion and hover open, every widget is inside the editor's replay
   ];
 
   // Completion with its details pane open (Ctrl+Space again toggles it).
-  await expectOffered(page, typed, "aws_s3");
+  await expectOffered(page, typed, "aws_s3", COMPLETION_LINE);
   await cursorAtEndOfLine(page, COMPLETION_LINE);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Space");
@@ -585,19 +591,19 @@ test("each pin's schema is requested once per tab: switched away and back, and t
   const requests = recordRequests(page);
   const { configurationId } = await seedSignedIn(page, configurationLines().join("\n"), NEW_PIN);
   await openYaml(page, configurationId);
-  await expectOffered(page, "awss", "aws_s3");
+  await expectOffered(page, "basic", "basic_auth");
 
   await pickVersion(page, OLD_PIN);
-  await expectOffered(page, "awss", "awss3");
+  await expectOffered(page, "basic", "basicauth");
   await pickVersion(page, NEW_PIN);
-  await expectOffered(page, "awss", "aws_s3");
+  await expectOffered(page, "basic", "basic_auth");
   // The YAML tab left and opened again: Monaco mounts afresh. Typing
   // entered manual edit mode, which keeps the YAML tab; Undo All leaves it.
   await page.getByTitle(UNDO_ALL_TITLE).click();
   await tab(page, "Configuration").click();
   await expect(page.locator(".monaco-editor")).toHaveCount(0);
   await openYamlTab(page);
-  await expectOffered(page, "awss", "aws_s3");
+  await expectOffered(page, "basic", "basic_auth");
 
   expect(requestsFor(requests, schemaPath(NEW_PIN))).toBe(1);
   expect(requestsFor(requests, schemaPath(OLD_PIN))).toBe(1);

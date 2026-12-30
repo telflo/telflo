@@ -1,3 +1,4 @@
+import { FleetConfigRollbackSchema } from "@telflo/contracts";
 import { z } from "zod";
 
 // The opamp-server management API's replies, as zod schemas, one for each
@@ -140,6 +141,7 @@ const fleetFields = {
   label: displayName(80),
   type: fleetTypeSchema,
   status: fleetStatusSchema,
+  configRollback: FleetConfigRollbackSchema,
   createdBy: actorSchema,
   createdAt: instant,
   updatedAt: instant,
@@ -174,6 +176,7 @@ export const fleetSummarySchema = z.object({
   pending: count,
   failed: count,
   drifted: count,
+  rolledBack: count,
   unassigned: count,
   lastSeenAt: instant.nullable(),
   rotateToken: fleetRotateTokenSchema,
@@ -310,6 +313,9 @@ export const collectorInstanceSchema = z.object({
       // The collector's own text; its 8 KiB is prose only.
       error: z.string().nullable(),
       at: instant,
+      // The published version of the hash it reports: the served one, or
+      // after a rollback the one rolled back to; null when none is known.
+      publication: z.object({ id: uuid, configuration: configurationSchema, version: versionSchema }).nullable(),
     })
     .nullable(),
   reported: z.object({
@@ -324,7 +330,7 @@ export const collectorInstanceSchema = z.object({
   // 0.2.4 names it `sync` (0.1.0's `drift`), same values; the platform's own
   // contract keeps `drift` (modules/fleets/service.ts's toCollector maps
   // it).
-  sync: z.enum(["inSync", "pending", "failed", "drifted", "unassigned"]),
+  sync: z.enum(["inSync", "pending", "failed", "drifted", "rolledBack", "unassigned"]),
   createdAt: instant,
   updatedAt: instant,
 });
@@ -492,6 +498,8 @@ export const OPAMP_SERVER_ERROR_CODES = [
   "publication_not_found",
   "collector_not_found",
   "collector_name_taken",
+  // A retry of a collector whose latest configuration neither rolled back nor failed.
+  "collector_not_retryable",
   // A delete of a published version a collector group or a collector uses.
   "publication_in_use",
   // A 503's, for an organization's or a fleet's delete the opamp-server is

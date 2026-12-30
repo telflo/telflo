@@ -424,7 +424,7 @@ def test_validate_with_binary_writes_yaml_verbatim(tmp_path, binary_dir) -> None
     from app import runner
 
     captured = tmp_path / "captured.yaml"
-    binary = write_collector(binary_dir, "0.162.0", f'cp "${{2#--config=}}" {captured}\nexit 0\n')
+    binary = write_collector(binary_dir, "0.166.0", f'cp "${{2#--config=}}" {captured}\nexit 0\n')
 
     yaml_content = (
         "# user comment that must survive verbatim\n"
@@ -554,7 +554,7 @@ exit 1
 
 
 async def test_a_root_path_from_an_env_reference_answers_valid_with_its_requirement(binary_dir) -> None:
-    binary = write_collector(binary_dir, "0.162.0", ROOT_PATH_STAT_COLLECTOR)
+    binary = write_collector(binary_dir, "0.166.0", ROOT_PATH_STAT_COLLECTOR)
     text = ROOT_PATH_ENV_TEXT.split("extensions:")[0]
 
     result = await run_validation(binary, text, slots=asyncio.Semaphore(1), slot_wait_seconds=1.0, timeout_seconds=10)

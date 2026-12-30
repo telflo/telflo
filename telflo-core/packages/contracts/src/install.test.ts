@@ -28,7 +28,7 @@ describe("installBundleFileName", () => {
 });
 
 describe("the words", () => {
-  it("are the install's words, and the five reserved names", () => {
+  it("are the install's words, and the six reserved names", () => {
     expect(INSTALL_UNAVAILABLE_MESSAGE).toBe(
       "Installing isn't available right now: the install templates can't be read. Ask your administrator.",
     );
@@ -38,6 +38,7 @@ describe("the words", () => {
       "OPAMP_SERVER_NAME",
       "OPAMP_ALLOW_INSECURE_CONNECTIONS",
       "COLLECTOR_GROUP_ID",
+      "CONFIG_ROLLBACK_MODE",
     ]);
   });
 });
@@ -150,14 +151,15 @@ describe("InstallBundleRequestSchema", () => {
 
 describe("InstallFactsSchema", () => {
   const facts = {
-    imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
+    imageTag: "ghcr.io/telflo/telflo/collector:0.166.0",
     endpoint: "https://opamp.telflo.example/v1/opamp",
     allowInsecureConnections: false,
-    collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.166.0" },
     envVarNames: ["NGINX_ENV"],
     mounts: [{ hostPath: "/var/log/nginx", containerPath: "/var/log/nginx", readOnly: true }],
     mountsReadable: true,
     groupId: GROUP_ID,
+    configRollback: "telflo_rollback",
   };
 
   it("takes the facts, and refuses a bearer or any other key", () => {

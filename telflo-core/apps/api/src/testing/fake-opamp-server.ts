@@ -39,7 +39,7 @@ import { createVariablesModel, MAX_VARIABLE_NAME_LENGTH, variableReferences } fr
 // milliseconds): the registry, every publication and fleet route under an
 // unregistered organization a 404 organization_not_found once its path ids are
 // read (before its query or body), and an organization's delete taking its
-// publications and its fleets with it. The 25 fleet-model operations (fleets,
+// publications and its fleets with it. The 26 fleet-model operations (fleets,
 // collector groups, enrollment tokens, collectors, limits and a
 // configuration's usage) are fake-opamp-server-fleets.ts's, ported from the
 // Go. The 11 organization variables operations are
@@ -526,6 +526,7 @@ export async function startFakeOpampServer(options: FakeOpampServerOptions = {})
   const modelPublication = (p: StoredPublication) => ({
     id: p.id,
     sha256: p.sha256,
+    configuration: { ...p.configuration },
     version: { ...p.version },
     publishedAt: p.publishedAt,
     names: [...p.names],
@@ -900,22 +901,6 @@ export async function startFakeOpampServer(options: FakeOpampServerOptions = {})
       }
       case "listPublications":
         return listPublications(organizationId, query);
-      case "deleteConfigurationPublications": {
-        const configurationId = pathValues.get("configurationId")?.toLowerCase();
-        const matching = [...publications.values()].filter(
-          (stored) => stored.organizationId === organizationId && stored.configuration.id === configurationId,
-        );
-        // One statement in the real server: refused whole while any is used.
-        if (matching.some((stored) => isInUse(organizationId, stored.id))) {
-          return errorReply(
-            409,
-            "publication_in_use",
-            "A collector group or a collector uses one of the configuration's published versions.",
-          );
-        }
-        for (const stored of matching) deleteStoredPublication(organizationId, stored.id);
-        return noContent();
-      }
       default:
         throw new Error(`the fake doesn't implement ${operation.operationId}`);
     }

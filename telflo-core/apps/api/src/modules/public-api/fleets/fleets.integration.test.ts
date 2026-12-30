@@ -63,7 +63,7 @@ const ROUTE = {
 type Route = (typeof ROUTE)[keyof typeof ROUTE];
 
 /** The collector version the catalog offers with binaries for every Linux platform (the quick-deploy suites'). */
-const COLLECTOR_VERSION = "0.162.0";
+const COLLECTOR_VERSION = "0.166.0";
 
 /** Two variables read, NGINX_ENV and BACKEND_API_KEY. */
 const YAML = [
@@ -360,6 +360,8 @@ describe("the public fleets, groups and install routes", () => {
       expect({ label: created.label, type: created.type }).toEqual({ label: "edge prod", type: "server" });
       // [7.5] Its Location is the fleet's own GET.
       expect(response.headers.location).toBe(`${P}/fleets/${created.id}`);
+      // The fleet's configRollback never leaves through the public reply.
+      expect(Object.keys(created).sort()).toEqual(["id", "label", "tokenExpiresAt", "tokenId", "type"]);
       const expiresAt = Date.parse(created.tokenExpiresAt!);
       expect(expiresAt >= before + 180 * 86_400_000 && expiresAt <= Date.now() + 180 * 86_400_000).toBe(true);
       const listed = await opamp.client.listEnrollmentTokens(org.id, created.id);
@@ -681,6 +683,7 @@ describe("the public fleets, groups and install routes", () => {
           allowInsecureConnections: settings.install.allowInsecureConnections,
           groupId: defaultGroupId,
           mounts: [],
+          configRollback: "telflo_rollback",
         },
         bearer,
         displayName: "edge 1",
@@ -699,6 +702,19 @@ describe("the public fleets, groups and install routes", () => {
       const audited = await auditText(org.id);
       expect(audited.includes(bearer) || audited.includes(VALUE)).toBe(false);
       expect(loggedAny([bearer, VALUE, org.write.slice(3)])).toBe(false);
+    });
+
+    it("a supervisor_rollback server fleet's group on 0.166.0, an offered version at or past both floors: docker and linux are 201", async () => {
+      const org = await organization();
+      await ownerDb.updateTable("organizations").set({ config_rollback_mode: "supervisor_rollback" }).where("id", "=", org.id).execute();
+      const { fleet } = await serverWorld(org);
+      const docker = await call("POST", ROUTE.install, org.write, { fleetId: fleet.id, payload: { platform: "docker", env: [{ name: "NGINX_ENV", value: VALUE }] } });
+      expect(docker.statusCode).toBe(201);
+      const linux = await call("POST", ROUTE.install, org.write, {
+        fleetId: fleet.id,
+        payload: { platform: "linux", arch: "amd64", rootPath: "/opt/telflo/", systemd: true, env: [{ name: "NGINX_ENV", value: VALUE }] },
+      });
+      expect(linux.statusCode).toBe(201);
     });
 
     it("linux: a new 24-hour quick-deploy link and the All In One Quick Deploy command with the bearer and the link, no-store; the reveal audited with via and platform; neither secret in a log line or an audit row", async () => {
@@ -842,6 +858,7 @@ describe("the public fleets, groups and install routes", () => {
           allowInsecureConnections: settings.install.allowInsecureConnections,
           groupId: defaultGroupId,
           mounts: [],
+          configRollback: "telflo_rollback",
         },
         bearer: revealedSince(mark),
         displayName: "",

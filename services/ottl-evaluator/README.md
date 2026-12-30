@@ -20,10 +20,14 @@ licenses.
   secret and the request's shape, runs each request's work in a child
   process under its limits, and writes the answer.
 
-Pinned to contrib **v0.162.0**, the catalog's default collector version
-(`catalog/distributions/otelcol-contrib.json` at the repository's root):
-`TestOTTLVersionIsTheCatalogueDefault` fails when `go.mod`'s `pkg/ottl` and the
-catalog's default differ, so they move together.
+Pinned to `pkg/ottl` **v1.5.0**, the OTTL contrib **v0.166.0** is built
+with, the catalog's default collector version
+(`catalog/distributions/otelcol-contrib.json` at the repository's root).
+`pkg/ottl` has its own v1.x versions since contrib 0.164.0, so
+`TestOTTLVersionIsTheCatalogueDefault` maps the default to the `pkg/ottl`
+version its contrib requires (`ottlForCollector`), and fails when `go.mod`'s
+`pkg/ottl` or `componenttest` and the catalog's default differ, so they move
+together.
 
 ## API
 
@@ -124,7 +128,7 @@ follows "OTTL syntax error: ".
 
 ### `GET /health`
 
-Unauthenticated: `{"status": "ok", "ottlVersion": "v0.162.0"}`.
+Unauthenticated: `{"status": "ok", "ottlVersion": "v1.5.0"}`.
 
 There is no `GET /ottl/v1/functions`: 404 with the secret, 401 without.
 

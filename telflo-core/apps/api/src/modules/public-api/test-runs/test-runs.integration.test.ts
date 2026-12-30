@@ -513,7 +513,7 @@ describe("the public test runs routes", () => {
             deprecated: false,
             deprecated_note: null,
             container_image: `example/${noDefault}:${offered}`,
-            otelcol_contrib_version: "0.162.0",
+            otelcol_contrib_version: "0.166.0",
             supported_components: null,
             otelcol_contrib: "{}",
             opamp_supervisor: "{}",

@@ -36,6 +36,8 @@ import {
   FleetRotateTokenSchema,
   FleetsPageQuerySchema,
   FleetSummarySchema,
+  COLLECTOR_DRIFTS,
+  CollectorRetryResponseSchema,
   gatewayNameProblem,
   jsonDepth,
   KUBERNETES_RESERVED_GROUP_NAMES,
@@ -96,6 +98,8 @@ describe("the codes and the messages", () => {
       "collector_group_name_fixed",
       "collector_group_settings_unreadable",
       "collector_group_required",
+      "collector_not_retryable",
+      "collector_version_below_rollback_floor",
     ]);
     const others = new Set<string>([
       ...CONFIGURATION_ERROR_CODES,
@@ -286,6 +290,7 @@ describe("the replies", () => {
       offline: 0,
       inSync: 0,
       pending: 0,
+      rolledBack: 0,
       failed: 0,
       drifted: 0,
       unassigned: 1,
@@ -300,6 +305,8 @@ describe("the replies", () => {
     }
     const { lastSeenAt: _lastSeenAt, ...withoutLastSeen } = { ...counts, lastSeenAt: null, rotateToken: null };
     const { rotateToken: _rotateToken, ...withoutRotateToken } = { ...counts, lastSeenAt: null, rotateToken: null };
+    const { rolledBack: _rolledBack, ...withoutRolledBack } = { ...counts, lastSeenAt: null, rotateToken: null };
+    expect(FleetSummarySchema.safeParse(withoutRolledBack).success).toBe(false);
     expect(FleetSummarySchema.safeParse(withoutLastSeen).success).toBe(false);
     expect(FleetSummarySchema.safeParse(withoutRotateToken).success).toBe(false);
     expect(FleetSummarySchema.safeParse({ ...counts, lastSeenAt: "yesterday", rotateToken: null }).success).toBe(false);
@@ -345,6 +352,19 @@ describe("the replies", () => {
 // Collector groups, collectors and a configuration's fleet usage. Published
 // versions are configuration versions on the wire; the bounds are
 // openapi.yaml's.
+
+describe("a collector's drift and its retry's reply", () => {
+  it("names rolledBack among the drift states", () => {
+    expect(COLLECTOR_DRIFTS).toEqual(["inSync", "pending", "rolledBack", "failed", "drifted", "unassigned"]);
+  });
+
+  it("answers a retry with the version offered again, a whole number from 1, nothing else", () => {
+    expect(CollectorRetryResponseSchema.parse({ version: 3 })).toEqual({ version: 3 });
+    for (const bad of [{ version: 0 }, { version: 1.5 }, {}, { version: 2, extra: true }]) {
+      expect(CollectorRetryResponseSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});
 
 describe("a collector group's create and update", () => {
   it("takes a name, a configuration version to assign (or null) and annotations, each optional", () => {
@@ -1080,7 +1100,7 @@ describe("the collectors' replies", () => {
     versionNumber: 1,
     versionLabel: null,
     collectorDistribution: "otelcol-contrib",
-    collectorVersion: "0.159.0",
+    collectorVersion: "0.163.2",
   };
   const SHA = "a".repeat(64);
 

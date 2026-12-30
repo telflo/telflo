@@ -69,9 +69,13 @@ function buildHarness({ registration = "open" }: { registration?: RegistrationMo
     findActiveForShare: vi.fn(async () => {
       throw new Error("not used by the organization service");
     }),
-    findSettings: vi.fn(async () => (state.isLive ? { publicInstallLinks: true } : undefined)),
+    findSettings: vi.fn(async () => (state.isLive ? { publicInstallLinks: true, configRollback: "telflo_rollback" as const } : undefined)),
     findSettingsForShare: vi.fn(async () => {
       throw new Error("not used by the organization service");
+    }),
+    setConfigRollback: vi.fn(async (mode: string) => {
+      calls.push(`setConfigRollback:${mode}`);
+      return state.isLive;
     }),
     setPublicInstallLinks: vi.fn(async (enabled: boolean) => {
       calls.push(`setPublicInstallLinks:${String(enabled)}`);

@@ -212,7 +212,7 @@ describe("ComponentPalette: the distribution's components", () => {
 
   it("shows the full palette when the version's supportedComponents is null (contrib)", () => {
     seedCatalogue([...CATALOGUE, SMALL]);
-    openOf(CATALOGUE[0]!.id, "0.162.0");
+    openOf(CATALOGUE[0]!.id, "0.166.0");
 
     const { container } = render(<ComponentPalette />);
 

@@ -322,6 +322,17 @@ describe("schema", () => {
       return row.count;
     };
 
+    it("config_rollback_mode defaults to telflo_rollback, takes the three modes and refuses any other", async () => {
+      const group = await insertGroup("Rollback");
+      expect(group.config_rollback_mode).toBe("telflo_rollback");
+      for (const mode of ["no_rollback", "supervisor_rollback", "telflo_rollback"] as const) {
+        await ownerDb.updateTable("organizations").set({ config_rollback_mode: mode }).where("id", "=", group.id).execute();
+      }
+      await expect(
+        sql`update organizations set config_rollback_mode = 'other' where id = ${group.id}`.execute(ownerDb),
+      ).rejects.toThrow(/config_rollback_mode/);
+    });
+
     it("refuses an organization whose owner does not exist", async () => {
       await expect(insertOrganization(randomUUID())).rejects.toThrow(/foreign key/i);
     });

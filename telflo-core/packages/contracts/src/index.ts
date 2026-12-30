@@ -147,6 +147,7 @@ export {
   OrganizationResponseSchema,
   OrganizationRoleSchema,
   OrganizationSchema,
+  OrganizationSettingsChangeSchema,
   OrganizationSettingsSchema,
   OrganizationTypeSchema,
 } from "./organizations.js";
@@ -161,6 +162,7 @@ export type {
   OrganizationResponse,
   OrganizationRole,
   OrganizationSettings,
+  OrganizationSettingsChange,
   OrganizationType,
 } from "./organizations.js";
 export { imageTypeOf, ORGANIZATION_LOGO_MAXIMUM_BYTES, ORGANIZATION_LOGO_TYPES } from "./images.js";
@@ -390,6 +392,7 @@ export {
   CollectorPinRequestSchema,
   CollectorPinSchema,
   CollectorResponseSchema,
+  CollectorRetryResponseSchema,
   CollectorResolutionSchema,
   CollectorSchema,
   CollectorServedSchema,
@@ -486,6 +489,7 @@ export type {
   CollectorPinRequest,
   CollectorResolution,
   CollectorResponse,
+  CollectorRetryResponse,
   CollectorServed,
   CollectorsPage,
   ConfigurationFleetUsage,
@@ -1123,3 +1127,5 @@ export * from "./install-commands.js";
 export * from "./personal-api-tokens.js";
 // The site's switches and links, read by the API and the web alike.
 export * from "./site.js";
+// How a fleet answers a configuration that fails to apply, and the supervisor's version floors.
+export * from "./config-rollback.js";

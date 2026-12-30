@@ -8,9 +8,12 @@ import {
   CollectorGroupNameSchema,
   dockerMountsOf,
   FLEETS_UNAVAILABLE_MESSAGE,
+  rollbackFloorProblem,
   type CollectorGroup,
+  type ConfigurationVersionListItem,
   type CreateCollectorGroupRequest,
   type DockerMount,
+  type FleetConfigRollback,
   type UpdateCollectorGroupRequest,
   type VariablesUndefinedDetails,
 } from "@telflo/contracts";
@@ -37,6 +40,7 @@ import { NO_VARIABLE_GROUP_WORDS, isVariableGroupGone, variablesUndefinedOf } fr
 import { DELETED_VERSION_WORDS } from "./CollectorDetailsDialog.js";
 import {
   ConfigurationVersionPicker,
+  newestChoosableVersionId,
   useConfigurationPickerKept,
   useConfigurationVersions,
   usePublishedConfigurations,
@@ -285,6 +289,8 @@ export interface GroupDialogProps {
   /** The active organization the dialog was opened in. */
   organizationId: string;
   fleetId: string;
+  /** The fleet's rollback mode: a `supervisor_rollback` fleet's picker disables a version below its collector-version floor. */
+  configRollback: FleetConfigRollback;
   /** After a save, a 404 for the group or the fleet, or closing after an unknown outcome: the tab reloads, and the fleet. */
   onChanged: () => void;
   /** Where the focus goes once the dialog has closed (Radix's `onCloseAutoFocus`): the tab gives it back to the opener. */
@@ -334,7 +340,7 @@ export function GroupDialog(props: GroupDialogProps) {
   return <GroupSession key={opening} {...props} />;
 }
 
-function GroupSession({ open, onOpenChange, group: liveGroup, organizationId, fleetId, onChanged, onCloseAutoFocus }: GroupDialogProps) {
+function GroupSession({ open, onOpenChange, group: liveGroup, organizationId, fleetId, configRollback, onChanged, onCloseAutoFocus }: GroupDialogProps) {
   // The session's baseline is the group as it opened, never the live prop: a parent reading its groups again while
   // the dialog is open (the refusal's own `onChanged`, a poll) must not move what the rows, the request and the
   // mounts-changed check compare against, or a second save would drop another member's mounts.
@@ -392,10 +398,14 @@ function GroupSession({ open, onOpenChange, group: liveGroup, organizationId, fl
   // A 422 variables_undefined's names, shown under its words.
   const [undefinedRefused, setUndefinedRefused] = useState<VariablesUndefinedDetails | null>(null);
 
+  // A `supervisor_rollback` fleet needs a collector version from its floor: a version below it is offered, not choosable.
+  const versionDisabledReason = (version: ConfigurationVersionListItem) =>
+    rollbackFloorProblem(configRollback, version.collectorVersion, "linux");
+
   // Only a read picks: after a failed read, "Try again"'s answer still preselects the newest.
   if (pickNewest && versions.configurationId === configurationId && versions.status === "read") {
     setPickNewest(false);
-    setVersionId(versions.versions[0]?.id ?? null);
+    setVersionId(newestChoosableVersionId(versions.versions, versionDisabledReason));
   }
 
   const request = requestOf(group, name, choice, configurationId, versionId, mounts, chosenVariableGroupId);
@@ -621,6 +631,7 @@ function GroupSession({ open, onOpenChange, group: liveGroup, organizationId, fl
       }}
       disabled={saving}
       kept={pickerKept}
+      versionDisabledReason={versionDisabledReason}
     />
   );
   const hintLine = hint !== null && (

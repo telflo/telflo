@@ -84,7 +84,7 @@ describe("the settings routes", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     useUserStore.getState().clear();
-    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true });
+    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
     // Settings › Account's reads.
     vi.spyOn(apiClient, "getSignInMethods").mockResolvedValue({ hasPassword: true, identities: [], providers: [] });
     vi.spyOn(apiClient, "listSessions").mockResolvedValue({ items: [], total: 0 });

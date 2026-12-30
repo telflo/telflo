@@ -153,6 +153,7 @@ export function KubernetesGroupsTab({ fleet, onFleetGone, onFleetChanged, onInst
         target={target}
         organizationId={organizationId ?? ""}
         fleetId={fleet.id}
+        configRollback={fleet.configRollback}
         onChanged={changed}
         onCloseAutoFocus={focus.returnFocus}
       />

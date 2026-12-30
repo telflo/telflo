@@ -10,6 +10,7 @@ import {
   OrganizationNameSchema,
   OrganizationResponseSchema,
   OrganizationRoleSchema,
+  OrganizationSettingsChangeSchema,
   OrganizationSettingsSchema,
   mayInviteFrom,
   type OrganizationErrorCode,
@@ -236,19 +237,47 @@ describe("mayInviteFrom", () => {
   });
 });
 
-// The "Public install links" switch, the GET's reply and the PATCH's body.
+// The organization's settings, the GET's reply and the PATCH's reply.
 describe("OrganizationSettingsSchema", () => {
-  it("is publicInstallLinks, a boolean", () => {
-    expect(OrganizationSettingsSchema.parse({ publicInstallLinks: true })).toEqual({ publicInstallLinks: true });
-    expect(OrganizationSettingsSchema.parse({ publicInstallLinks: false })).toEqual({ publicInstallLinks: false });
+  it("is publicInstallLinks and configRollback, both required", () => {
+    const settings = { publicInstallLinks: false, configRollback: "no_rollback" };
+    expect(OrganizationSettingsSchema.parse(settings)).toEqual(settings);
   });
 
   it.each([
     ["nothing", {}],
-    ["a string", { publicInstallLinks: "false" }],
-    ["null", { publicInstallLinks: null }],
-    ["an unknown setting", { publicInstallLinks: true, quickDeploy: true }],
+    ["no rollback mode", { publicInstallLinks: true }],
+    ["no switch", { configRollback: "telflo_rollback" }],
+    ["a string", { publicInstallLinks: "false", configRollback: "telflo_rollback" }],
+    ["an unknown mode", { publicInstallLinks: true, configRollback: "other" }],
+    ["an unknown setting", { publicInstallLinks: true, configRollback: "telflo_rollback", quickDeploy: true }],
   ])("refuses %s", (_label, body) => {
     expect(OrganizationSettingsSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+// The PATCH's body: the fields to change, each optional, at least one.
+describe("OrganizationSettingsChangeSchema", () => {
+  it.each([
+    [{ publicInstallLinks: false }],
+    [{ configRollback: "supervisor_rollback" }],
+    [{ publicInstallLinks: true, configRollback: "no_rollback" }],
+  ])("accepts %j", (body) => {
+    expect(OrganizationSettingsChangeSchema.parse(body)).toEqual(body);
+  });
+
+  it("refuses nothing, with the words naming both fields", () => {
+    const result = OrganizationSettingsChangeSchema.safeParse({});
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error?.issues)).toContain("Name publicInstallLinks or configRollback.");
+  });
+
+  it.each([
+    ["a string switch", { publicInstallLinks: "false" }],
+    ["null", { configRollback: null }],
+    ["an unknown mode", { configRollback: "other" }],
+    ["an unknown setting", { publicInstallLinks: true, name: "Renamed" }],
+  ])("refuses %s", (_label, body) => {
+    expect(OrganizationSettingsChangeSchema.safeParse(body).success).toBe(false);
   });
 });

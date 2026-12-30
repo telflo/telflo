@@ -191,44 +191,44 @@ describe("PublishedVersionBanner", () => {
 });
 
 describe("the collector version the banner's create carries", () => {
-  /** The draft this tab loaded at 0.162.0, before a teammate published it. */
-  const DRAFT = versionFixture({ ...PUBLISHED, publishedAt: null, publishedBy: null, collectorVersion: "0.162.0" });
-  const TEAMMATE_PUBLISHED = { ...PUBLISHED, collectorVersion: "0.160.0", updatedAt: "2026-10-04T11:30:00.000Z" };
+  /** The draft this tab loaded at 0.166.0, before a teammate published it. */
+  const DRAFT = versionFixture({ ...PUBLISHED, publishedAt: null, publishedBy: null, collectorVersion: "0.166.0" });
+  const TEAMMATE_PUBLISHED = { ...PUBLISHED, collectorVersion: "0.164.0", updatedAt: "2026-10-04T11:30:00.000Z" };
 
   it("carries the published pin into the new version (its picker is read-only): none is sent, so the server takes the source's", async () => {
     const create = vi
       .spyOn(apiClient, "createConfigurationVersion")
-      .mockResolvedValue({ version: { ...CREATED, collectorVersion: "0.160.0" } } satisfies ConfigurationVersionResponse);
-    const user = renderBanner({ ...PUBLISHED, collectorVersion: "0.160.0" });
+      .mockResolvedValue({ version: { ...CREATED, collectorVersion: "0.164.0" } } satisfies ConfigurationVersionResponse);
+    const user = renderBanner({ ...PUBLISHED, collectorVersion: "0.164.0" });
     // The pin can't be picked on a published version.
-    store().setCollectorVersion("0.161.0");
-    expect(store().collectorVersion).toBe("0.160.0");
+    store().setCollectorVersion("0.165.0");
+    expect(store().collectorVersion).toBe("0.164.0");
 
     await user.click(await screen.findByRole("button", { name: BUTTON }));
 
     await waitFor(() => expect(address()).toBe(`/editor/${MINE.id}/${CREATED.id}`));
     expect(create.mock.calls[0]![2]).not.toHaveProperty("collectorVersion");
-    expect(store()).toMatchObject({ collectorVersion: "0.160.0", savedCollectorVersion: "0.160.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.164.0", savedCollectorVersion: "0.164.0" });
   });
 
   it("a stale tab's typed text, no pick: after the re-read it shows the teammate's published pin, and the create carries it with the text (B2)", async () => {
     const create = vi
       .spyOn(apiClient, "createConfigurationVersion")
-      .mockResolvedValue({ version: { ...CREATED, collectorVersion: "0.160.0" } } satisfies ConfigurationVersionResponse);
+      .mockResolvedValue({ version: { ...CREATED, collectorVersion: "0.164.0" } } satisfies ConfigurationVersionResponse);
     const user = renderBanner(DRAFT);
     const typed = `# typed before the teammate published\n${YAML}`;
     act(() => {
       store().setText(typed);
       store().replaceVersion(TEAMMATE_PUBLISHED);
     });
-    expect(store()).toMatchObject({ text: typed, collectorVersion: "0.160.0", savedCollectorVersion: "0.160.0" });
+    expect(store()).toMatchObject({ text: typed, collectorVersion: "0.164.0", savedCollectorVersion: "0.164.0" });
 
     await user.click(await screen.findByRole("button", { name: BUTTON }));
 
     await waitFor(() => expect(address()).toBe(`/editor/${MINE.id}/${CREATED.id}`));
     expect(create.mock.calls[0]![2]).toMatchObject({ sourceVersionId: PUBLISHED.id, yamlContent: typed });
     expect(create.mock.calls[0]![2]).not.toHaveProperty("collectorVersion");
-    expect(store().collectorVersion).toBe("0.160.0");
+    expect(store().collectorVersion).toBe("0.164.0");
   });
 
   it("a stale tab that only picked: after the re-read it shows the teammate's published text with its pick, and the create carries both", async () => {
@@ -236,14 +236,14 @@ describe("the collector version the banner's create carries", () => {
     const create = vi
       .spyOn(apiClient, "createConfigurationVersion")
       .mockResolvedValue({
-        version: { ...CREATED, yamlContent: teammateText, collectorVersion: "0.161.0" },
+        version: { ...CREATED, yamlContent: teammateText, collectorVersion: "0.165.0" },
       } satisfies ConfigurationVersionResponse);
     const user = renderBanner(DRAFT);
     act(() => {
-      store().setCollectorVersion("0.161.0");
+      store().setCollectorVersion("0.165.0");
       store().replaceVersion({ ...TEAMMATE_PUBLISHED, yamlContent: teammateText });
     });
-    expect(store()).toMatchObject({ text: teammateText, collectorVersion: "0.161.0", savedCollectorVersion: "0.160.0" });
+    expect(store()).toMatchObject({ text: teammateText, collectorVersion: "0.165.0", savedCollectorVersion: "0.164.0" });
 
     await user.click(await screen.findByRole("button", { name: BUTTON }));
 
@@ -251,8 +251,8 @@ describe("the collector version the banner's create carries", () => {
     expect(create.mock.calls[0]![2]).toMatchObject({
       sourceVersionId: PUBLISHED.id,
       yamlContent: teammateText,
-      collectorVersion: "0.161.0",
+      collectorVersion: "0.165.0",
     });
-    expect(store()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
   });
 });

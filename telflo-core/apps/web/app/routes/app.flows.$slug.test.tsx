@@ -27,7 +27,7 @@ vi.mock("~/lib/api-client.server.js", () => ({ fetchFlow: vi.fn() }));
 
 /*
  * `/app/flows/:slug`: the flow's own distribution and version (on Contrib
- * 0.162.0; no ClickStack coercion), the JSON-LD, the canonical link, "Before
+ * 0.166.0; no ClickStack coercion), the JSON-LD, the canonical link, "Before
  * you use this", the paragraphs, the 404, the loaders.
  */
 
@@ -265,9 +265,9 @@ describe("the flow page (/app/flows/:slug)", () => {
   it("names the flow's own distribution and version", async () => {
     renderPage();
 
-    expect(await screen.findByText("collector v0.162.0")).toBeInTheDocument();
-    expect(screen.getByText(/validated against opentelemetry collector contrib v0\.162\.0/i)).toHaveTextContent(
-      "Validated against OpenTelemetry Collector Contrib v0.162.0. Fill in the ${env:…} placeholders before running it.",
+    expect(await screen.findByText("collector v0.166.0")).toBeInTheDocument();
+    expect(screen.getByText(/validated against opentelemetry collector contrib v0\.166\.0/i)).toHaveTextContent(
+      "Validated against OpenTelemetry Collector Contrib v0.166.0. Fill in the ${env:…} placeholders before running it.",
     );
   });
 
@@ -277,7 +277,7 @@ describe("the flow page (/app/flows/:slug)", () => {
     });
     renderPage();
 
-    expect(await screen.findByText(/Validated against The catalogue's own label v0\.162\.0\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Validated against The catalogue's own label v0\.166\.0\./)).toBeInTheDocument();
   });
 
   it("shows the header: the badges, the name, the summary, Use this flow, and All flows back to the gallery", async () => {
@@ -434,7 +434,7 @@ describe("the flow page (/app/flows/:slug)", () => {
     expect(createConfiguration.mock.calls[0]![0]).toBe(PERSONAL_ID);
     expect(createConfiguration.mock.calls[0]![1]).toMatchObject({
       yamlContent: TAIL_SAMPLING.yaml,
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       sourceFlowSlug: TAIL_SAMPLING.slug,
     });
   });

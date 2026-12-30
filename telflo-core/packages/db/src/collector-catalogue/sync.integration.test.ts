@@ -141,8 +141,8 @@ describe("the collector catalog's sync", () => {
     expect(await sync(committed)).toEqual({ distributionsWritten: 1, versionsWritten: versionCount });
     expect(await rows()).toEqual(expectedRows(committed));
     // released_at is the file's day, never shifted by a timezone.
-    expect((await rows()).versions.find((row) => row.version === "0.162.0")).toMatchObject({
-      released_at: "2026-09-29",
+    expect((await rows()).versions.find((row) => row.version === "0.166.0")).toMatchObject({
+      released_at: "2026-11-24",
       is_default: true,
       description: "Current default.",
     });
@@ -175,13 +175,13 @@ describe("the collector catalog's sync", () => {
     await sync(committed);
     const before = await rowVersions();
     const files = copyOfCommitted();
-    Object.assign(versionIn(files, "0.159.0"), { deprecated: true, deprecatedNote: "A known crash on start." });
+    Object.assign(versionIn(files, "0.164.0"), { deprecated: true, deprecatedNote: "A known crash on start." });
 
     expect(await sync(files)).toEqual({ distributionsWritten: 0, versionsWritten: 1 });
     expect(await rows()).toEqual(expectedRows(files));
     const after = await rowVersions();
     expect(after.filter((row) => !before.includes(row))).toEqual([
-      expect.stringMatching(/^v otelcol-contrib 0\.159\.0 /),
+      expect.stringMatching(/^v otelcol-contrib 0\.164\.0 /),
     ]);
   });
 
@@ -205,12 +205,12 @@ describe("the collector catalog's sync", () => {
   it("moves the default version, clearing the old one first, even when the old default is deprecated in the same run", async () => {
     await sync(committed);
     const files = copyOfCommitted();
-    Object.assign(versionIn(files, "0.162.0"), {
+    Object.assign(versionIn(files, "0.166.0"), {
       default: false,
       deprecated: true,
       deprecatedNote: "Withdrawn upstream.",
     });
-    Object.assign(versionIn(files, "0.161.0"), { default: true });
+    Object.assign(versionIn(files, "0.165.0"), { default: true });
 
     expect(await sync(files)).toEqual({ distributionsWritten: 0, versionsWritten: 2 });
     expect(await rows()).toEqual(expectedRows(files));
@@ -219,7 +219,7 @@ describe("the collector catalog's sync", () => {
       .select("version")
       .where("is_default", "=", true)
       .execute();
-    expect(defaults).toEqual([{ version: "0.161.0" }]);
+    expect(defaults).toEqual([{ version: "0.165.0" }]);
   });
 
   it("moves the default distribution, clearing the old one first", async () => {
@@ -235,11 +235,11 @@ describe("the collector catalog's sync", () => {
           sortOrder: 1,
           default: true,
           versions: (committed[0]!.content as CatalogueDistribution).versions
-            .filter((entry) => entry.version === "0.162.0")
+            .filter((entry) => entry.version === "0.166.0")
             .map((entry) => ({
               ...entry,
               distribution: "fixture-distribution",
-              otelcolContribVersion: "0.162.0",
+              otelcolContribVersion: "0.166.0",
             })),
         },
       },
@@ -262,7 +262,7 @@ describe("the collector catalog's sync", () => {
       (entry) => entry.version !== "0.147.0",
     );
     // A change the same run would otherwise make: rolled back with it.
-    versionIn(withoutVersion, "0.161.0").description = "Changed in the refused run.";
+    versionIn(withoutVersion, "0.165.0").description = "Changed in the refused run.";
     await expect(sync(withoutVersion)).rejects.toThrow(CollectorCatalogueRemovalError);
     await expect(sync(withoutVersion)).rejects.toMatchObject({ missing: ["version otelcol-contrib 0.147.0"] });
     // The message says how to recover, with no tolerance in the sync.
@@ -292,7 +292,7 @@ describe("the collector catalog's sync", () => {
     await sync(committed);
     const before = await rowVersions();
     const files = copyOfCommitted();
-    versionIn(files, "0.160.0").otelcolContrib!.linux_amd64!.sha256 = "not-a-sha256";
+    versionIn(files, "0.164.0").otelcolContrib!.linux_amd64!.sha256 = "not-a-sha256";
     const queries: string[] = [];
     const client = new pg.Client({ connectionString: throwawayUrl });
     await client.connect();

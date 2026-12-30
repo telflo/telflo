@@ -5,13 +5,108 @@ Every release, newest first, in the
 release's images, Helm chart and Compose install are on its
 [GitHub release](https://github.com/telflo/telflo/releases).
 
-## Unreleased
+## 0.2.11 - Unreleased
+
+### Added
+
+- **Configuration rollback**, a setting per organization (Settings ›
+  Organization; only an admin changes it) that a new fleet takes when it
+  is created. "Telflo rolls back" is the default: a collector that fails
+  to apply a configuration is sent the last one that worked. "No
+  rollback" leaves it as it is. "Supervisor rolls back" has the
+  collector's own supervisor go back (see below). A fleet's mode can't
+  change afterwards; its header shows "Rollback: <mode>", and the New
+  Fleet dialogs show the mode the fleet will get. The public API's
+  replies are unchanged.
+- **Supervisor rolls back** installs write the supervisor's own rollback
+  keys, `agent.config_apply_timeout: 30s` and
+  `agent.automatic_config_rollback: true`, and the non-identifying
+  attribute `telflo.supervisor_rollback: "true"`. The other modes
+  write none of them. The collector version has a floor: 0.161.0 on
+  Linux, the first supervisor that keeps a last working configuration
+  with Telflo's settings; 0.163.0 on containers and Kubernetes, the first
+  image built with the entrypoint that reads the mode (`CONFIG_ROLLBACK_MODE`, a name no
+  group variable can take). An assignment below the floor is refused
+  (400), and so is an install below it (409); the pickers and install
+  sections show the floors. The supervisor-collector chart is 0.3.0, with
+  a new value, `configRollback`. A set of your own install templates needs
+  the two placeholders `${SUPERVISOR_ROLLBACK_AGENT_LINES}` and
+  `${SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES}` (see
+  [docs/configuration.md](docs/configuration.md)).
+- **Rolled back**, a collector state shown with a warning dot: its latest
+  configuration, with its variables filled in, failed, and it went back to
+  the last one that worked. It
+  counts in the fleet list's Configuration Sync and the fleet page's
+  Version drift.
+- A collector's **Effective Version** is what it actually runs: after a
+  rollback, the version it went back to, while Target Version still
+  names the one assigned. The collectors grid's Version column becomes
+  two, Target Version and Effective Version, each with its meaning as
+  its tooltip. The API's collector replies carry it as
+  `effective.publishedVersionId` and `effective.version`.
+- **Retry configuration**, a button in a collector's details for a Rolled
+  back or Failed collector, sends it the configuration again
+  (`POST /api/v1/organizations/{organizationId}/fleets/{fleetId}/collectors/{collectorId}/retry`).
+  Any member may retry; it is audited as `collector.retried`.
+
+### Changed
+
+- The opamp-server is 0.4.1 (was 0.3.3), in the Helm chart, the Compose
+  install and the development stack, and telflo now needs 0.4.0 or later. The chart
+  and the Compose install upgrade both together; if you run the
+  opamp-server yourself, upgrade it before the API or with it, because
+  this API can't read an older opamp-server's fleets. Its `opamp.outcome`
+  span attribute changed (`config_redelivered` is gone): a dashboard or
+  alert keyed on it must change.
+- **Rollbacks are on for existing fleets.** After the opamp-server 0.4.0
+  upgrade every existing fleet reads "Telflo rolls back": a collector that
+  fails a new configuration is sent the last one it ran. Before, it was
+  left failing. A fleet's mode can't change; to keep the old behavior,
+  create a fleet in "No rollback" mode and move its collectors there.
+- Deleting a configuration no longer deletes its published versions from
+  the opamp-server, which 0.4.0 removed the endpoint for.
+- **Collector versions: 0.162.0 to 0.166.0 are offered, and 0.166.0 is the
+  default** (was 0.162.0). Upstream's 0.163.0 has no collector binaries, so
+  that line is 0.163.2. 0.167.0 is skipped: its supervisor's configuration
+  rollback fails. 0.159.0 to 0.161.0 are no longer offered:
+  - **0.159.0 and 0.160.0**: before 0.161.0, Telflo's installs never
+    reported configuration status. Their collectors keep running and
+    sending telemetry, but show Pending pickup and can't roll back.
+  - **0.161.0** works, and is retired to keep the validator and testing
+    images to five collectors.
+
+  Reinstall each collector on 0.159.0 to 0.161.0 on an offered version
+  (publish a version of its configuration on one first). A collector reinstalled with the same
+  identity (its supervisor's storage kept) still reads Pending pickup
+  until it is assigned a configuration that differs, even by a comment:
+  assign a changed configuration after reinstalling, or reinstall with a
+  fresh identity. The published images for 0.159.0 to 0.161.0 stay where
+  they are. 0.162.0's image predates the entrypoint that reads the
+  rollback mode, so "Supervisor rolls back" containers and Kubernetes
+  installs need 0.163.2 or later. A configuration version pinned to a retired version keeps its
+  pin, shown as `(deprecated)`.
+- The 20 built-in flows are pinned to 0.166.0 (they were on 0.162.0, and
+  eight on 0.159.0). A flow whose pin an admin changed keeps it.
+- The basic auth extension is `basic_auth` from 0.166.0 (was
+  `basicauth`): the palette writes the new name on a version pinned at or
+  after it, and the old name still works.
+- The OTTL checks use the OTTL of 0.166.0, `pkg/ottl` v1.5.0 (`pkg/ottl`
+  has its own versions since 0.164.0), so the public API's OTTL lint
+  answers `"ottlVersion": "v1.5.0"`.
+- Upstream changes to know before moving a configuration to a newer
+  version: 0.163.0 refuses a single string where an OTTL function takes a
+  list (`keep_keys(attributes, "x")`); 0.165.0 removes the `transform`
+  processor's `flatten_data` and the Elasticsearch exporter's
+  `mapping::mode`, `retry::max_requests` and `*_dynamic_index`, and
+  refuses again the unknown keys 0.160.0 to 0.164.0 let through in
+  sections with HTTP client settings (resource detection's
+  `client_config`, some Datadog keys).
 
 ### Fixed
 
 - Duplicating a component with a name other than a number, such as
-  `otlp/edge`, labelled the copy "OTLP (edge) (2)" on the canvas, and the
-  label changed to "OTLP (2)" after a reload. The copy is labelled
+  `otlp/edge`, labeled the copy "OTLP (edge) (2)" on the canvas, and the
+  label changed to "OTLP (2)" after a reload. The copy is labeled
   "OTLP (2)" from the start.
 
 ## 0.2.10 - 2026-12-19

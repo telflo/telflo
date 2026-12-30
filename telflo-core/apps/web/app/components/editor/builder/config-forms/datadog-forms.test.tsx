@@ -33,7 +33,7 @@ import { formControls } from "~/test/form-controls.js";
  * have tests that fail if the bug returns.
  *
  * Collector claims cite contrib v0.162.0 (`pkg/datadog/config`,
- * `receiver/datadogreceiver`) and core v0.162.0 (`config/confighttp`).
+ * `receiver/datadogreceiver`) and core v0.166.0 (`config/confighttp`).
  */
 
 const LF = (text: string) => text.replace(/\r\n/g, "\n");

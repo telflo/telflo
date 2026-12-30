@@ -9,11 +9,11 @@ import {
 
 // The Configuration Sync column.
 
-const NONE: DriftCounts = { collectors: 0, inSync: 0, pending: 0, failed: 0, drifted: 0, unassigned: 0 };
+const NONE: DriftCounts = { collectors: 0, inSync: 0, pending: 0, rolledBack: 0, failed: 0, drifted: 0, unassigned: 0 };
 
 function counts(overrides: Partial<DriftCounts>): DriftCounts {
   const merged = { ...NONE, ...overrides };
-  return { ...merged, collectors: merged.inSync + merged.pending + merged.failed + merged.drifted + merged.unassigned };
+  return { ...merged, collectors: merged.inSync + merged.pending + merged.rolledBack + merged.failed + merged.drifted + merged.unassigned };
 }
 
 describe("configurationSyncText", () => {
@@ -23,17 +23,28 @@ describe("configurationSyncText", () => {
     expect(configurationSyncText(counts({ unassigned: 3 }))).toBe("3 unassigned");
   });
 
-  it("names the non-zero counts in a fixed order: failed, drifted, pending, unassigned, in sync", () => {
-    expect(configurationSyncText(counts({ inSync: 5, unassigned: 4, pending: 3, drifted: 2, failed: 1 }))).toBe(
-      "1 failed · 2 drifted · 3 pending · 4 unassigned · 5 in sync",
+  it("names the non-zero counts in a fixed order: failed, rolled back, drifted, pending, unassigned, in sync", () => {
+    expect(configurationSyncText(counts({ inSync: 6, unassigned: 5, pending: 4, drifted: 3, rolledBack: 2, failed: 1 }))).toBe(
+      "1 failed · 2 rolled back · 3 drifted · 4 pending · 5 unassigned · 6 in sync",
     );
+    expect(configurationSyncText(counts({ failed: 1, rolledBack: 2, inSync: 2 }))).toBe("1 failed · 2 rolled back · 2 in sync");
     expect(configurationSyncText(counts({ failed: 1, inSync: 3 }))).toBe("1 failed · 3 in sync");
     expect(configurationSyncText(counts({ pending: 2 }))).toBe("2 pending");
   });
 
+  it("never reads all in sync when some collectors are rolled back", () => {
+    expect(configurationSyncText(counts({ inSync: 3, rolledBack: 2 }))).toBe("2 rolled back · 3 in sync");
+  });
+
+  it("says what rolled back means in the legend", () => {
+    expect(configurationSyncLegend(counts({ inSync: 3, rolledBack: 2 }))).toContain(
+      "2 rolled back (its latest configuration, with its variables filled in, failed; it went back to the last one that worked)",
+    );
+  });
+
   it("counts every state in the legend, with what it means", () => {
     expect(configurationSyncLegend(counts({ inSync: 3, failed: 1 }))).toBe(
-      "1 failed (failed to apply its configuration) · 0 drifted (running another configuration) · 0 pending (not running its configuration yet) · 0 unassigned (no configuration assigned) · 3 in sync (running its configuration)",
+      "1 failed (failed to apply its configuration) · 0 rolled back (its latest configuration, with its variables filled in, failed; it went back to the last one that worked) · 0 drifted (running another configuration) · 0 pending (not running its configuration yet) · 0 unassigned (no configuration assigned) · 3 in sync (running its configuration)",
     );
   });
 });

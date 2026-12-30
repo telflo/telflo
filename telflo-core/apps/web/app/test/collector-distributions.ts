@@ -5,7 +5,7 @@ import { useCollectorCatalogueStore } from "~/lib/stores/collector-catalogue-sto
 /*
  * The collector catalog as the API answers it, for the web's tests:
  * Contrib, the catalog's one distribution and its default, offering three
- * versions, newest first, 0.162.0 the default with its catalog
+ * versions, newest first, 0.166.0 the default with its catalog
  * description. 0.155.0 is a version it no longer offers (deprecated), which
  * a pin can still name, with its note. A second distribution, with no mark
  * of its own, is a fixture only: every picker is built for several. Contrib
@@ -38,16 +38,16 @@ export const CONTRIB: CollectorDistribution = {
   icon: "otel",
   isDefault: true,
   versions: [
-    offer("0.162.0", { description: "Current default.", isDefault: true }),
-    offer("0.161.0", { releasedAt: "2026-09-16" }),
-    offer("0.160.0", { releasedAt: "2026-09-02" }),
+    offer("0.166.0", { description: "Current default.", isDefault: true }),
+    offer("0.165.0", { releasedAt: "2026-11-17" }),
+    offer("0.164.0", { releasedAt: "2026-11-03" }),
   ],
   renamedTypes: [...(CATALOGUE_RENAMED_TYPES[CONTRIB_ID] ?? [])],
 };
 
 /** A pin the catalog retired, as a version summary carries it. */
 export const RETIRED_VERSION = "0.155.0";
-export const RETIRED_NOTE = "Retired: upgrade to 0.162.0.";
+export const RETIRED_NOTE = "Retired: upgrade to 0.166.0.";
 
 /** A second distribution, not the default, with no mark the web knows. */
 export const ACME: CollectorDistribution = {

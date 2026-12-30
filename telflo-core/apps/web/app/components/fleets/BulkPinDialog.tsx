@@ -4,9 +4,13 @@ import { useRevalidator } from "react-router";
 import { toast } from "sonner";
 import {
   FLEETS_UNAVAILABLE_MESSAGE,
+  rollbackFloorProblem,
+  rollbackKindOfFleet,
   type Collector,
   type CollectorGroup,
   type CollectorPinRequest,
+  type ConfigurationVersionListItem,
+  type FleetConfigRollback,
   type FleetType,
   type PinCollectorsRequest,
   type VariablesUndefinedDetails,
@@ -24,6 +28,7 @@ import { useOpeningReads } from "~/lib/hooks/use-opening-reads.js";
 import { isVariableGroupGone, variablesUndefinedOf } from "~/lib/variable-group-display.js";
 import {
   ConfigurationVersionPicker,
+  newestChoosableVersionId,
   useConfigurationPickerKept,
   useConfigurationVersions,
   usePublishedConfigurations,
@@ -45,13 +50,13 @@ import {
  *
  * - The collectors are the grid's selection.
  * - **Two choices**, both starting at "Leave as is": **Version** — "Leave
- *   as is", "Follow each collector's group" (unpins), "A published version"
+ *   as is", "Follow group assignment" (unpins), "A published version"
  *   (the picker, `CollectorPinPicker.tsx`); **Variable group** — "Leave as
- *   is", "Follow each collector's group" (clears the pinned variable
+ *   is", "Follow group assignment" (clears the pinned variable
  *   group), or one of the organization's variable groups (read at the
  *   opening, `VariableGroupChoice`). Pin is enabled once either moves off
  *   "Leave as is" (a version chosen complete). The request carries only the
- *   choices moved: "Follow each collector's group" is a null, "Leave as is"
+ *   choices moved: "Follow group assignment" is a null, "Leave as is"
  *   a field left out (`pin`, `pinnedVariableGroupId`).
  * - **"Variables used"** (the group dialogs' part, `VariableGroupChoice`'s
  *   `VariablesUsed`): for "A published version", the chosen version's
@@ -109,12 +114,12 @@ export function pinnedWords(pinned: number, unpinned: boolean, gone: number): st
   return `${done} ${gone} ${gone === 1 ? "was" : "were"} deleted meanwhile.`;
 }
 
-/** "Leave as is" and "Follow each collector's group": both choices' fixed item values, never an id. */
+/** "Leave as is" and "Follow group assignment": both choices' fixed item values, never an id. */
 export const LEAVE_CHOICE = "leave";
 export const FOLLOW_CHOICE = "follow";
 
 export const LEAVE_WORDS = "Leave as is";
-export const FOLLOW_EACH_WORDS = "Follow each collector's group";
+export const FOLLOW_EACH_WORDS = "Follow group assignment";
 
 /** The Version choice: left as is, each collector following its group's, or a published version. */
 type BulkPinChoice = typeof LEAVE_CHOICE | typeof FOLLOW_CHOICE | "version";
@@ -176,6 +181,8 @@ export interface BulkPinDialogProps {
   groups: CollectorGroup[] | null;
   /** The fleet's type: a Kubernetes fleet's Pin has the canary note. */
   fleetType?: FleetType;
+  /** The fleet's rollback mode: a `supervisor_rollback` fleet's picker disables a version below its collector-version floor. */
+  configRollback?: FleetConfigRollback;
   /** After the pin, the fleet found gone, or closing after an unknown outcome: the grid reloads its page and the fleet. */
   onChanged: () => void;
   /** Where the focus goes once the dialog has closed (Radix's `onCloseAutoFocus`): the host gives it back to the opener. */
@@ -196,6 +203,7 @@ function BulkPinSession({
   fleetId,
   groups: liveGroups,
   fleetType = "server",
+  configRollback = "telflo_rollback",
   onChanged,
   onCloseAutoFocus,
 }: BulkPinDialogProps) {
@@ -239,10 +247,14 @@ function BulkPinSession({
     choice === "version" ? versionId : null,
   );
 
+  // A `supervisor_rollback` fleet needs a collector version from its floor: a version below it is offered, not choosable.
+  const versionDisabledReason = (version: ConfigurationVersionListItem) =>
+    rollbackFloorProblem(configRollback, version.collectorVersion, rollbackKindOfFleet(fleetType));
+
   // Only a read picks: after a failed read, "Try again"'s answer still preselects the newest (the edit dialog's rule).
   if (pickNewest && versions.configurationId === configurationId && versions.status === "read") {
     setPickNewest(false);
-    setVersionId(versions.versions[0]?.id ?? null);
+    setVersionId(newestChoosableVersionId(versions.versions, versionDisabledReason));
   }
 
   // "(group default)" marks a group's assignment when every selected collector is in that one group.
@@ -355,7 +367,7 @@ function BulkPinSession({
             <DialogTitle>Pin collectors</DialogTitle>
             <DialogDescription>
               Pin the {count === 1 ? "selected collector" : `${count} selected collectors`} to a published version, a variable group,
-              or both; “Follow each collector's group” clears that pin, and “Leave as is” keeps each collector's. A pinned version
+              or both; “Follow group assignment” clears that pin, and “Leave as is” keeps each collector's. A pinned version
               wins over the group's; a pinned variable group's overrides come first, then the group's variable group's.
             </DialogDescription>
           </DialogHeader>
@@ -406,6 +418,7 @@ function BulkPinSession({
                   }}
                   disabled={saving}
                   kept={pickerKept}
+                  versionDisabledReason={versionDisabledReason}
                 />
               )}
             </div>

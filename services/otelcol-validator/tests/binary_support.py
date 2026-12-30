@@ -94,6 +94,17 @@ async def raw_validate(version: str, text: str) -> RunOutcome:
     return await run_collector(binary_for(version), text, {}, timeout_seconds=30)
 
 
+def unknown_detector(prefix: str, detector: str, version: str) -> str | re.Pattern[str]:
+    """resourcedetection's refusal of a detector it doesn't have, after
+    `prefix`: from 0.165.0 the message lists the compiled detectors."""
+    if version_key(version) >= version_key("0.165.0"):
+        return re.compile(
+            re.escape(prefix)
+            + rf'detector "{re.escape(detector)}" is not compiled into this binary; compiled detectors: \[[a-z0-9_, ]+\]'
+        )
+    return f"{prefix}invalid detector key: {detector}"
+
+
 def errors_match(errors: list[dict], expected: list[dict]) -> bool:
     """Whether `errors` are `expected`, in order: each message equal to the
     expected one, or matching it whole when it is a pattern (for a message

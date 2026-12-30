@@ -45,6 +45,7 @@ export const EMPTY_SUMMARY: FleetSummary = {
   offline: 0,
   inSync: 0,
   pending: 0,
+  rolledBack: 0,
   failed: 0,
   drifted: 0,
   unassigned: 0,
@@ -68,6 +69,7 @@ export function populatedSummary(now: number): FleetSummary {
     offline: 1,
     inSync: 4,
     pending: 3,
+    rolledBack: 0,
     failed: 1,
     drifted: 1,
     unassigned: 1,
@@ -225,6 +227,7 @@ export function fleet(overrides: Partial<Fleet> = {}): Fleet {
     label: "edge-prod",
     type: "server",
     status: "active",
+    configRollback: "telflo_rollback",
     createdBy: CREATOR,
     createdAt: "2026-10-13T09:00:00.000Z",
     updatedAt: "2026-10-13T09:00:00.000Z",
@@ -378,7 +381,7 @@ export function sha256Of(digit = "a"): string {
   return digit.repeat(64);
 }
 
-/** A published version with the platform's names beside it: "checkout-otel @v4", built for otelcol-contrib 0.159.0. */
+/** A published version with the platform's names beside it: "checkout-otel @v4", built for otelcol-contrib 0.163.2. */
 export function publishedVersion(overrides: Partial<PublishedVersion> = {}): PublishedVersion {
   return {
     configurationId: CONFIGURATION_ID,
@@ -387,7 +390,7 @@ export function publishedVersion(overrides: Partial<PublishedVersion> = {}): Pub
     versionNumber: 4,
     versionLabel: null,
     collectorDistribution: "otelcol-contrib",
-    collectorVersion: "0.159.0",
+    collectorVersion: "0.163.2",
     ...overrides,
   };
 }
@@ -414,9 +417,16 @@ export function collector(overrides: Partial<Collector> = {}): Collector {
       at: "2026-10-14T09:00:00.000Z",
       version: publishedVersion(),
     },
-    effective: { sha256: sha256Of("a"), status: "applied", error: null, at: "2026-10-14T09:00:05.000Z" },
+    effective: {
+      sha256: sha256Of("a"),
+      status: "applied",
+      error: null,
+      at: "2026-10-14T09:00:05.000Z",
+      publishedVersionId: PUBLISHED_VERSION_ID,
+      version: publishedVersion(),
+    },
     reported: {
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       ip: "10.0.4.17",
       hostIp: "192.168.1.17",
       attributes: { "host.name": "web-01", "os.type": "linux" },
@@ -528,19 +538,20 @@ export function mountsAnnotations(mounts: DockerMount[] = [NGINX_MOUNT]): Record
 
 /**
  * The install's facts as the facts route answers them: the gateways group's,
- * its published version built for otelcol-contrib 0.159.0, one variable its
+ * its published version built for otelcol-contrib 0.163.2, one variable its
  * YAML reads and the nginx mount; no bearer.
  */
 export function installFacts(overrides: Partial<InstallFacts> = {}): InstallFacts {
   return {
-    imageTag: "ghcr.io/telflo/telflo/collector:0.159.0",
+    imageTag: "ghcr.io/telflo/telflo/collector:0.163.2",
     endpoint: "wss://opamp.example.com/v1/opamp",
     allowInsecureConnections: false,
-    collector: { distribution: "otelcol-contrib", version: "0.159.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.163.2" },
     envVarNames: ["NGINX_ENV"],
     mounts: [NGINX_MOUNT],
     mountsReadable: true,
     groupId: GATEWAYS_GROUP_ID,
+    configRollback: "telflo_rollback",
     ...overrides,
   };
 }
@@ -549,7 +560,7 @@ export function installFacts(overrides: Partial<InstallFacts> = {}): InstallFact
  * A Kubernetes group's install facts as the facts route answers them: the
  * gateways group's by default (its release its name, no fullnameOverride,
  * telflo-collectors, one replica, no volumes), built for otelcol-contrib
- * 0.159.0, one variable its YAML reads, the platform's chart and image at
+ * 0.163.2, one variable its YAML reads, the platform's chart and image at
  * their defaults (the contracts' DEFAULT_HELM_CHART_REFERENCE and
  * DEFAULT_HELM_CHART_VERSION, ghcr.io/telflo/telflo/collector); no bearer.
  * `helm` overrides the Helm install's fields.
@@ -559,12 +570,13 @@ export function helmInstallFacts(
   helm: Partial<HelmInstallFacts["helm"]> = {},
 ): HelmInstallFacts {
   return {
-    imageTag: "ghcr.io/telflo/telflo/collector:0.159.0",
+    imageTag: "ghcr.io/telflo/telflo/collector:0.163.2",
     endpoint: "wss://opamp.example.com/v1/opamp",
     allowInsecureConnections: false,
-    collector: { distribution: "otelcol-contrib", version: "0.159.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.163.2" },
     envVarNames: ["NGINX_ENV"],
     groupId: GATEWAYS_GROUP_ID,
+    configRollback: "telflo_rollback",
     ...overrides,
     helm: {
       chartReference: DEFAULT_HELM_CHART_REFERENCE,
@@ -606,6 +618,7 @@ export function configurationVersionListItem(
     versionNumber: 4,
     label: null,
     publishedAt: "2026-10-12T09:00:00.000Z",
+    collectorVersion: "0.166.0",
     ...overrides,
   };
 }

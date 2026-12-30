@@ -30,7 +30,7 @@ function validEverything(): { client: OttlEvaluatorClient; requests: LintTextsRe
       ...(request.statements ?? []).map((_, index) => ({ kind: "statement" as const, index, valid: true, error: null })),
       ...(request.valueExpressions ?? []).map((_, index) => ({ kind: "valueExpression" as const, index, valid: true, error: null })),
     ];
-    return { kind: "linted", ottlVersion: "v0.162.0", items };
+    return { kind: "linted", ottlVersion: "v0.166.0", items };
   };
   const unused = () => Promise.reject(new Error("not this test's"));
   return { requests, client: { lint, evaluate: unused, validate: unused, health: unused } };

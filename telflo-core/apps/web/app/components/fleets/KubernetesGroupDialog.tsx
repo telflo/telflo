@@ -14,9 +14,12 @@ import {
   KUBERNETES_DEFAULT_NAMESPACE,
   KUBERNETES_GATEWAY_NAME_MAXIMUM_LENGTH,
   KubernetesAnnotationsSchema,
+  rollbackFloorProblem,
   TELFLO_ANNOTATIONS_KEY,
   type CollectorGroup,
+  type ConfigurationVersionListItem,
   type CreateCollectorGroupRequest,
+  type FleetConfigRollback,
   type KubernetesAnnotations,
   type KubernetesRole,
   type UpdateCollectorGroupRequest,
@@ -45,6 +48,7 @@ import {
 import { NO_VARIABLE_GROUP_WORDS, isVariableGroupGone, variablesUndefinedOf } from "~/lib/variable-group-display.js";
 import {
   ConfigurationVersionPicker,
+  newestChoosableVersionId,
   useConfigurationPickerKept,
   useConfigurationVersions,
   usePublishedConfigurations,
@@ -361,6 +365,8 @@ export interface KubernetesGroupDialogProps {
   /** The active organization the dialog was opened in. */
   organizationId: string;
   fleetId: string;
+  /** The fleet's rollback mode: a `supervisor_rollback` fleet's picker disables a version below its collector-version floor. */
+  configRollback: FleetConfigRollback;
   /** After a save, a 404 for the group or the fleet, a refusal that found the groups changed, or closing after an unknown outcome: the tab reloads, and the fleet. */
   onChanged: () => void;
   /** Where the focus goes once the dialog has closed (Radix's `onCloseAutoFocus`): the tab gives it back to the opener. */
@@ -380,6 +386,7 @@ function KubernetesGroupSession({
   target: liveTarget,
   organizationId,
   fleetId,
+  configRollback,
   onChanged,
   onCloseAutoFocus,
 }: KubernetesGroupDialogProps & { target: KubernetesGroupTarget }) {
@@ -441,9 +448,13 @@ function KubernetesGroupSession({
     choice === "version" ? versionId : null,
   );
   const [undefinedRefused, setUndefinedRefused] = useState<VariablesUndefinedDetails | null>(null);
+  // A `supervisor_rollback` fleet needs a collector version from its floor: a version below it is offered, not choosable.
+  const versionDisabledReason = (version: ConfigurationVersionListItem) =>
+    rollbackFloorProblem(configRollback, version.collectorVersion, "image");
+
   if (pickNewest && versions.configurationId === configurationId && versions.status === "read") {
     setPickNewest(false);
-    setVersionId(versions.versions[0]?.id ?? null);
+    setVersionId(newestChoosableVersionId(versions.versions, versionDisabledReason));
   }
 
   // The settings fields as written (trimmed, the role the row's): the ones they hold, and the ones they opened with.
@@ -693,6 +704,7 @@ function KubernetesGroupSession({
       }}
       disabled={saving}
       kept={pickerKept}
+      versionDisabledReason={versionDisabledReason}
     />
   );
   const hintLine = hint !== null && (

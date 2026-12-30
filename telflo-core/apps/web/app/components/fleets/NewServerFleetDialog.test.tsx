@@ -244,6 +244,41 @@ describe("NewServerFleetDialog", () => {
     vi.spyOn(toast, "success");
     vi.spyOn(toast, "warning");
     vi.spyOn(toast, "error");
+    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
+  });
+
+  it("shows the organization's rollback mode once read, and its create request has no configRollback", async () => {
+    const created = serveCreates("created");
+    const { user } = await renderDialog();
+    expect(await screen.findByText("Rollback: Telflo rolls back (your organization's setting)")).toBeInTheDocument();
+    await typeAndCreate(user, "prod-otel-fleet");
+    await expectTokens();
+    expect(created.requests[0]).not.toHaveProperty("configRollback");
+  });
+
+  it("never shows the image floor, even in the supervisor mode", async () => {
+    vi.mocked(apiClient.getOrganizationSettings).mockResolvedValue({ publicInstallLinks: true, configRollback: "supervisor_rollback" });
+    await renderDialog();
+    expect(await screen.findByText("Rollback: Supervisor rolls back (your organization's setting)")).toBeInTheDocument();
+    expect(screen.queryByText(/needs collector version/)).toBeNull();
+  });
+
+  it("shows no rollback line while the read is pending, and creates without waiting", async () => {
+    vi.mocked(apiClient.getOrganizationSettings).mockImplementation(() => new Promise(() => undefined));
+    const created = serveCreates("created");
+    const { user } = await renderDialog();
+    expect(screen.queryByText(/^Rollback:/)).toBeNull();
+    await typeAndCreate(user, "prod-otel-fleet");
+    await expectTokens();
+    expect(created.requests).toHaveLength(1);
+  });
+
+  it("shows no rollback line and no error when the read fails", async () => {
+    vi.mocked(apiClient.getOrganizationSettings).mockRejectedValue(new Error("network"));
+    await renderDialog();
+    await waitFor(() => expect(apiClient.getOrganizationSettings).toHaveBeenCalled());
+    expect(screen.queryByText(/^Rollback:/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   afterEach(() => {

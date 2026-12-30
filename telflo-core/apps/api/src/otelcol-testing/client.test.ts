@@ -55,7 +55,7 @@ const RUN: TestRunRequest = {
   signal: "logs",
   durationSeconds: 5,
   distribution: "otelcol-contrib",
-  version: "0.162.0",
+  version: "0.166.0",
   input: INPUT,
 };
 
@@ -209,7 +209,7 @@ describe("the collector tester's client", () => {
       expect(result.answer).toMatchObject({
         status: "succeeded",
         strategy: "otlp",
-        collectorVersion: "0.162.0",
+        collectorVersion: "0.166.0",
         output: { bytesOnDisk: INPUT.byteLength, truncated: false },
         decodedInput: { truncated: false },
       });
@@ -227,7 +227,7 @@ describe("the collector tester's client", () => {
           signal: "logs",
           durationSeconds: 5,
           distribution: "otelcol-contrib",
-          version: "0.162.0",
+          version: "0.166.0",
           input: { sizeBytes: 8, sha256: createHash("sha256").update(INPUT.subarray(2, 10)).digest("hex") },
         },
       ]);
@@ -248,7 +248,7 @@ describe("the collector tester's client", () => {
         signal: "logs",
         durationSeconds: 5,
         distribution: "otelcol-contrib",
-        version: "0.162.0",
+        version: "0.166.0",
         input: { base64: Buffer.from(INPUT).toString("base64") },
       });
     });
@@ -395,7 +395,7 @@ describe("the collector tester's client", () => {
       ["an output over 10 MiB decoded", JSON.stringify(answerBody({ output: { base64: Buffer.alloc(10 * 1024 * 1024 + 3).toString("base64"), bytesOnDisk: 1, truncated: false } }))],
       ["a negative timing", JSON.stringify(answerBody({ timings: { totalMs: -1, readyMs: null, informerMs: null, replayMs: null, holdMs: null, stopMs: null } }))],
       ["logs over 256 KiB", JSON.stringify(answerBody({ logs: "x".repeat(262_145) }))],
-      ["another version's answer", JSON.stringify(answerBody({ collectorVersion: "0.161.0" }))],
+      ["another version's answer", JSON.stringify(answerBody({ collectorVersion: "0.165.0" }))],
     ])("a 200 that is %s: malformed_reply", async (_label, body) => {
       const { doFetch } = answering(() => new Response(body, { status: 200 }));
       expect(await handMade(doFetch).run(RUN)).toEqual(unavailable("malformed_reply", { status: 200 }));

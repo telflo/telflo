@@ -33,6 +33,7 @@ function renderButton() {
 describe("NewFleetButton", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "telflo_rollback" });
     useUserStore.getState().setCurrent(signedInMember(GROUP_ID));
   });
 

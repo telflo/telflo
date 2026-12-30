@@ -44,7 +44,7 @@ def test_neither_the_text_nor_the_collectors_output_is_logged(
 ) -> None:
     write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         f'sed "s/^/Error: /" "${{2#--config=}}" >&2\necho "exporters::otlp: {OUTPUT_MARKER}" >&2\nexit 1\n',
     )
     text = (
@@ -90,7 +90,7 @@ def test_an_unexpected_failure_logs_its_type_only(
     """The failure happens in the check's child: only its type crosses to
     the service and its log."""
     monkeypatch.setattr(runner, "CHECK_COMMAND", (*runner.CHECK_COMMAND[:3], "-c", _BROKEN_CHILD))
-    write_collector(binary_dir, "0.162.0", "exit 0\n")
+    write_collector(binary_dir, "0.166.0", "exit 0\n")
     with TestClient(create_app(make_settings(binary_dir))) as client:
         resp = client.post(VALIDATE_URL, json={"yaml": f"a: {TEXT_MARKER}\n"}, headers=auth_headers())
 
@@ -104,7 +104,7 @@ def test_an_unexpected_failure_logs_its_type_only(
 def test_a_refused_or_timed_out_check_logs_no_text(
     binary_dir: Path, capture_everything: pytest.LogCaptureFixture
 ) -> None:
-    write_collector(binary_dir, "0.162.0", "exec sleep 30\n")
+    write_collector(binary_dir, "0.166.0", "exec sleep 30\n")
     settings = make_settings(binary_dir, validate_timeout=1)
     with TestClient(create_app(settings)) as client:
         client.post(VALIDATE_URL, json={"yaml": f"a: {TEXT_MARKER}\n"}, headers=auth_headers())

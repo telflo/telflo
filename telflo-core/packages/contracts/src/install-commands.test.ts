@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { containerCommand, containerPreview, DOCKER_HOST_MAPPING, endpointIsLoopback, OPAMP_VOLUME, type ContainerCommandParts } from "./install-commands.js";
-import { INSTALL_MASKED_TOKEN } from "./install.js";
+import { INSTALL_MASKED_TOKEN, InstallFactsSchema, RESERVED_INSTALL_ENV_NAMES } from "./install.js";
 
 /*
  * The container command, shared so the public install route and the
@@ -17,11 +17,12 @@ import { INSTALL_MASKED_TOKEN } from "./install.js";
 const BEARER = "Zml4dHVyZS1iZWFyZXI+/=";
 
 const FACTS: ContainerCommandParts["facts"] = {
-  imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
+  imageTag: "ghcr.io/telflo/telflo/collector:0.166.0",
   endpoint: "wss://opamp.example.com/v1/opamp",
   allowInsecureConnections: true,
   groupId: "3d4e5f60-7182-4394-aa5b-6c7d8e9fa0b1",
   mounts: [{ hostPath: "/var/log/nginx", containerPath: "/var/log/nginx", readOnly: true }],
+  configRollback: "telflo_rollback",
 };
 
 describe("containerCommand", () => {
@@ -40,7 +41,7 @@ describe("containerCommand", () => {
         "  -e OPAMP_SERVER_NAME='edge 1' \\",
         "  -e OPAMP_TOKEN \\",
         "  -e NGINX_ENV \\",
-        "  'ghcr.io/telflo/telflo/collector:0.162.0'",
+        "  'ghcr.io/telflo/telflo/collector:0.166.0'",
       ].join("\n"),
     );
   });
@@ -58,6 +59,32 @@ describe("containerCommand", () => {
     for (const endpoint of [FACTS.endpoint, "http://localhost:51234/opamp/api/v1", "https://host.docker.internal.example.com/v1/opamp", "not a url"]) {
       expect(containerCommand({ facts: { ...FACTS, endpoint }, bearer: BEARER, displayName: "", env: [] })).not.toContain("--add-host");
     }
+  });
+
+  it("sets CONFIG_ROLLBACK_MODE after the insecure flag only in a supervisor_rollback fleet", () => {
+    const parts = { bearer: BEARER, displayName: "", env: [] };
+    const command = containerCommand({ ...parts, facts: { ...FACTS, configRollback: "supervisor_rollback" } });
+    expect(command).toContain(
+      ["  -e OPAMP_ALLOW_INSECURE_CONNECTIONS='true' \\", "  -e CONFIG_ROLLBACK_MODE='supervisor_rollback' \\", "  -e OPAMP_TOKEN \\"].join("\n"),
+    );
+    expect(containerPreview({ displayName: "", env: [], facts: { ...FACTS, configRollback: "supervisor_rollback" } })).toContain(
+      "  -e CONFIG_ROLLBACK_MODE='supervisor_rollback' \\",
+    );
+    for (const configRollback of ["telflo_rollback", "no_rollback"] as const) {
+      expect({ configRollback, command: containerCommand({ ...parts, facts: { ...FACTS, configRollback } }) }).not.toMatchObject({
+        command: expect.stringContaining("CONFIG_ROLLBACK_MODE"),
+      });
+    }
+  });
+
+  it("refuses a group variable named CONFIG_ROLLBACK_MODE: the install sets it itself", () => {
+    expect(RESERVED_INSTALL_ENV_NAMES).toContain("CONFIG_ROLLBACK_MODE");
+    expect(() => containerCommand({ facts: FACTS, bearer: BEARER, displayName: "", env: [{ name: "CONFIG_ROLLBACK_MODE", value: "supervisor_rollback" }] })).toThrow(
+      "sets itself",
+    );
+    const facts = { ...FACTS, collector: { distribution: "otelcol-contrib", version: "0.166.0" }, mountsReadable: true, envVarNames: ["CONFIG_ROLLBACK_MODE"] };
+    expect(InstallFactsSchema.safeParse(facts).success).toBe(false);
+    expect(InstallFactsSchema.safeParse({ ...facts, envVarNames: ["OTHER"] }).success).toBe(true);
   });
 
   it("leaves the display name's line out when there is none", () => {

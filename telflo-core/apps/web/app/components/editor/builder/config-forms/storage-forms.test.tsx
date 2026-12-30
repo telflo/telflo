@@ -38,7 +38,7 @@ import { formControls } from "~/test/form-controls.js";
  *
  * Collector claims cite contrib v0.162.0 (`exporter/awss3exporter`,
  * `receiver/awss3receiver`, `exporter/clickhouseexporter`,
- * `exporter/fileexporter`) and core v0.162.0.
+ * `exporter/fileexporter`) and core v0.166.0.
  */
 
 const LF = (text: string) => text.replace(/\r\n/g, "\n");

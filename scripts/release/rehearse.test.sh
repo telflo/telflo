@@ -162,7 +162,7 @@ for f in scripts/build-collector-image.sh scripts/release/load-images.sh scripts
   cat >"$copy/$f" <<'SH'
 #!/bin/bash
 me="$(basename "$0")"
-if [ "$me" = build-collector-image.sh ] && [ "${1:-}" = --list-offered ]; then printf '0.162.0\n0.161.0\n'; exit 0; fi
+if [ "$me" = build-collector-image.sh ] && [ "${1:-}" = --list-offered ]; then printf '0.166.0\n0.165.0\n'; exit 0; fi
 printf '%s %s\n' "$me" "$*" >>"$STANDIN_DIR/steps.log"
 case "$me" in
   tools.sh)
@@ -322,7 +322,7 @@ reset() { # the stand-ins' state: a developer's own things, the pins local, AC, 
   printf '%s\n' telflo-platform_default bridge >"$sd/networks"
   printf '%s\n' "postgres:18 postgres@sha256:1" "axllent/mailpit:v1.31 axllent/mailpit@sha256:2" "nginx:1.30-alpine nginx@$nginx_digest" \
     "ghcr.io/telflo/opamp-server:$pin ghcr.io/telflo/opamp-server@$pin_digest" "telflo-smoke-collector:owner-tag x" \
-    "ghcr.io/telflo/telflo/collector:0.161.0 kept-from-before" >"$sd/images"
+    "ghcr.io/telflo/telflo/collector:0.165.0 kept-from-before" >"$sd/images"
   echo $((40 * 1024 * 1024)) >"$sd/disk-kb"
   power_ac
   printf 'apiVersion: v1\nkind: Config\ncurrent-context: fixture-context\n' >"$kube"
@@ -354,7 +354,7 @@ hrun() { # [VAR=value ...] -- <rehearse.sh args...>
 steps_ran() { [ -f "$sd/steps.log" ] && grep -c '' "$sd/steps.log" || echo 0; }
 removals() { grep -E '^(rm|rmi|volume rm|network rm)( |$)' "$sd/docker.log" 2>/dev/null; }
 listed() { grep -qxF -- "$2" "$sd/$1"; }
-plan_n=$(( 1 + 2 * 5 + 1 + 3 + 1 + 1 + 5 + 4 + 2 + 3 + 7 + 3 ))  # the collector builder; the copy offers 0.162.0 and 0.161.0
+plan_n=$(( 1 + 2 * 5 + 1 + 3 + 1 + 1 + 5 + 4 + 2 + 3 + 7 + 3 ))  # the collector builder; the copy offers 0.166.0 and 0.165.0
 
 # A full run, on AC power.
 reset
@@ -365,7 +365,7 @@ check "it asked pmset for the power source" "grep -qx -- '-g batt' '$sd/pmset.lo
 check "the prep first: tools.sh fetch, then pull registry, then the other five pins, before any step" \
   "[ \"\$(grep -v '^tools.sh ref ' '$sd/steps.log' | head -n 7 | cut -d' ' -f1-3)\" = \"\$(printf 'tools.sh fetch\ntools.sh pull registry\ntools.sh pull buildkit\ntools.sh pull syft-scanner\ntools.sh pull kind-node\ntools.sh pull postgres\ntools.sh pull mailpit')\" ]"
 check "every step ran, in the plan's order (collector path first, the stage, its notes, then finalize: the promote, the public pull-back, the collector check last)" \
-  "grep -q '^build-collector-image.sh 0.162.0 --build-oci' '$sd/steps.log' && [ \"\$(tail -n 4 '$sd/steps.log' | cut -d' ' -f1 | tr '\n' ' ')\" = 'release-notes.sh promote.sh pull-back.sh verify-collector-artifacts.sh ' ] && grep -q '^steps.sh archive-smoke --version $version --release $tmp/w1/release --work $tmp/w1/archive-smoke --project telflo-rehearse-archive ' '$sd/steps.log' \
+  "grep -q '^build-collector-image.sh 0.166.0 --build-oci' '$sd/steps.log' && [ \"\$(tail -n 4 '$sd/steps.log' | cut -d' ' -f1 | tr '\n' ' ')\" = 'release-notes.sh promote.sh pull-back.sh verify-collector-artifacts.sh ' ] && grep -q '^steps.sh archive-smoke --version $version --release $tmp/w1/release --work $tmp/w1/archive-smoke --project telflo-rehearse-archive ' '$sd/steps.log' \
    && grep -q '^steps.sh kind-smoke --version $version --release $tmp/w1/release --work $tmp/w1/kind-smoke --profile telflo-rehearse-kind ' '$sd/steps.log'"
 check "the summary: each step with its exit and seconds, the total, REDACTED 0, the kube check" \
   "has 'prep-tools' && has 'publish-notes' && has 'total 0 h 0 min' && has '$plan_n of $plan_n steps passed' \
@@ -374,24 +374,24 @@ check "the summary is kept in <work>/summary.txt" "grep -q 'kube context unchang
 check "the end removed, by name: the smoke's leftovers, the builder it made, the images it added" \
   "! listed containers telflo-rehearse-stack-db-1 && ! listed volumes telflo-rehearse-stack_db && ! listed networks telflo-rehearse-stack_default \
    && ! listed containers buildx_buildkit_telflo-release0 && ! listed volumes buildx_buildkit_telflo-release0_state \
-   && ! grep -q '^ghcr.io/telflo/telflo/api:$version ' '$sd/images' && ! grep -q '^ghcr.io/telflo/telflo/collector:0.162.0 ' '$sd/images' \
+   && ! grep -q '^ghcr.io/telflo/telflo/api:$version ' '$sd/images' && ! grep -q '^ghcr.io/telflo/telflo/collector:0.166.0 ' '$sd/images' \
    && ! grep -q '^telflo-smoke-collector:telflo-rehearse-stack-42 ' '$sd/images' && has 'removed:'"
 check "nothing else removed: a developer's own containers, volumes, networks and images, a name only containing telflo-rehearse-, an image there before" \
   "listed containers telflo-platform-db-1 && listed containers telflo-dev-api-1 && listed containers buildx_buildkit_telflo-multi0 \
    && listed containers owner-telflo-rehearse-copy && listed volumes telflo-platform_db && listed networks telflo-platform_default \
    && grep -q '^postgres:18 ' '$sd/images' && grep -q '^telflo-smoke-collector:owner-tag ' '$sd/images' \
-   && grep -q '^ghcr.io/telflo/telflo/collector:0.161.0 kept-from-before' '$sd/images' \
-   && ! removals | grep -qE 'telflo-platform|telflo-dev|telflo-multi|owner-|postgres|mailpit|nginx|opamp-server|collector:0.161.0'"
+   && grep -q '^ghcr.io/telflo/telflo/collector:0.165.0 kept-from-before' '$sd/images' \
+   && ! removals | grep -qE 'telflo-platform|telflo-dev|telflo-multi|owner-|postgres|mailpit|nginx|opamp-server|collector:0.165.0'"
 check "never a prune, never a pull or tag of the docker CLI's own" "! grep -qE 'prune|^pull |^tag |^image (pull|tag)' '$sd/docker.log'"
 check "<work> keeps its logs only" \
   "[ -f '$tmp/w1/rehearse.log' ] && [ -d '$tmp/w1/logs' ] && [ -f '$tmp/w1/rehearse.state' ] && [ ! -e '$tmp/w1/clone' ] && [ ! -e '$tmp/w1/oci' ] && [ ! -e '$tmp/w1/opamp-server' ] && [ ! -e '$tmp/w1/docker' ]"
 check "kubectl asked current-context only, with the fixture" "[ \"\$(sort -u '$sd/kubectl.log')\" = 'config current-context' ]"
-check "rehearse.state named the builder made, the release images absent before (not 0.161.0, there before), and each one's id once loaded" \
+check "rehearse.state named the builder made, the release images absent before (not 0.165.0, there before), and each one's id once loaded" \
   "grep -qx 'builder telflo-release made' '$tmp/w1/rehearse.state' && grep -qx 'absent ghcr.io/telflo/telflo/api:$version' '$tmp/w1/rehearse.state' \
    && grep -qxE 'image ghcr\\.io/telflo/telflo/api:$version_re sha256:[0-9a-f]{64}' '$tmp/w1/rehearse.state' \
-   && grep -qxE 'image ghcr\\.io/telflo/telflo/collector:0\\.162\\.0 sha256:[0-9a-f]{64}' '$tmp/w1/rehearse.state' \
-   && [ \$(grep -c '^image ghcr.io/telflo/telflo/collector:0.162.0 ' '$tmp/w1/rehearse.state') -eq 1 ] \
-   && ! grep -q 'collector:0.161.0' '$tmp/w1/rehearse.state'"
+   && grep -qxE 'image ghcr\\.io/telflo/telflo/collector:0\\.166\\.0 sha256:[0-9a-f]{64}' '$tmp/w1/rehearse.state' \
+   && [ \$(grep -c '^image ghcr.io/telflo/telflo/collector:0.166.0 ' '$tmp/w1/rehearse.state') -eq 1 ] \
+   && ! grep -q 'collector:0.165.0' '$tmp/w1/rehearse.state'"
 check "the marker volume telflo-rehearse-run made with this run's labels (work folder, pid, start) before the prep, removed at the end" \
   "grep -qE '^volume create --label telflo\\.rehearse\\.work=$tmp/w1 --label telflo\\.rehearse\\.pid=[1-9][0-9]* --label telflo\\.rehearse\\.started=.+ telflo-rehearse-run\$' '$sd/docker.log' \
    && [ \"\$(grep -n '^volume create ' '$sd/docker.log' | cut -d: -f1)\" -lt \"\$(grep -n '^run ' '$sd/docker.log' | head -n 1 | cut -d: -f1)\" ] \
@@ -482,7 +482,7 @@ check "--keep: exit 0, nothing removed but its marker, what was kept said with t
    && has 'remove them with: scripts/release/rehearse.sh --cleanup --work $tmp/w12' && [ -d '$tmp/w12/clone' ] && [ -d '$tmp/w12/docker' ]"
 # An edited state: an image that isn't release-named, one without an id, another builder; and one image
 # whose id changed after the run loaded it (someone loaded another image under that name).
-{ echo "image postgres:18 sha256:$(printf '1%.0s' $(seq 1 64))"; echo "image ghcr.io/telflo/telflo/collector:0.161.0"; echo "builder telflo-multi made"; } >>"$tmp/w12/rehearse.state"
+{ echo "image postgres:18 sha256:$(printf '1%.0s' $(seq 1 64))"; echo "image ghcr.io/telflo/telflo/collector:0.165.0"; echo "builder telflo-multi made"; } >>"$tmp/w12/rehearse.state"
 awk -v img="ghcr.io/telflo/telflo/otelcol-testing:$version" '$1 != img' "$sd/images" >"$sd/images.new" && mv "$sd/images.new" "$sd/images"
 echo "ghcr.io/telflo/telflo/otelcol-testing:$version x sha256:$(printf 'e%.0s' $(seq 1 64))" >>"$sd/images"
 : >"$sd/docker.log"; : >"$sd/docker-config.log"
@@ -496,8 +496,8 @@ check "--cleanup: an edited rehearse.state's postgres:18 and other builder left 
 check "--cleanup: only telflo-rehearse-* names, the builder telflo-release and release-named images removed; never a prune" \
   "! removals | grep -vE '^(rm -f -v telflo-rehearse-|network rm telflo-rehearse-|volume rm telflo-rehearse-|volume rm buildx_buildkit_telflo-release0_state\$|rm -f buildx_buildkit_telflo-release0\$|rmi ghcr\\.io/telflo/telflo/|rmi telflo-smoke-collector:telflo-rehearse-)' | grep -q . \
    && ! grep -q prune '$sd/docker.log'"
-check "--cleanup: a state line without the id the run loaded (collector 0.161.0, there before the run) is left alone and named" \
-  "grep -q '^ghcr.io/telflo/telflo/collector:0.161.0 kept-from-before' '$sd/images' && has 'collector:0.161.0 without the id the run loaded: left alone'"
+check "--cleanup: a state line without the id the run loaded (collector 0.165.0, there before the run) is left alone and named" \
+  "grep -q '^ghcr.io/telflo/telflo/collector:0.165.0 kept-from-before' '$sd/images' && has 'collector:0.165.0 without the id the run loaded: left alone'"
 check "--cleanup: an image whose id changed since the run loaded it is left alone and named; the others removed (no '(in use?)' beside them)" \
   "grep -q '^ghcr.io/telflo/telflo/otelcol-testing:$version ' '$sd/images' && has 'otelcol-testing:$version is now sha256:eeee' && has 'not the sha256:' \
    && ! grep -q '^ghcr.io/telflo/telflo/api:$version ' '$sd/images' && has '  - image ghcr.io/telflo/telflo/api:$version' && ! has '(in use?)'"

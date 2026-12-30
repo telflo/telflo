@@ -508,7 +508,7 @@ def test_every_template_is_taken_from_a_recorded_output_it_matches(template) -> 
 
 
 # The Linux recordings that are requirements (collector-outputs-linux.json),
-# the same on every offered version.
+# the same on every version recorded (0.159.0-0.162.0).
 LINUX_RECORDED_REQUIREMENTS: dict[str, tuple[str, str, str]] = {
     "req-hostmetrics-root-path": (
         "host_filesystem",

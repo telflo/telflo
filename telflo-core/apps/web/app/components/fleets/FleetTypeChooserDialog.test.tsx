@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import * as apiClient from "~/lib/api-client.js";
+import { GROUP_ID } from "~/test/configurations.js";
 import { CHOOSER_FOOTER_NOTE, FleetTypeChooserDialog } from "./FleetTypeChooserDialog.js";
 
 /*
@@ -54,6 +56,40 @@ describe("FleetTypeChooserDialog", () => {
     expect(CHOOSER_FOOTER_NOTE).toBe(
       "Not sure? On Kubernetes, start with Helm. You can run several fleets side by side, one per environment or cluster.",
     );
+  });
+
+  describe("the rollback mode the new fleet will take", () => {
+    afterEach(() => vi.restoreAllMocks());
+    const MODE_LINE = /^Rollback: /;
+
+    it("says it at the footer's left, read from the organization's settings at the opening", async () => {
+      const read = vi.spyOn(apiClient, "getOrganizationSettings").mockResolvedValue({ publicInstallLinks: true, configRollback: "supervisor_rollback" });
+      render(<FleetTypeChooserDialog open onOpenChange={() => {}} onSelect={() => {}} organizationId={GROUP_ID} />);
+      const line = await screen.findByText("Rollback: Supervisor rolls back (your organization's setting)");
+      // In the footer, before Cancel: the left side.
+      expect(line.nextElementSibling).toBe(screen.getByRole("button", { name: "Cancel" }));
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(read.mock.calls[0]![0]).toBe(GROUP_ID);
+    });
+
+    it("says nothing while the read is pending, or after it fails", async () => {
+      const read = vi.spyOn(apiClient, "getOrganizationSettings").mockImplementation(() => new Promise(() => undefined));
+      const { unmount } = render(<FleetTypeChooserDialog open onOpenChange={() => {}} onSelect={() => {}} organizationId={GROUP_ID} />);
+      expect(screen.queryByText(MODE_LINE)).toBeNull();
+      unmount();
+      read.mockRejectedValue(new Error("down"));
+      render(<FleetTypeChooserDialog open onOpenChange={() => {}} onSelect={() => {}} organizationId={GROUP_ID} />);
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+      expect(screen.queryByText(MODE_LINE)).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("reads nothing, and says nothing, without an organization", () => {
+      const read = vi.spyOn(apiClient, "getOrganizationSettings");
+      render(<FleetTypeChooserDialog open onOpenChange={() => {}} onSelect={() => {}} />);
+      expect(read).not.toHaveBeenCalled();
+      expect(screen.queryByText(MODE_LINE)).toBeNull();
+    });
   });
 
   it("Cancel closes the dialog", async () => {

@@ -246,7 +246,7 @@ test("the control port sets a collector's last-seen time and drift state, and th
       sha256,
       publishedBy: null,
       publishedAt: "2026-10-03T14:02:11.000Z",
-      collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+      collector: { distribution: "otelcol-contrib", version: "0.166.0" },
     });
     expect(published.status).toBe(201);
     const assigned = await api(fake, "PATCH", `/organizations/${organizationId}/fleets/${fleetId}/groups/${created.defaultGroup.id}`, {
@@ -309,7 +309,7 @@ test("the control port enrolls a collector with what it reports of itself, and c
     const { organizationId, created } = await aFleet(fake);
     const fleetId = created.fleet.id;
     const reported = {
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
       ip: "10.0.0.7",
       hostIp: "192.168.1.7",
       attributes: { "host.name": "edge-a", "os.type": "linux" },
@@ -883,7 +883,7 @@ test("what the E2E fake's control port seeds reaches the platform: a collector's
   const collectorsPath = `/api/v1/organizations/${organizationId}/fleets/${fleetId}/collectors`;
 
   const { versionId } = await publishedConfiguration(page, organizationId, user.userId, `control-${randomUUID().slice(0, 8)}`);
-  const reported = { collectorVersion: "0.162.0", ip: "10.0.0.7", hostIp: "192.168.1.7", attributes: { "host.name": "edge-a" } };
+  const reported = { collectorVersion: "0.166.0", ip: "10.0.0.7", hostIp: "192.168.1.7", attributes: { "host.name": "edge-a" } };
   const collector = await enrollFakeCollector(organizationId, fleetId, { name: "edge-a", reported });
 
   const pinned = await page.request.patch(`${collectorsPath}/${collector.id}`, {

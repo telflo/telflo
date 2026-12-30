@@ -20,12 +20,14 @@ capabilities:
   accepts_remote_config: true
   accepts_opamp_connection_settings: true
 agent:
+  ${SUPERVISOR_ROLLBACK_AGENT_LINES}
   executable: ${EXECUTABLE_PATH}
   config_files:
     - ${CONFIG_PATH}
   description:
     non_identifying_attributes:
       telflo.collector_group_id: ${COLLECTOR_GROUP_ID}
+      ${SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES}
       host.ip: ""
 storage:
   directory: ${STORAGE_DIRECTORY}

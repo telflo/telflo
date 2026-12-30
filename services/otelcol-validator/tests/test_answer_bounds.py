@@ -61,12 +61,12 @@ def org_references(count: int) -> str:
 def test_a_text_naming_thousands_of_variables_answers_200_requirements(binary_dir: Path) -> None:
     """20,000 `${org:}` references would answer 5.1 MiB unbounded, over the
     platform's 4 MiB; bounded, 200 requirements, the first ones named."""
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     text = org_references(18_000)
     assert len(text) <= 262_144
 
     with TestClient(create_app(make_settings(binary_dir))) as client:
-        response = client.post("/validator/v1/validate/otelcol-contrib/0.162.0", json={"yaml": text}, headers=auth_headers())
+        response = client.post("/validator/v1/validate/otelcol-contrib/0.166.0", json={"yaml": text}, headers=auth_headers())
 
     assert response.status_code == 200
     body = response.json()
@@ -79,7 +79,7 @@ def test_a_text_naming_thousands_of_variables_answers_200_requirements(binary_di
 async def test_the_service_bounds_the_childs_answer_too(binary_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The child bounds its answer; the service bounds whatever the child
     answered as well (as it scrubs it twice)."""
-    binary = write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    binary = write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     many = [requirement(f"Set environment variable V{index}") for index in range(300)]
     real_decode = runner._decode_answer
 
@@ -102,18 +102,18 @@ async def test_the_service_bounds_the_childs_answer_too(binary_dir: Path, monkey
 @pytest.mark.parametrize(
     ("path", "message"),
     [
-        ("/validator/v1/validate/otelcol-contrib/0.162.0%0A", "The version must be major.minor.patch."),
-        ("/validator/v1/validate/otelcol-contrib/%D9%A0.162.0", "The version must be major.minor.patch."),
+        ("/validator/v1/validate/otelcol-contrib/0.166.0%0A", "The version must be major.minor.patch."),
+        ("/validator/v1/validate/otelcol-contrib/%D9%A0.166.0", "The version must be major.minor.patch."),
         ("/validator/v1/validate/otelcol-contrib/0.%EF%BC%91%EF%BC%96%EF%BC%92.0", "The version must be major.minor.patch."),
         (
-            "/validator/v1/validate/otelcol-contrib%0A/0.162.0",
+            "/validator/v1/validate/otelcol-contrib%0A/0.166.0",
             "The distribution must be lowercase words joined by single hyphens.",
         ),
     ],
     ids=["trailing-line-break", "arabic-indic-digit", "fullwidth-digits", "distribution-line-break"],
 )
 def test_a_path_part_with_a_line_break_or_a_non_ascii_digit_is_invalid(binary_dir: Path, path: str, message: str) -> None:
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     with TestClient(create_app(make_settings(binary_dir))) as client:
         response = client.post(path, json={"yaml": "a: 1\n"}, headers=auth_headers())
 
@@ -191,7 +191,7 @@ def test_remove_directory_returns_each_failures_type_and_removes_the_rest(
 from app import runner as _runner  # noqa: E402 - the bounds' constants, read where they are defined
 
 
-def answer_bytes(result: ValidationResult, distribution: str = "otelcol-contrib", version: str = "0.162.0") -> int:
+def answer_bytes(result: ValidationResult, distribution: str = "otelcol-contrib", version: str = "0.166.0") -> int:
     """The size of the answer the service renders for `result` (Starlette's
     JSONResponse, as `app/main.py` answers)."""
     from fastapi.responses import JSONResponse
@@ -299,9 +299,9 @@ exit 1
 
 
 def test_a_collector_printing_thousands_of_errors_answers_201(binary_dir: Path) -> None:
-    write_collector(binary_dir, "0.162.0", MANY_ERRORS_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", MANY_ERRORS_COLLECTOR)
     with TestClient(create_app(make_settings(binary_dir))) as client:
-        response = client.post("/validator/v1/validate/otelcol-contrib/0.162.0", json={"yaml": "a: 1\n"}, headers=auth_headers())
+        response = client.post("/validator/v1/validate/otelcol-contrib/0.166.0", json={"yaml": "a: 1\n"}, headers=auth_headers())
 
     assert response.status_code == 200
     body = response.json()
@@ -313,9 +313,9 @@ def test_a_collector_printing_thousands_of_errors_answers_201(binary_dir: Path) 
 
 
 def test_a_collector_error_longer_than_4_kib_is_cut(binary_dir: Path) -> None:
-    write_collector(binary_dir, "0.162.0", LONG_ERROR_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", LONG_ERROR_COLLECTOR)
     with TestClient(create_app(make_settings(binary_dir))) as client:
-        response = client.post("/validator/v1/validate/otelcol-contrib/0.162.0", json={"yaml": "a: 1\n"}, headers=auth_headers())
+        response = client.post("/validator/v1/validate/otelcol-contrib/0.166.0", json={"yaml": "a: 1\n"}, headers=auth_headers())
 
     [cut] = response.json()["errors"]
     assert cut["message"] == "q" * (4_096 - 3) + "…"
@@ -332,7 +332,7 @@ def test_the_collectors_requirements_and_the_providers_come_before_the_texts_own
     """300 organization variables in the text, a provider, and one
     requirement the collector printed: the collector's and the provider's are
     kept ahead of the cut, the text's fill the rest."""
-    write_collector(binary_dir, "0.162.0", COLLECTOR_REQUIREMENT)
+    write_collector(binary_dir, "0.166.0", COLLECTOR_REQUIREMENT)
     references = "".join(f"${{org:v{index}}}" for index in range(300))
     text = (
         "receivers:\n  otlp:\n    protocols:\n      grpc:\n"
@@ -340,7 +340,7 @@ def test_the_collectors_requirements_and_the_providers_come_before_the_texts_own
         '        auth: "${vault:secret/x}"\n'
     )
     with TestClient(create_app(make_settings(binary_dir))) as client:
-        response = client.post("/validator/v1/validate/otelcol-contrib/0.162.0", json={"yaml": text}, headers=auth_headers())
+        response = client.post("/validator/v1/validate/otelcol-contrib/0.166.0", json={"yaml": text}, headers=auth_headers())
 
     requirements = response.json()["requirements"]
     assert len(requirements) == 200
@@ -372,7 +372,7 @@ def test_a_bounded_answer_at_every_limit_conforms_to_openapi_yaml() -> None:
             "errors": answer.errors,
             "requirements": answer.requirements,
             "distribution": "otelcol-contrib",
-            "version": "0.162.0",
+            "version": "0.166.0",
         },
     )
     with pytest.raises(AssertionError):

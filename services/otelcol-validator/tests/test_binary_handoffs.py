@@ -3,13 +3,14 @@ offered collector (marked `binary`, run inside the image with
 `pytest -m binary`).
 
 Each case has its expected answer per offered version, established on
-0.159.0-0.162.0 with the real binaries in the image. Every one is refused on
+0.159.0-0.166.0 with the real binaries in the image. Every one is refused on
 every offered version but:
 - resourcedetection's `client_config.timeout` and Datadog's dropped keys
   (`hostname_source`, `logs.dump_payloads`, `idle_connection_timeout`),
-  accepted from 0.160.0: an upstream regression (from 0.160.0 sections
-  embedding the HTTP client or server settings accept any unknown key),
-  recorded, not worked around; Datadog's `headers` stays refused;
+  accepted from 0.160.0 to 0.164.0: an upstream regression (sections
+  embedding the HTTP client or server settings accepted any unknown key),
+  recorded, not worked around, and fixed in 0.165.0; Datadog's `headers`
+  stays refused;
 - netflow's `queue_size: 0` and spanmetrics' bare-number buckets, accepted
   (and run); failover's duplicate level is test_binary_connectors.py's F4;
 - basicauth's empty `htpasswd`, accepted: the extension isn't created at
@@ -112,6 +113,12 @@ def accepted_from(since: str, *errors: dict) -> Answer:
     return lambda version: [] if version_key(version) >= version_key(since) else list(errors)
 
 
+def accepted_between(since: str, until: str, *errors: dict) -> Answer:
+    """Accepted from `since` up to, not including, `until`; refused with these
+    errors before and from it."""
+    return lambda version: [] if version_key(since) <= version_key(version) < version_key(until) else list(errors)
+
+
 def by_version(since: str, before: list[dict], after: list[dict]) -> Answer:
     """Refused on every version, the message changed at `since`."""
     return lambda version: after if version_key(version) >= version_key(since) else before
@@ -141,21 +148,29 @@ def redaction_refusal(cause: str) -> dict:
 
 
 # The transform processor's context list is printed in Go's map order, which
-# varies from run to run; its syntax error changed shape at 0.160.0.
+# varies from run to run; its syntax error changed shape at 0.160.0, and again
+# by 0.163.2, where the position leads ("1:66: statement has invalid syntax:").
 CONTEXTS = r'\[(?:"\w+")(?: "\w+")*\]'
 
 
-def transform_refusal(statements: str, before: str, after: str) -> Answer:
+def transform_refusal(statements: str, before: str, after: str, position: str, rest: str) -> Answer:
     def message(tail: str) -> re.Pattern[str]:
         return re.compile(
             rf"unable to infer a valid context \({CONTEXTS}\) from statements {re.escape(statements)} "
             rf"and conditions \[\]: statement has invalid syntax{re.escape(tail)}"
         )
 
-    return by_version(
+    positioned = re.compile(
+        rf"unable to infer a valid context \({CONTEXTS}\) from statements {re.escape(statements)} "
+        rf"and conditions \[\]: {re.escape(position)}: statement has invalid syntax:{re.escape(rest)}"
+    )
+    earlier = by_version(
         "0.160.0",
         [error(message(before), "processors::transform")],
         [error(message(after), "processors::transform")],
+    )
+    return lambda version: (
+        [error(positioned, "processors::transform")] if version_key(version) >= version_key("0.163.0") else earlier(version)
     )
 
 
@@ -195,22 +210,35 @@ CASES: dict[str, tuple[str, Answer]] = {
     ),
     "resourcedetection ecs client_config.timeout": (
         processor("resourcedetection", "    detectors: [ecs]\n    ecs:\n      client_config:\n        timeout: 5s\n"),
-        accepted_from("0.160.0", invalid_keys("ecs", "client_config", "processors::resourcedetection")),
+        accepted_between("0.160.0", "0.165.0", invalid_keys("ecs", "client_config", "processors::resourcedetection")),
     ),
     "resourcedetection gcp client_config.timeout": (
         processor("resourcedetection", "    detectors: [gcp]\n    gcp:\n      client_config:\n        timeout: 5s\n"),
-        accepted_from("0.160.0", invalid_keys("gcp", "client_config", "processors::resourcedetection")),
+        accepted_between("0.160.0", "0.165.0", invalid_keys("gcp", "client_config", "processors::resourcedetection")),
     ),
     "resourcedetection's openstack detector": (
         processor("resourcedetection", "    detectors: [openstack]\n"),
-        refused(
-            build(
-                "resourcedetection",
-                "processor",
-                ', in pipeline "traces"',
-                "invalid detector key: openstack",
-                "processors::resourcedetection",
-            )
+        # From 0.165.0 the message lists the compiled detectors.
+        by_version(
+            "0.165.0",
+            [
+                build(
+                    "resourcedetection",
+                    "processor",
+                    ', in pipeline "traces"',
+                    "invalid detector key: openstack",
+                    "processors::resourcedetection",
+                )
+            ],
+            [
+                error(
+                    re.compile(
+                        r'failed to create "resourcedetection" processor, in pipeline "traces": '
+                        r'detector "openstack" is not compiled into this binary; compiled detectors: \[[a-z0-9_, ]+\]'
+                    ),
+                    "processors::resourcedetection",
+                )
+            ],
         ),
     ),
     "control: resourcedetection's nova detector": (
@@ -411,11 +439,11 @@ CASES: dict[str, tuple[str, Answer]] = {
     ),
     "Datadog's top-level hostname_source": (
         exporter("datadog", DATADOG + "    hostname_source: first_resource\n"),
-        accepted_from("0.160.0", invalid_keys("config.Config", "hostname_source", "exporters::datadog")),
+        accepted_between("0.160.0", "0.165.0", invalid_keys("config.Config", "hostname_source", "exporters::datadog")),
     ),
     "Datadog's logs.dump_payloads": (
         exporter("datadog", DATADOG + "    logs:\n      dump_payloads: true\n", "logs"),
-        accepted_from("0.160.0", invalid_keys("logs", "dump_payloads", "exporters::datadog")),
+        accepted_between("0.160.0", "0.165.0", invalid_keys("logs", "dump_payloads", "exporters::datadog")),
     ),
     "Datadog's headers": (
         exporter("datadog", DATADOG + "    headers:\n      x-a: b\n"),
@@ -425,7 +453,7 @@ CASES: dict[str, tuple[str, Answer]] = {
     ),
     "Datadog's idle_connection_timeout": (
         exporter("datadog", DATADOG + "    idle_connection_timeout: 30s\n"),
-        accepted_from("0.160.0", invalid_keys("config.Config", "idle_connection_timeout", "exporters::datadog")),
+        accepted_between("0.160.0", "0.165.0", invalid_keys("config.Config", "idle_connection_timeout", "exporters::datadog")),
     ),
     "a v2 protobuf_message without its feature gate": (
         exporter(
@@ -534,7 +562,7 @@ CASES: dict[str, tuple[str, Answer]] = {
     ),
     "transform's empty statement": (
         processor("transform", "    trace_statements:\n      - ''\n"),
-        transform_refusal('[""]', ': 1:1: unexpected token "<EOF>"', " at 1:1:"),
+        transform_refusal('[""]', ': 1:1: unexpected token "<EOF>"', " at 1:1:", "1:1", ""),
     ),
     "transform's group after a flat statement": (
         processor(
@@ -557,6 +585,8 @@ CASES: dict[str, tuple[str, Answer]] = {
             '["set(log.severity_text, \\"ERROR\\") where contains(log.body, \\"error\\")"]',
             ': 1:66: unexpected token "<EOF>" (expected <opcomparison> Value)',
             " at 1:66: (expected <opcomparison> Value)",
+            "1:66",
+            " (expected <opcomparison> Value)",
         ),
     ),
     "loadbalancing's routing_key attributes alone": (

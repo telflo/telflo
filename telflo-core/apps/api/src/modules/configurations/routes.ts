@@ -50,7 +50,7 @@ import {
   type ConfigurationVersionSummary,
 } from "./repositories/configuration-version-repository.js";
 import { createConfigurationVersionSelectionRepository } from "./repositories/configuration-version-selection-repository.js";
-import { createPublicationsCleanup, createPublishingService } from "./publishing.js";
+import { createPublishingService } from "./publishing.js";
 import {
   createConfigurationService,
   type ConfigurationServiceDependencies,
@@ -63,7 +63,7 @@ import { createValidationService } from "./validation.js";
 /** What the configurations' services are built from, once, in buildServer. */
 export interface ConfigurationServicesDependencies extends ServerDependencies {
   now: () => Date;
-  /** buildServer's runner: a delete's clean-up runs on it. */
+  /** buildServer's runner: a publish's unrecorded-snapshot clean-up runs on it. */
   runAfterResponse: RunAfterResponse;
 }
 
@@ -224,8 +224,8 @@ function toVersionSummaryResponseBody(version: ConfigurationVersionSummary): Con
 
 /**
  * A version as the versions route lists it: its id, number, label and
- * published date only, never a member's email, its times or its collector
- * version.
+ * published date and collector version only, never a member's email or its
+ * times.
  */
 function toVersionListItemBody(version: ConfigurationVersionSummary): ConfigurationVersionListItemBody {
   return {
@@ -233,6 +233,7 @@ function toVersionListItemBody(version: ConfigurationVersionSummary): Configurat
     versionNumber: version.versionNumber,
     label: version.label,
     publishedAt: version.publishedAt === null ? null : version.publishedAt.toISOString(),
+    collectorVersion: version.collectorVersion,
   };
 }
 
@@ -341,7 +342,6 @@ export function createConfigurationServices(
   const service = createConfigurationService({
     withTransaction,
     now,
-    afterDelete: createPublicationsCleanup({ opampServer, runAfterResponse, log }),
     fleetUsage: createFleetUsage(opampServer, rateLimiters.fleetsPerUser),
     log,
     // The public API's validated writes: the same service, so one limiter.

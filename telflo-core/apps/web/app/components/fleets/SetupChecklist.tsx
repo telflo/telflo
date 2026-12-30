@@ -263,6 +263,7 @@ export function SetupChecklist({
         group={assign?.group ?? null}
         organizationId={assign?.organizationId ?? ""}
         fleetId={fleet.id}
+        configRollback={fleet.configRollback}
         onChanged={() => {
           reload();
           onGroupsChanged();

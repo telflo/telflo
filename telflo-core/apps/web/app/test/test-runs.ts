@@ -34,7 +34,7 @@ export function testRunFixture(overrides: Partial<TestRunDetail> = {}): TestRunD
     pipeline: "logs",
     signal: "logs",
     durationSeconds: 5,
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
     queuedByUserId: MEMBER_ID,
     inputName: "zq-app-logs.json",
     errorCode: null,

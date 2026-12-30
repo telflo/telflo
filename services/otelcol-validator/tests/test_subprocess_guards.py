@@ -68,7 +68,7 @@ async def test_pipes_handle_an_empty_stream() -> None:
 async def test_a_collectors_stderr_under_the_cap_passes_through(binary_dir: Path) -> None:
     """End-to-end check via a real subprocess: a small stderr payload is
     returned verbatim, no truncation marker."""
-    binary = write_collector(binary_dir, "0.162.0", "echo error-line-1 >&2; echo error-line-2 >&2; exit 1\n")
+    binary = write_collector(binary_dir, "0.166.0", "echo error-line-1 >&2; echo error-line-2 >&2; exit 1\n")
     outcome = await run_collector(binary, "x: 1\n", {}, timeout_seconds=10)
     assert "error-line-1" in outcome.stderr
     assert "error-line-2" in outcome.stderr
@@ -80,7 +80,7 @@ async def test_a_collectors_oversize_stderr_is_capped_and_marked(binary_dir: Pat
     """A subprocess that floods stderr beyond the cap returns capped data
     plus the truncation marker, and the process is awaited to completion."""
     binary = write_collector(
-        binary_dir, "0.162.0", f"yes 'flooded' | head -c {_STDERR_MAX_BYTES + 200_000} >&2\nexit 1\n"
+        binary_dir, "0.166.0", f"yes 'flooded' | head -c {_STDERR_MAX_BYTES + 200_000} >&2\nexit 1\n"
     )
     outcome = await run_collector(binary, "x: 1\n", {}, timeout_seconds=10)
     marker = _STDERR_TRUNCATION_MARKER.decode()

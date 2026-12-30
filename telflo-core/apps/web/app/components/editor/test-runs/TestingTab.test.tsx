@@ -291,7 +291,7 @@ describe("running", () => {
       signal: "logs",
       durationSeconds: 20,
       yaml: YAML,
-      collectorVersion: "0.162.0",
+      collectorVersion: "0.166.0",
     });
     expect(window.localStorage.getItem(LAST_RUN_DURATION_KEY)).toBe("20");
     // The queued run holds Play.

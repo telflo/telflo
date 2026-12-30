@@ -628,7 +628,7 @@ install with Helm: a values file with the fleet's default token, and a
 |---|---|---|---|---|
 | [`TELFLO_COLLECTOR_IMAGE_REPOSITORY`](#telflo_collector_image_repository) | API | not passed | not set | `ghcr.io/telflo/telflo/collector` |
 | [`TELFLO_HELM_CHART_REFERENCE`](#telflo_helm_chart_reference-and-telflo_helm_chart_version) | API | not passed | not set | `oci://ghcr.io/telflo/telflo/charts/supervisor-collector` |
-| [`TELFLO_HELM_CHART_VERSION`](#telflo_helm_chart_reference-and-telflo_helm_chart_version) | API | not passed | not set | `0.2.0` |
+| [`TELFLO_HELM_CHART_VERSION`](#telflo_helm_chart_reference-and-telflo_helm_chart_version) | API | not passed | not set | `0.3.0` |
 | [`TELFLO_INSTALL_TEMPLATES_DIR`](#telflo_install_templates_dir) | API | not passed | not set | `/etc/telflo/install-templates` |
 
 The agent endpoint the installs name is
@@ -698,6 +698,19 @@ never mount them with `subPath`, which never sees an update.
   API reads them again on every download, so a download never mixes two
   versions. A ConfigMap loses file modes: the bundle sets its own
   (`start_supervisor.sh` 0700, the rest 0644).
+
+A set of your own also needs the two placeholders
+`${SUPERVISOR_ROLLBACK_AGENT_LINES}` and
+`${SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES}` in its `supervisor-config.yaml`,
+each on a line of its own, under `agent:` and under
+`non_identifying_attributes:`. In a fleet whose Configuration rollback is
+"Supervisor rolls back" they become the supervisor's rollback keys
+(`config_apply_timeout: 30s`, `automatic_config_rollback: true` and the
+attribute `telflo.supervisor_rollback: "true"`), and in any other
+fleet they become nothing. Without them the opamp-server won't enroll the
+collectors of a "Supervisor rolls back" fleet. `own-binary`'s
+`start_supervisor.sh` also reads `${SUPERVISOR_ROLLBACK}`, and stops a
+supervisor older than 0.161.0 in such a fleet.
 
 Installing again (after a new default token, say): on a container host,
 remove the old container first (`docker rm -f telflo-collector`); keep

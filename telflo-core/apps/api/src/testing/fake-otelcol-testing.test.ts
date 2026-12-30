@@ -44,7 +44,7 @@ function runBody(overrides: Record<string, unknown> = {}): Record<string, unknow
     signal: "logs",
     durationSeconds: 5,
     distribution: "otelcol-contrib",
-    version: "0.162.0",
+    version: "0.166.0",
     input: { base64: Buffer.from(INPUT).toString("base64") },
     ...overrides,
   };
@@ -78,7 +78,7 @@ describe("the fake otelcol-testing's request validation", () => {
         signal: "logs",
         durationSeconds: 5,
         distribution: "otelcol-contrib",
-        version: "0.162.0",
+        version: "0.166.0",
         input: { sizeBytes: INPUT.length, sha256: createHash("sha256").update(INPUT).digest("hex") },
       },
     ]);

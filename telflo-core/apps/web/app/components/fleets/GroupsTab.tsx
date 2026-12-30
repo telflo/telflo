@@ -165,6 +165,7 @@ export function GroupsTab({ fleet, onFleetGone, onFleetChanged, onInstall, group
         group={action?.kind === "edit" ? action.group : null}
         organizationId={organizationId ?? ""}
         fleetId={fleet.id}
+        configRollback={fleet.configRollback}
         onChanged={changed}
         onCloseAutoFocus={focus.returnFocus}
       />

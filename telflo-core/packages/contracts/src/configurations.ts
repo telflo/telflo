@@ -271,11 +271,12 @@ export const ConfigurationVersionsQuerySchema = z
 export type ConfigurationVersionsQuery = z.input<typeof ConfigurationVersionsQuerySchema>;
 
 /**
- * A version as the versions route lists it: only its id, number, label
- * and published date (what a picker shows, and the id a pin names). No
- * content or layout, and none of the summary's members, times or
- * collector version. `label` is null for an unnamed version;
- * `publishedAt` null on a draft.
+ * A version as the versions route lists it: only its id, number, label,
+ * published date and collector version (what a picker shows, and the id a
+ * pin names; the collector version lets a `supervisor_rollback` fleet's
+ * picker disable a version below the rollback floor). No content or
+ * layout, and none of the summary's members, times or deprecation.
+ * `label` is null for an unnamed version; `publishedAt` null on a draft.
  */
 export const ConfigurationVersionListItemSchema = z
   .object({
@@ -283,6 +284,7 @@ export const ConfigurationVersionListItemSchema = z
     versionNumber: z.number().int().min(1),
     label: z.string().nullable(),
     publishedAt: z.iso.datetime().nullable(),
+    collectorVersion: z.string(),
   })
   .strict();
 

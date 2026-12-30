@@ -333,7 +333,7 @@ opamp-server:
   fullnameOverride: telflo-opamp-server
   image:
     # vendor/opamp-server/PIN's digest.
-    digest: sha256:3488f360e91e20c7c1b0967e3c0aea6eae2f1be209a747cbd333936ac8de0c7a
+    digest: sha256:6001d63451d8a0e2fabe759798410356685a152cffe8fbca7d9ff825452a3994
   # The same list as global.imagePullSecrets (none by default).
   imagePullSecrets: []
   auth:

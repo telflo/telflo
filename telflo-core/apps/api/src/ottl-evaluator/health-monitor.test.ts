@@ -15,7 +15,7 @@ import {
 // success; a write only when the row disagrees; its own words in the log.
 // health-monitor.integration.test.ts writes the real row.
 
-const UP: OttlEvaluatorHealthResult = { kind: "up", ottlVersion: "v0.162.0" };
+const UP: OttlEvaluatorHealthResult = { kind: "up", ottlVersion: "v0.166.0" };
 const DOWN: OttlEvaluatorHealthResult = { kind: "down", reason: "connection_refused" };
 const WENT_DOWN = new Date("2026-10-11T10:00:00.000Z");
 

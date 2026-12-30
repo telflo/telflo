@@ -9,6 +9,7 @@ import {
   type Collector,
   type CollectorGroup,
   type Configuration,
+  type FleetConfigRollback,
   type FleetType,
   type PinCollectorsRequest,
 } from "@telflo/contracts";
@@ -106,13 +107,18 @@ function serve() {
 let pinSpy: ReturnType<typeof serve>;
 
 /** The dialog open for `rows` in GROUP_ID; Switch changes the organization (the dialog stays, to see its answer dropped); a loader counts revalidations. */
-async function renderPin(rows: Collector[] = ROWS(), groups: CollectorGroup[] | null = GROUPS(), fleetType?: FleetType) {
-  const mounted = mountPin(rows, groups, fleetType);
+async function renderPin(
+  rows: Collector[] = ROWS(),
+  groups: CollectorGroup[] | null = GROUPS(),
+  fleetType?: FleetType,
+  configRollback: FleetConfigRollback = "telflo_rollback",
+) {
+  const mounted = mountPin(rows, groups, fleetType, configRollback);
   await screen.findByRole("dialog", { name: "Pin collectors" });
   return { user: userEvent.setup(), ...mounted };
 }
 
-function mountPin(rows: Collector[], groups: CollectorGroup[] | null, fleetType?: FleetType) {
+function mountPin(rows: Collector[], groups: CollectorGroup[] | null, fleetType?: FleetType, configRollback: FleetConfigRollback = "telflo_rollback") {
   const onOpenChange = vi.fn();
   const onChanged = vi.fn();
   const loader = vi.fn(() => null);
@@ -135,6 +141,7 @@ function mountPin(rows: Collector[], groups: CollectorGroup[] | null, fleetType?
           fleetId={FLEET_ID}
           groups={groups}
           {...(fleetType === undefined ? {} : { fleetType })}
+          configRollback={configRollback}
           onChanged={onChanged}
         />
       </>
@@ -191,11 +198,43 @@ describe("BulkPinDialog's pin", () => {
   });
 });
 
+describe("BulkPinDialog's supervisor-rollback floor", () => {
+  const versions = () =>
+    vi.mocked(apiClient.getConfigurationVersions).mockResolvedValue({
+      versions: [
+        configurationVersionListItem({ id: V5_ID, versionNumber: 5, collectorVersion: "0.150.0" }),
+        configurationVersionListItem({ collectorVersion: "0.166.0" }),
+      ],
+    });
+
+  it("shows a version below 0.161.0 disabled with the Linux words", async () => {
+    const { user } = await renderPin(ROWS(), GROUPS(), undefined, "supervisor_rollback");
+    versions();
+    await pickAVersion(user);
+    await choose(user, "Configuration", "checkout-otel");
+    await waitFor(() => expect(combobox("Version")).toHaveTextContent("@v4"));
+    await user.click(combobox("Version"));
+    const option = await screen.findByRole("option", { name: /@v5/ });
+    expect(option).toHaveAttribute("aria-disabled", "true");
+    expect(option).toHaveTextContent("Supervisor rollback needs collector version 0.161.0 or later.");
+  });
+
+  it("leaves a telflo_rollback fleet's versions selectable", async () => {
+    const { user } = await renderPin();
+    versions();
+    await pickAVersion(user);
+    await choose(user, "Configuration", "checkout-otel");
+    await waitFor(() => expect(combobox("Version")).toHaveTextContent("@v5"));
+    await user.click(combobox("Version"));
+    expect(await screen.findByRole("option", { name: /@v5/ })).not.toHaveAttribute("aria-disabled", "true");
+  });
+});
+
 describe("BulkPinDialog", () => {
   it("says the description for one selected collector", async () => {
     await renderPin(ROWS(1));
     expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
-      "Pin the selected collector to a published version, a variable group, or both; “Follow each collector's group” clears that pin, and “Leave as is” keeps each collector's. A pinned version wins over the group's; a pinned variable group's overrides come first, then the group's variable group's.",
+      "Pin the selected collector to a published version, a variable group, or both; “Follow group assignment” clears that pin, and “Leave as is” keeps each collector's. A pinned version wins over the group's; a pinned variable group's overrides come first, then the group's variable group's.",
     );
   });
 
@@ -203,7 +242,7 @@ describe("BulkPinDialog", () => {
     const { user } = await renderPin(ROWS(3));
     // The description and the choices name published versions only.
     expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
-      "Pin the 3 selected collectors to a published version, a variable group, or both; “Follow each collector's group” clears that pin, and “Leave as is” keeps each collector's. A pinned version wins over the group's; a pinned variable group's overrides come first, then the group's variable group's.",
+      "Pin the 3 selected collectors to a published version, a variable group, or both; “Follow group assignment” clears that pin, and “Leave as is” keeps each collector's. A pinned version wins over the group's; a pinned variable group's overrides come first, then the group's variable group's.",
     );
     expect(screen.getByRole("dialog")).not.toHaveTextContent(/import/i);
     expect(combobox("Published version")).toHaveTextContent("Leave as is");
@@ -250,7 +289,7 @@ describe("BulkPinDialog", () => {
     const { user, onChanged } = await renderPin(rows);
     await choosePayments(user);
 
-    await choose(user, "Published version", "Follow each collector's group");
+    await choose(user, "Published version", "Follow group assignment");
     expect(screen.queryByRole("combobox", { name: "Configuration" })).toBeNull();
     await choose(user, "Published version", "A published version");
 
@@ -275,11 +314,11 @@ describe("BulkPinDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('unpins with "Follow each collector\'s group" (pin null), toasting "Unpinned {n} collectors."', async () => {
+  it('unpins with "Follow group assignment" (pin null), toasting "Unpinned {n} collectors."', async () => {
     const toastSuccess = vi.spyOn(toast, "success");
     const rows = ROWS();
     const { user, onChanged } = await renderPin(rows);
-    await choose(user, "Published version", "Follow each collector's group");
+    await choose(user, "Published version", "Follow group assignment");
     await user.click(pinButton());
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
@@ -425,7 +464,7 @@ describe("BulkPinDialog", () => {
 });
 
 // Following the group is never refused.
-describe("BulkPinDialog's Follow each collector's group", () => {
+describe("BulkPinDialog's Follow group assignment", () => {
   it.each([
     ["in a group with no published version", GROUPS()],
     ["without the tab's groups", null],
@@ -437,11 +476,11 @@ describe("BulkPinDialog's Follow each collector's group", () => {
     await user.click(combobox("Published version"));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "Leave as is",
-      "Follow each collector's group",
+      "Follow group assignment",
       "A published version",
     ]);
-    expect(screen.getByRole("option", { name: "Follow each collector's group" })).not.toHaveAttribute("aria-disabled");
-    await user.click(screen.getByRole("option", { name: "Follow each collector's group" }));
+    expect(screen.getByRole("option", { name: "Follow group assignment" })).not.toHaveAttribute("aria-disabled");
+    await user.click(screen.getByRole("option", { name: "Follow group assignment" }));
     await user.click(pinButton());
     await waitFor(() => expect(api.requests).toEqual([{ collectorIds: rows.map((row) => row.id), pin: null }]));
   });
@@ -454,7 +493,7 @@ describe("BulkPinDialog's canary note", () => {
     expect(note).toHaveClass("text-muted-foreground");
     expect(combobox("Published version")).toHaveAttribute("aria-describedby", note.id);
     expect(combobox("Published version")).toHaveAccessibleDescription(KUBERNETES_PIN_NOTE);
-    await choose(user, "Published version", "Follow each collector's group");
+    await choose(user, "Published version", "Follow group assignment");
     expect(combobox("Published version")).toHaveAccessibleDescription(KUBERNETES_PIN_NOTE);
   });
 
@@ -503,12 +542,12 @@ describe("BulkPinDialog's Variable group choice", () => {
     vi.mocked(apiClient.getVariableGroups).mockResolvedValue([variableGroup({ id: EU_ID, name: "eu-edge" }), variableGroup({ id: US_ID, name: "us-edge" })]);
   });
 
-  it("offers Leave as is, Follow each collector's group, then the organization's variable groups, read once at the opening", async () => {
+  it("offers Leave as is, Follow group assignment, then the organization's variable groups, read once at the opening", async () => {
     const { user } = await renderPin();
     await user.click(await screen.findByRole("combobox", { name: "Variable group" }));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "Leave as is",
-      "Follow each collector's group",
+      "Follow group assignment",
       "eu-edge",
       "us-edge",
     ]);
@@ -530,11 +569,11 @@ describe("BulkPinDialog's Variable group choice", () => {
     expect(toastSuccess).toHaveBeenCalledWith("Variable group set on 2 collectors.");
   });
 
-  it("sends a null for Follow each collector's group, toasting \"2 collectors follow their group's variable group.\"", async () => {
+  it("sends a null for Follow group assignment, toasting \"2 collectors follow their group's variable group.\"", async () => {
     const toastSuccess = vi.spyOn(toast, "success");
     const rows = ROWS();
     const { user, onChanged } = await renderPin(rows);
-    await choose(user, "Variable group", "Follow each collector's group");
+    await choose(user, "Variable group", "Follow group assignment");
     await user.click(pinButton());
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(api.requests).toEqual([{ collectorIds: rows.map((row) => row.id), pinnedVariableGroupId: null }]);
@@ -558,7 +597,7 @@ describe("BulkPinDialog's Variable group choice", () => {
   it("leaves the variable group out when only the version moved, and a version left as is out of a variable group's", async () => {
     const rows = ROWS();
     const { user, onChanged } = await renderPin(rows);
-    await choose(user, "Published version", "Follow each collector's group");
+    await choose(user, "Published version", "Follow group assignment");
     await user.click(pinButton());
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(api.requests).toEqual([{ collectorIds: rows.map((row) => row.id), pin: null }]);
@@ -719,8 +758,8 @@ describe("BulkPinDialog's Variables used", () => {
     await choose(user, "Configuration", "checkout-otel");
     expect(await screen.findByText(allDefinedWords(1))).toBeInTheDocument();
     expect(screen.queryByText("REGION")).toBeNull();
-    // Leave as is, or Follow each collector's group: no version, nothing to check.
-    await choose(user, "Published version", "Follow each collector's group");
+    // Leave as is, or Follow group assignment: no version, nothing to check.
+    await choose(user, "Published version", "Follow group assignment");
     expect(screen.queryByText(VARIABLES_USED_LABEL)).toBeNull();
   });
 });

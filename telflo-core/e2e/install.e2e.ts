@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Request, type Response } from "@playwright/test";
@@ -135,7 +135,17 @@ async function openInstall(page: Page, opener: Locator): Promise<InstallFacts> {
   expect(response.status()).toBe(200);
   expect(response.headers()["cache-control"]).toBe("no-store");
   const facts = (await response.json()) as InstallFacts;
-  expect(Object.keys(facts).sort()).toEqual(["allowInsecureConnections", "collector", "endpoint", "envVarNames", "groupId", "imageTag", "mounts", "mountsReadable"]);
+  expect(Object.keys(facts).sort()).toEqual([
+    "allowInsecureConnections",
+    "collector",
+    "configRollback",
+    "endpoint",
+    "envVarNames",
+    "groupId",
+    "imageTag",
+    "mounts",
+    "mountsReadable",
+  ]);
   // The facts the E2E API was started with (environment.ts), the image tag the version's collector's.
   expect(facts).toMatchObject({
     endpoint: E2E_OPAMP_AGENT_PUBLIC_URL,
@@ -143,6 +153,8 @@ async function openInstall(page: Page, opener: Locator): Promise<InstallFacts> {
     imageTag: `ghcr.io/telflo/telflo/collector:${facts.collector.version}`,
     // Every group here has mounts Telflo wrote, or none.
     mountsReadable: true,
+    // The organization's default mode, the fleet's from its create.
+    configRollback: "telflo_rollback",
   });
   await expect(installDialog(page).getByRole("button", { name: "Reveal & copy command" })).toBeVisible();
   return facts;
@@ -663,7 +675,7 @@ test("with the default token revoked the dialog says so and links to the Tokens 
   await expectBearersOnlyInNoCapture(page, [bearer]);
 });
 
-test("the Version column: the version served as \"{name} @v1\" linked to the editor, a long name cut at 16rem with its full text in the tooltip", async ({
+test("the Effective Version column: the version it runs as \"{name} @v1\" linked to the editor, a long name cut at 16rem with its full text in the tooltip", async ({
   page,
 }) => {
   const setup = await signedInWithFleet(page);
@@ -671,7 +683,11 @@ test("the Version column: the version served as \"{name} @v1\" linked to the edi
   const { configurationId, versionId } = await publishedConfiguration(page, setup.organizationId, setup.user.userId, longName);
   const collector = await enrollFakeCollector(setup.organizationId, setup.fleetId, { name: `served-${unique()}` });
   const [snapshot] = await fakeSnapshots(setup.organizationId, configurationId);
-  await setFakeCollectorState(setup.organizationId, collector.id, { served: { kind: "publication", id: snapshot!.publicationId } });
+  // Served the version and running it (no target: nothing is assigned to its group).
+  await setFakeCollectorState(setup.organizationId, collector.id, {
+    served: { kind: "publication", id: snapshot!.publicationId },
+    effective: { sha256: createHash("sha256").update(snapshot!.yaml).digest("hex"), status: "applied" },
+  });
   await openFleet(page, setup.fleetId);
 
   const link = page.getByRole("tabpanel").getByRole("link", { name: `${longName} @v1`, exact: true });
@@ -696,7 +712,7 @@ test("the Version column: the version served as \"{name} @v1\" linked to the edi
   await link.hover();
   const tooltip = page.getByRole("tooltip");
   await expect(tooltip).toContainText(`${longName} @v1`);
-  await expect(tooltip).toContainText("Running: the last published version it was sent.");
+  await expect(tooltip).toContainText("Running a published version; it has no target now.");
   // The name is text only: in no attribute.
   expect((await placesOf(page, [longName]))[0]!.attributes).toEqual([]);
 });

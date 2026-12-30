@@ -52,7 +52,7 @@ function aPublication(overrides: Partial<PublicationRequest> = {}): PublicationR
     sha256: sha256Hex(yaml),
     publishedBy: { id: randomUUID(), email: "ana@acme.io" },
     publishedAt: "2026-10-03T14:02:11.000Z",
-    collector: { distribution: "otelcol-contrib", version: "0.161.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.165.0" },
     ...overrides,
   };
 }
@@ -321,10 +321,6 @@ describe("publications under an organization that isn't registered", () => {
       (c: OpampServerClient, organizationId: string) => c.listPublications(organizationId, { configurationId: randomUUID() }),
     ],
     ["deletePublication", (c: OpampServerClient, organizationId: string) => c.deletePublication(organizationId, randomUUID())],
-    [
-      "deleteConfigurationPublications",
-      (c: OpampServerClient, organizationId: string) => c.deleteConfigurationPublications(organizationId, randomUUID()),
-    ],
   ])("%s is organization_not_found", async (_operation, call) => {
     expect(await call(client, randomUUID())).toEqual({ kind: "organization_not_found" });
   });
@@ -370,7 +366,7 @@ describe("postPublication", () => {
         publishedBy: publication.publishedBy,
         publishedAt: "2026-10-03T14:02:11.000Z",
         receivedAt: RECEIVED_AT,
-        collector: { distribution: "otelcol-contrib", version: "0.161.0" },
+        collector: { distribution: "otelcol-contrib", version: "0.165.0" },
       },
     });
   });
@@ -452,7 +448,7 @@ describe("postPublication", () => {
     ["the actor", (p: PublicationRequest) => ({ ...p, publishedBy: null })],
     ["publishedAt by a millisecond", (p: PublicationRequest) => ({ ...p, publishedAt: "2026-10-03T14:02:11.001Z" })],
     ["the collector's distribution", (p: PublicationRequest) => ({ ...p, collector: { ...p.collector, distribution: "otelcol-k8s" } })],
-    ["the collector's version", (p: PublicationRequest) => ({ ...p, collector: { ...p.collector, version: "0.162.0" } })],
+    ["the collector's version", (p: PublicationRequest) => ({ ...p, collector: { ...p.collector, version: "0.166.0" } })],
   ])("answers conflict for the same id with a different body: %s", async (_label, change) => {
     const organizationId = await anOrganization();
     const publication = aPublication();
@@ -690,59 +686,6 @@ describe("deletePublication", () => {
   });
 });
 
-describe("deleteConfigurationPublications", () => {
-  it("deletes exactly that configuration's publications in that organization", async () => {
-    const organizationId = await anOrganization();
-    const other = await anOrganization();
-    const publication = aPublication();
-    const configurationId = publication.configuration.id;
-    const first = await put(organizationId, publication);
-    const second = await put(organizationId, aPublication({ configuration: publication.configuration }));
-    const anotherConfiguration = await put(organizationId, aPublication());
-    const anotherOrganization = await put(other, aPublication({ configuration: publication.configuration }));
-
-    expect(await client.deleteConfigurationPublications(organizationId, configurationId)).toEqual({ kind: "deleted" });
-
-    expect(await client.getPublication(organizationId, first)).toEqual({ kind: "not_found" });
-    expect(await client.getPublication(organizationId, second)).toEqual({ kind: "not_found" });
-    expect(await client.getPublication(organizationId, anotherConfiguration)).toMatchObject({ kind: "found" });
-    expect(await client.getPublication(other, anotherOrganization)).toMatchObject({ kind: "found" });
-  });
-
-  it("is deleted when there were none", async () => {
-    expect(await client.deleteConfigurationPublications(registered, randomUUID())).toEqual({ kind: "deleted" });
-  });
-
-  it("is in_use while one of them is used, and deletes none of them", async () => {
-    const organizationId = await anOrganization();
-    const publication = aPublication();
-    const used = await put(organizationId, publication);
-    const unused = await put(organizationId, aPublication({ configuration: publication.configuration }));
-    fake.markPublicationInUse(organizationId, used);
-
-    expect(await client.deleteConfigurationPublications(organizationId, publication.configuration.id)).toEqual({
-      kind: "in_use",
-    });
-    expect(await client.getPublication(organizationId, used)).toMatchObject({ kind: "found" });
-    expect(await client.getPublication(organizationId, unused)).toMatchObject({ kind: "found" });
-  });
-
-  it("is invalid for a configuration id that isn't a UUID", async () => {
-    expect(await client.deleteConfigurationPublications(registered, "nope")).toMatchObject({ kind: "invalid" });
-    expect(fake.takeViolations()).toEqual([
-      expect.stringMatching(/^deleteConfigurationPublications request: path parameter configurationId /),
-    ]);
-  });
-
-  it("is unavailable when the server answers 500", async () => {
-    fake.nextFault("error_500");
-
-    expect(await client.deleteConfigurationPublications(registered, randomUUID())).toMatchObject({
-      kind: "unavailable",
-    });
-  });
-});
-
 /** One call of each method, for the tests every method shares. */
 const everyMethod: [string, (c: OpampServerClient) => Promise<unknown>][] = [
   ["createOrganization", (c) => c.createOrganization({ id: randomUUID(), name: "every method" })],
@@ -753,7 +696,6 @@ const everyMethod: [string, (c: OpampServerClient) => Promise<unknown>][] = [
   ["getPublication", (c) => c.getPublication(registered, randomUUID())],
   ["listPublications", (c) => c.listPublications(registered, { configurationId: randomUUID() })],
   ["deletePublication", (c) => c.deletePublication(registered, randomUUID())],
-  ["deleteConfigurationPublications", (c) => c.deleteConfigurationPublications(registered, randomUUID())],
 ];
 
 describe("answers no caller can handle", () => {
@@ -790,7 +732,7 @@ describe("answers no caller can handle", () => {
     ["null, as a server of the previous release answers it", null, "collector"],
     ["without its version", { distribution: "otelcol-contrib" }, "collector.version"],
     ["with a version that isn't major.minor.patch", { distribution: "otelcol-contrib", version: "0.162" }, "collector.version"],
-    ["with a distribution in capitals", { distribution: "Otelcol-Contrib", version: "0.162.0" }, "collector.distribution"],
+    ["with a distribution in capitals", { distribution: "Otelcol-Contrib", version: "0.166.0" }, "collector.distribution"],
   ])("throws for a reply whose collector is %s, naming the field only", async (_label, collector, field) => {
     const organizationId = await anOrganization();
     const id = randomUUID();
@@ -850,9 +792,7 @@ describe("answers no caller can handle", () => {
     ["postPublication", 409, "organization_conflict", (c: OpampServerClient) => c.postPublication(randomUUID(), randomUUID(), aPublication())],
     ["getPublication", 404, "publication_conflict", (c: OpampServerClient) => c.getPublication(randomUUID(), randomUUID())],
     ["listPublications", 404, "not_found", (c: OpampServerClient) => c.listPublications(randomUUID(), { configurationId: randomUUID() })],
-    ["deleteConfigurationPublications", 404, "not_found", (c: OpampServerClient) => c.deleteConfigurationPublications(randomUUID(), randomUUID())],
     ["deletePublication", 409, "publication_conflict", (c: OpampServerClient) => c.deletePublication(randomUUID(), randomUUID())],
-    ["deleteConfigurationPublications", 409, "organization_conflict", (c: OpampServerClient) => c.deleteConfigurationPublications(randomUUID(), randomUUID())],
     ["createOrganization", 409, "publication_conflict", (c: OpampServerClient) => c.createOrganization({ name: "Acme" })],
     ["getOrganization", 404, "organization_not_found", (c: OpampServerClient) => c.getOrganization(randomUUID())],
     ["renameOrganization", 404, "organization_not_found", (c: OpampServerClient) => c.renameOrganization(randomUUID(), "Acme")],

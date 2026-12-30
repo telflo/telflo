@@ -227,7 +227,7 @@ describe("the runs' calls", () => {
     signal: "logs" as const,
     durationSeconds: 5,
     yaml: "receivers: {}\n",
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
   };
 
   it("queues a run with a JSON body and the CSRF header, parsing the run", async () => {

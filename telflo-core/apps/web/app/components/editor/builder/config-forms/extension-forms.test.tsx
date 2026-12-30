@@ -1297,7 +1297,8 @@ describe("auth extension form cases", () => {
   });
 
   it("basicauth: renders the default env-referenced client credentials", () => {
-    renderForm("extensions.basicauth", basic, paletteText("basicauth-extension"));
+    // The catalog's default, 0.166.0, names it basic_auth (renamed from basicauth at 0.166.0).
+    renderForm("extensions.basic_auth", basic, paletteText("basicauth-extension"));
     expect(screen.getByRole("combobox", { name: "Mode" })).toHaveTextContent("Client (client_auth)");
     expect(byId("basicauth-username")).toHaveValue("${env:BASIC_AUTH_USERNAME}");
     expect(byId("basicauth-password")).toHaveValue("${env:BASIC_AUTH_PASSWORD}");
@@ -1323,11 +1324,11 @@ describe("auth extension form cases", () => {
 
   it("carries the basicauth default through writing and reading, with its form", () => {
     const written = paletteText("basicauth-extension");
-    expect(written).toContain("  basicauth:\n    client_auth:\n      username: ${env:BASIC_AUTH_USERNAME}\n      password: ${env:BASIC_AUTH_PASSWORD}\n");
+    expect(written).toContain("  basic_auth:\n    client_auth:\n      username: ${env:BASIC_AUTH_USERNAME}\n      password: ${env:BASIC_AUTH_PASSWORD}\n");
 
     useEditorStore.setState(initialState, true);
     openText(written);
-    const node = componentNamed("extensions.basicauth");
+    const node = componentNamed("extensions.basic_auth");
     expect(node.data.config).toEqual({
       client_auth: { username: "${env:BASIC_AUTH_USERNAME}", password: "${env:BASIC_AUTH_PASSWORD}" },
     });

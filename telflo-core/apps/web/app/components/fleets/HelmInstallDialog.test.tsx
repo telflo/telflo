@@ -59,6 +59,7 @@ import {
   HELM_BUILD_FAILED_MESSAGE,
   HELM_DOWNLOAD_STARTED_MESSAGE,
   HELM_INSTALL_DESCRIPTION,
+  HELM_INSTALL_DESCRIPTION_FLOORED,
   HELM_INSTALL_DESCRIPTION_LINKS_OFF,
   HELM_INSTALL_TITLE,
   HELM_NO_GROUP_WORDS,
@@ -207,7 +208,7 @@ beforeEach(() => {
   for (const each of [onInstallStarted, onFleetChanged, onGroupsChanged]) each.mockClear();
   api = {
     groups: [AGENT, clusterGroup(), GATEWAYS],
-    settings: () => ({ publicInstallLinks: true }),
+    settings: () => ({ publicInstallLinks: true, configRollback: "telflo_rollback" }),
     facts: (groupId) => (groupId === GATEWAYS_GROUP_ID ? gatewayFacts() : agentHelmFacts()),
     tokens: [defaultToken(), listedToken()],
     reveal: async () => revealed,
@@ -368,6 +369,74 @@ describe("HelmInstallDialog's reads and Group select", () => {
     await renderDialog();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(onFleetChanged).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("HelmInstallDialog's supervisor-rollback floor", () => {
+  const IMAGE_WORDS = "Supervisor rollback needs collector version 0.163.0 or later for container and Kubernetes installs.";
+
+  it("shows the image words and no download or Quick Deploy button on 0.162.0 in supervisor_rollback", async () => {
+    api.facts = () => ({
+      ...agentHelmFacts(),
+      configRollback: "supervisor_rollback",
+      collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent(IMAGE_WORDS);
+    expect(within(dialog()).queryByRole("button", { name: "Download values.yaml" })).toBeNull();
+    expect(quickDeployButton()).toBeNull();
+    expect(within(dialog()).getByRole("button", { name: "Cancel" })).toBeEnabled();
+    // Nothing tells the person to download, run helm or make a Quick Deploy command.
+    expect(dialog()).toHaveTextContent(HELM_INSTALL_DESCRIPTION_FLOORED);
+    expect(dialog()).not.toHaveTextContent(HELM_INSTALL_DESCRIPTION);
+    expect(dialog()).not.toHaveTextContent(HELM_INSTALL_DESCRIPTION_LINKS_OFF);
+    expect(HELM_INSTALL_DESCRIPTION_FLOORED).toBe("The group's collector version is too old for this fleet's rollback mode.");
+    expect(HELM_INSTALL_DESCRIPTION_FLOORED).not.toMatch(/values\.yaml|helm upgrade|Quick Deploy|download/i);
+  });
+
+  it("hides the links-off note on a floored install, and shows it on an unfloored one", async () => {
+    api.settings = () => ({ publicInstallLinks: false, configRollback: "telflo_rollback" });
+    api.facts = () => ({ ...agentHelmFacts(), configRollback: "supervisor_rollback", collector: { distribution: "otelcol-contrib", version: "0.162.0" } });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent(IMAGE_WORDS);
+    expect(dialog()).not.toHaveTextContent(PUBLIC_INSTALL_LINKS_OFF_WORDS);
+  });
+
+  it("keeps the telflo_rollback words: the description and the links-off note", async () => {
+    api.settings = () => ({ publicInstallLinks: false, configRollback: "telflo_rollback" });
+    api.facts = () => ({ ...agentHelmFacts(), collector: { distribution: "otelcol-contrib", version: "0.166.0" } });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(dialog()).toHaveTextContent(HELM_INSTALL_DESCRIPTION_LINKS_OFF);
+    expect(dialog()).toHaveTextContent(PUBLIC_INSTALL_LINKS_OFF_WORDS);
+    expect(dialog()).not.toHaveTextContent(HELM_INSTALL_DESCRIPTION_FLOORED);
+  });
+
+  it("leaves a telflo_rollback install on 0.166.0 unchanged", async () => {
+    api.facts = () => ({ ...agentHelmFacts(), collector: { distribution: "otelcol-contrib", version: "0.166.0" } });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(within(dialog()).queryByText(IMAGE_WORDS)).toBeNull();
+    expect(downloadButton()).toBeEnabled();
+  });
+
+  it("offers the download in supervisor_rollback at or above the image floor", async () => {
+    api.facts = () => ({
+      ...agentHelmFacts(),
+      configRollback: "supervisor_rollback",
+      collector: { distribution: "otelcol-contrib", version: "0.163.0" },
+    });
+    serve();
+    await renderDialog({ groupId: DEFAULT_GROUP_ID });
+    await loaded();
+    expect(within(dialog()).queryByText(IMAGE_WORDS)).toBeNull();
+    expect(downloadButton()).toBeEnabled();
   });
 });
 
@@ -669,7 +738,7 @@ describe("HelmInstallDialog's Quick Deploy", () => {
   });
 
   it("with public install links off: no Quick Deploy, the words; Download values.yaml still works", async () => {
-    api.settings = () => ({ publicInstallLinks: false });
+    api.settings = () => ({ publicInstallLinks: false, configRollback: "telflo_rollback" });
     const calls = serve();
     const user = await renderDialog();
     await loaded();

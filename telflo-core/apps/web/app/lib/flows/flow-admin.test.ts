@@ -78,9 +78,9 @@ describe("changedFields: an edit's PATCH", () => {
   });
 
   it("sends the distribution and the version together when either changed", () => {
-    expect(changedFields(TAIL_SAMPLING, { ...fieldsOf(), collectorVersion: "0.161.0" })).toEqual({
+    expect(changedFields(TAIL_SAMPLING, { ...fieldsOf(), collectorVersion: "0.165.0" })).toEqual({
       collectorDistribution: "otelcol-contrib",
-      collectorVersion: "0.161.0",
+      collectorVersion: "0.165.0",
     });
   });
 

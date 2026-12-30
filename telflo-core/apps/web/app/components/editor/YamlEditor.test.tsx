@@ -196,7 +196,7 @@ async function renderEditor(onSave: () => void = vi.fn()) {
 
 /** The collector validator found the text on screen valid (Apply's validation gate then opens). */
 function answerValid() {
-  act(() => answerValidation({ status: "valid", collectorVersion: "0.162.0", requirements: [] }));
+  act(() => answerValidation({ status: "valid", collectorVersion: "0.166.0", requirements: [] }));
 }
 
 /** Typing in Monaco: its model holds the new text, and its onChange says so. */
@@ -657,23 +657,23 @@ describe("YamlEditor", () => {
 
       await renderEditor();
 
-      expect(fake.schemaPaths).toEqual(["/schemas/otelcol-contrib/v0.162.0.json"]);
-      expect(order).toEqual(['initMonaco after ["/schemas/otelcol-contrib/v0.162.0.json"]']);
+      expect(fake.schemaPaths).toEqual(["/schemas/otelcol-contrib/v0.166.0.json"]);
+      expect(order).toEqual(['initMonaco after ["/schemas/otelcol-contrib/v0.166.0.json"]']);
     });
 
     it("switches the schema when the pin changes, an unsaved pick included, without mounting Monaco again", async () => {
       await renderEditor();
 
-      act(() => useEditorStore.getState().setCollectorVersion("0.161.0"));
+      act(() => useEditorStore.getState().setCollectorVersion("0.165.0"));
       // A retired pin: syntax only.
       act(() => useEditorStore.getState().setCollectorVersion("0.158.0"));
-      act(() => useEditorStore.getState().setCollectorVersion("0.162.0"));
+      act(() => useEditorStore.getState().setCollectorVersion("0.166.0"));
 
       expect(fake.schemaPaths).toEqual([
-        "/schemas/otelcol-contrib/v0.162.0.json",
-        "/schemas/otelcol-contrib/v0.161.0.json",
+        "/schemas/otelcol-contrib/v0.166.0.json",
+        "/schemas/otelcol-contrib/v0.165.0.json",
         null,
-        "/schemas/otelcol-contrib/v0.162.0.json",
+        "/schemas/otelcol-contrib/v0.166.0.json",
       ]);
       expect(fake.mounts).toBe(1);
       // A store change that leaves the pin alone asks for nothing.
@@ -697,7 +697,7 @@ describe("YamlEditor", () => {
       await renderEditor();
       typeInMonaco(TYPED);
       answerValid();
-      const bar = screen.getByText("config valid · v0.162.0");
+      const bar = screen.getByText("config valid · v0.166.0");
 
       // An unknown key and an unknown type: the schema's findings are Warnings (severity 4).
       setMarkers([{ severity: WARNING }, { severity: WARNING }]);
@@ -706,7 +706,7 @@ describe("YamlEditor", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(screen.queryByText("YAML Validation Error")).not.toBeInTheDocument();
       expect(bar).toBeInTheDocument();
-      expect(bar).toHaveTextContent("config valid · v0.162.0");
+      expect(bar).toHaveTextContent("config valid · v0.166.0");
 
       // A syntax error beside them: an Error (severity 8), counted alone.
       setMarkers([{ severity: WARNING }, { severity: ERROR }, { severity: WARNING }]);
@@ -746,7 +746,7 @@ describe("YamlEditor", () => {
       expect(applyButton()).toBeDisabled();
       await tooltipOf(user, "Validating...");
 
-      act(() => answerValidation({ status: "invalid", collectorVersion: "0.162.0", errors: [REFUSAL], requirements: [] }));
+      act(() => answerValidation({ status: "invalid", collectorVersion: "0.166.0", errors: [REFUSAL], requirements: [] }));
       expect(applyButton()).toBeDisabled();
       await tooltipOf(user, "Validation Errors Exist");
 
@@ -758,7 +758,7 @@ describe("YamlEditor", () => {
       expect(applyButton()).toBeEnabled();
       await tooltipOf(user, "Validation unavailable — applying unchecked YAML");
 
-      act(() => answerValidation({ status: "valid", collectorVersion: "0.162.0", requirements: [] }));
+      act(() => answerValidation({ status: "valid", collectorVersion: "0.166.0", requirements: [] }));
       expect(applyButton()).toBeEnabled();
       await tooltipOf(user, "Apply Changes and Exit Manual Mode");
     });
@@ -824,7 +824,7 @@ describe("YamlEditor", () => {
       act(() =>
         answerValidation({
           status: "invalid",
-          collectorVersion: "0.162.0",
+          collectorVersion: "0.166.0",
           errors: [
             { message: "bad endpoint", componentPath: "exporters::otlp/2" },
             { message: "no receivers", componentPath: "service::pipelines::traces" },
@@ -833,7 +833,7 @@ describe("YamlEditor", () => {
         }),
       );
 
-      await user.click(screen.getByRole("button", { name: "2 errors · v0.162.0" }));
+      await user.click(screen.getByRole("button", { name: "2 errors · v0.166.0" }));
       await user.click(screen.getByRole("button", { name: "exporters::otlp/2: bad endpoint" }));
       expect(fake.jumps).toEqual(["setPosition 4:3", "revealLineInCenter 4", "focus"]);
 

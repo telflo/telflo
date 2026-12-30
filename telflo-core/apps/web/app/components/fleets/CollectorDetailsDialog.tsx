@@ -25,8 +25,9 @@ import {
 import { COLLECTOR_CONFIGURATION_LABELS, DRIFT_DOT_CLASSES, UNASSIGNED_COLLECTOR_MEANING } from "./CollectorConfigurationCell.js";
 import { LIVENESS_DOT_CLASSES, LIVENESS_LABELS, LIVENESS_MEANINGS, StatusDot } from "./CollectorStatusCell.js";
 import { CollectorTokenRow, type TokensRead } from "./CollectorTokenRow.js";
-import { collectorAddress, servedForm, VERSION_MEANINGS } from "./CollectorsTable.js";
+import { collectorAddress, EFFECTIVE_MEANINGS, effectiveForm } from "./CollectorsTable.js";
 import { DRIFT_MEANINGS } from "./ConfigurationSyncCell.js";
+import { RetryConfigurationButton } from "./RetryConfigurationButton.js";
 import { PublishedVersionLink } from "./PublishedVersionLink.js";
 import { NO_PINNED_WORDS, VariableGroupLink } from "./VariableGroupLink.js";
 
@@ -69,8 +70,10 @@ import { NO_PINNED_WORDS, VariableGroupLink } from "./VariableGroupLink.js";
  *   `ph-no-capture`. Pin, Target Version and Effective Version show a
  *   published version as "{configurationName} @v{n}" (the two version rows
  *   linked, the whole name, no tooltip) or their empty forms. Effective
- *   Version's meaning, the grid's Version tooltip's (`VERSION_MEANINGS`), is
- *   text under it, as Status's.
+ *   Version is what the collector actually runs (`effective`: after a
+ *   rollback, the version it went back to, while Target Version still names
+ *   the one assigned); its meaning (`EFFECTIVE_MEANINGS`) is text under it,
+ *   as Status's.
  * - No `title` attribute anywhere, and no collector, group or configuration
  *   name, address, attribute or error text in any attribute: text only, in
  *   the masked shell.
@@ -124,12 +127,19 @@ function TargetVersion({ resolution }: { resolution: Collector["resolution"] }) 
   return <VersionReference version={resolution.version} />;
 }
 
-/** Effective Version: what the collector was served (or found already running), its meaning under it. */
-function EffectiveVersion({ served }: { served: Collector["served"] }) {
+/**
+ * Effective Version: the published version the collector actually runs
+ * (`effective`: after a rollback, the one it went back to), its meaning
+ * under it; a dash when nothing is reported or no published version holds
+ * its bytes.
+ */
+function EffectiveVersion({ collector }: { collector: Collector }) {
+  const form = effectiveForm(collector);
+  const version = collector.effective?.version ?? null;
   return (
     <>
-      {served === null ? DASH : <VersionReference version={served.version} />}
-      <p className="mt-0.5 text-xs text-muted-foreground">{VERSION_MEANINGS[servedForm(served)]}</p>
+      {form === "nothing" || form === "unknown" ? DASH : <VersionReference version={version} />}
+      <p className="mt-0.5 text-xs text-muted-foreground">{EFFECTIVE_MEANINGS[form]}</p>
     </>
   );
 }
@@ -197,6 +207,8 @@ function CollectorDetailsSession({
   const { revalidate } = useRevalidator();
   const read = useOpeningReads(open, FLEET_READ_TIMEOUT_MS);
   const [refreshed, setRefreshed] = useState<Collector | null>(null);
+  // Moved by a retry: the collector is read again.
+  const [reload, setReload] = useState(0);
   const [tokens, setTokens] = useState<TokensRead>({ state: "loading" });
   const [history, setHistory] = useState<ErrorHistoryRead>({ state: "loading" });
   const collectorId = row?.id ?? null;
@@ -217,6 +229,7 @@ function CollectorDetailsSession({
     [read, organizationId, fleetId],
   );
 
+  // The collector's own read: once per opening, and again after a retry.
   useEffect(() => {
     if (!open || collectorId === null) return;
     void read((signal) => getCollector(organizationId, fleetId, collectorId, { signal })).then((answer) => {
@@ -239,6 +252,11 @@ function CollectorDetailsSession({
       }
       // Any other failure keeps the row's data.
     });
+    // As the opening reads below: the session is keyed by the opening, and a retry moves `reload`.
+  }, [open, reload]);
+
+  useEffect(() => {
+    if (!open || collectorId === null) return;
     void read((signal) => getEnrollmentTokens(organizationId, fleetId, { signal })).then((answer) => {
       if (answer === null) return;
       setTokens(answer.ok ? { state: "read", tokens: answer.value.tokens } : { state: "failed" });
@@ -280,6 +298,9 @@ function CollectorDetailsSession({
         {shown !== null && (
           <CollectorDetailsBody
             collector={shown}
+            organizationId={organizationId}
+            fleetId={fleetId}
+            onRetried={() => setReload((count) => count + 1)}
             groups={groups}
             fleetType={fleetType}
             tokens={tokens}
@@ -300,6 +321,10 @@ function CollectorDetailsSession({
 
 interface CollectorDetailsBodyProps {
   collector: Collector;
+  organizationId: string;
+  fleetId: string;
+  /** After a retry: the session reads the collector again. */
+  onRetried: () => void;
   groups: CollectorGroup[] | null;
   fleetType: FleetType;
   tokens: TokensRead;
@@ -311,6 +336,9 @@ interface CollectorDetailsBodyProps {
 
 function CollectorDetailsBody({
   collector,
+  organizationId,
+  fleetId,
+  onRetried,
   groups,
   fleetType,
   tokens,
@@ -360,6 +388,16 @@ function CollectorDetailsBody({
             {COLLECTOR_CONFIGURATION_LABELS[collector.drift]}
           </span>
           <p className="mt-0.5 text-xs text-muted-foreground">{configurationMeaning(collector.drift)}</p>
+          {(collector.drift === "rolledBack" || collector.drift === "failed") && (
+            <div className="mt-2">
+              <RetryConfigurationButton
+                organizationId={organizationId}
+                fleetId={fleetId}
+                collectorId={collector.id}
+                onRetried={onRetried}
+              />
+            </div>
+          )}
         </DetailRow>
         <DetailRow label="Token">
           <CollectorTokenRow tokenId={collector.enrollmentTokenId} tokens={tokens} now={now} />
@@ -389,7 +427,7 @@ function CollectorDetailsBody({
           <TargetVersion resolution={collector.resolution} />
         </DetailRow>
         <DetailRow label="Effective Version">
-          <EffectiveVersion served={collector.served} />
+          <EffectiveVersion collector={collector} />
         </DetailRow>
         <DetailRow label="Applied">
           {effective === null ? DASH : `${APPLIED_WORDS[effective.status]} ${formatRelativeTime(effective.at, now)}`}

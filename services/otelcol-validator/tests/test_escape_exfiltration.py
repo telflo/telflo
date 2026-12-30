@@ -18,9 +18,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import re
+
 import pytest
 
-from tests.binary_support import OFFERED, check
+from tests.binary_support import OFFERED, check, unknown_detector
 
 pytestmark = pytest.mark.binary
 
@@ -124,7 +126,10 @@ async def test_a_masked_build_error_surfaces_with_the_directory_requirement(vers
     result = await _run(version, MASKING_CONFIG)
 
     assert result.valid is False
-    assert any("invalid detector key: no_such_detector" in e["message"] for e in result.errors)
+    refusal = unknown_detector("", "no_such_detector", version)
+    assert any(
+        refusal.search(e["message"]) if isinstance(refusal, re.Pattern) else refusal in e["message"] for e in result.errors
+    ), result.errors
     assert [(r["category"], r["title"], r["componentPath"]) for r in result.requirements] == [
         (
             "directory",

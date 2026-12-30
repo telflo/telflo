@@ -17,7 +17,7 @@ telflo-core/.env.example:generic-api-key:320
 services/otelcol-testing/tests/conftest.py:generic-api-key:32
 services/otelcol-validator/tests/conftest.py:generic-api-key:17
 services/otelcol-validator/tests/fixtures/collector-outputs.json:generic-api-key:122
-services/otelcol-validator/tests/test_binary_handoffs.py:generic-api-key:90
+services/otelcol-validator/tests/test_binary_handoffs.py:generic-api-key:91
 services/otelcol-validator/tests/test_security_fixes.py:generic-api-key:54
 telflo-core/apps/api/src/modules/flows/lint.integration.test.ts:generic-api-key:36
 telflo-core/apps/api/src/modules/flows/lint.test.ts:generic-api-key:117
@@ -29,14 +29,14 @@ telflo-core/apps/api/src/ottl-evaluator/client.test.ts:generic-api-key:701
 telflo-core/apps/api/src/settings.test.ts:generic-api-key:35
 telflo-core/apps/web/app/components/admin/FlowAdminDialog.test.tsx:stripe-access-token:22
 telflo-core/apps/web/app/components/editor/builder/config-forms/redaction-form.test.tsx:generic-api-key:512
-telflo-core/apps/web/app/components/fleets/CollectorDetailsDialog.test.tsx:generic-api-key:804
+telflo-core/apps/web/app/components/fleets/CollectorDetailsDialog.test.tsx:generic-api-key:856
 telflo-core/apps/web/app/components/settings/LinkProviderDialog.test.tsx:generic-api-key:15
 telflo-core/apps/web/app/test/fleets.ts:generic-api-key:34
 telflo-core/apps/web/app/test/fleets.ts:generic-api-key:35
-telflo-core/apps/web/app/test/fleets.ts:generic-api-key:299
-telflo-core/apps/web/app/test/fleets.ts:generic-api-key:300
+telflo-core/apps/web/app/test/fleets.ts:generic-api-key:302
+telflo-core/apps/web/app/test/fleets.ts:generic-api-key:303
 telflo-core/apps/web/app/test/fleets.ts:generic-api-key:301
-telflo-core/apps/web/app/test/fleets.ts:generic-api-key:298
+telflo-core/apps/web/app/test/fleets.ts:generic-api-key:304
 telflo-core/e2e/support/environment.ts:generic-api-key:191
 telflo-core/packages/contracts/src/quick-deploy.test.ts:generic-api-key:31
 telflo-core/packages/db/src/personal-api-tokens.integration.test.ts:generic-api-key:288

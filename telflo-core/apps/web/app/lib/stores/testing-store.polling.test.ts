@@ -35,7 +35,7 @@ const REQUEST = {
   signal: "logs" as const,
   durationSeconds: 5,
   yaml: "receivers: {}\n",
-  collectorVersion: "0.162.0",
+  collectorVersion: "0.166.0",
 };
 
 /** A run as the list carries it: the detail's summary fields only. */

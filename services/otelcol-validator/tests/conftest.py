@@ -17,7 +17,7 @@ SECRET = "current-secret-0123456789abcdefghijklmnopq"
 PREVIOUS_SECRET = "previous-secret-0123456789abcdefghijklmno"
 FIXTURES = Path(__file__).parent / "fixtures"
 CATALOG_DIR = FIXTURES / "catalog" / "distributions"
-VALIDATE_URL = "/validator/v1/validate/otelcol-contrib/0.162.0"
+VALIDATE_URL = "/validator/v1/validate/otelcol-contrib/0.166.0"
 
 # A collector that accepts everything.
 PASSING_COLLECTOR = "exit 0\n"
@@ -57,9 +57,9 @@ def binary_dir(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def client(binary_dir: Path) -> Iterator[TestClient]:
-    """A client over a started app (the lifespan has run) whose 0.162.0 is a
-    collector that accepts everything; 0.161.0 is offered but not held."""
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    """A client over a started app (the lifespan has run) whose 0.166.0 is a
+    collector that accepts everything; 0.165.0 is offered but not held."""
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     with TestClient(create_app(make_settings(binary_dir))) as test_client:
         yield test_client
 

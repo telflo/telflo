@@ -90,14 +90,6 @@ export interface ConfigurationServiceDependencies {
   /** Every configuration timestamp comes from here, never SQL `now()`. */
   now: () => Date;
   /**
-   * Called once a configuration's soft delete has committed, never when it
-   * is refused: schedules the removal of its snapshots from the
-   * opamp-server after the response (`createPublicationsCleanup` in
-   * publishing.ts). It must not throw or wait: the delete's answer never
-   * depends on it.
-   */
-  afterDelete: (organizationId: string, configurationId: string) => void;
-  /**
    * Asks the opamp-server whether a collector group or a collector uses
    * one of the configuration's published versions, for a delete. It
    * spends one read and an in-flight slot of the person's fleet limits in
@@ -593,7 +585,7 @@ async function collectorPinFor(
  * didn't exist.
  */
 export function createConfigurationService(deps: ConfigurationServiceDependencies): IConfigurationService {
-  const { withTransaction, now, afterDelete, fleetUsage, log, validation } = deps;
+  const { withTransaction, now, fleetUsage, log, validation } = deps;
 
   /**
    * A published configuration's delete asks the opamp-server first, outside
@@ -605,8 +597,7 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
    * words, logged with the ids and the result's kind (a misconfiguration's
    * message, any other throw's name only), never a body or a URL. Each refusal
    * deletes nothing. An assignment landing after this answer and before the
-   * delete commits is an accepted residue: the clean-up then keeps the
-   * published versions with its `in_use` warning.
+   * delete commits is an accepted residue.
    */
   async function refuseWhileInUse(actor: Actor, configurationId: string): Promise<void> {
     const ids = { operation: "getConfigurationUsage", organizationId: actor.context.organizationId, configurationId };
@@ -1049,7 +1040,7 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
       });
       // Only a published one can be in use: a draft never calls.
       if (isPublished && id !== undefined) await refuseWhileInUse(actor, id);
-      const deletedId = await withTransaction(actor.context, async (transaction) => {
+      await withTransaction(actor.context, async (transaction) => {
         const { member } = await lockAsMember(transaction, actor);
         // 404 first: a configuration the caller can't see doesn't exist for
         // them, so it is never 403.
@@ -1060,10 +1051,7 @@ export function createConfigurationService(deps: ConfigurationServiceDependencie
         // Live under the lock just taken: this can't miss.
         if (!(await transaction.configurations.markDeleted(current.id, now()))) throw configurationNotFound();
         await transaction.audit.record(auditEvent(actor, current.id, "configuration.deleted", { name: current.name }));
-        return current.id;
       });
-      // After the commit, the other way round from a publish: a failure here only ever leaves orphaned snapshots.
-      afterDelete(organizationId, deletedId);
     },
 
     async saveVersion(

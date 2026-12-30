@@ -99,7 +99,7 @@ cleanly.
 
 ```sh
 # Download the release and unpack it.
-curl -fsSL https://github.com/telflo/telflo/releases/download/v0.2.10/telflo-compose-0.2.10.tar.gz | tar -xzf - && cd telflo-compose-0.2.10
+curl -fsSL https://github.com/telflo/telflo/releases/download/v0.2.11/telflo-compose-0.2.11.tar.gz | tar -xzf - && cd telflo-compose-0.2.11
 
 # Write the settings and new secrets for this machine (YOUR_IP as above), with email kept in Mailpit.
 ./setup.sh --public-url http://localhost:8080 --agent-url http://YOUR_IP:51234 --mailpit
@@ -125,7 +125,7 @@ When done, stop Telflo and delete everything it made.
 docker compose down -v
 
 # Delete the folder, with its settings and secrets.
-cd .. && rm -rf telflo-compose-0.2.10
+cd .. && rm -rf telflo-compose-0.2.11
 ```
 
 <!-- quick-start:end -->

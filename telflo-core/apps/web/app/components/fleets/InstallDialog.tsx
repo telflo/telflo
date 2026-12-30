@@ -8,10 +8,12 @@ import {
   FLEETS_UNAVAILABLE_MESSAGE,
   INSTALL_ENV_MAXIMUM,
   INSTALL_ENV_NAME_PATTERN,
+  rollbackFloorProblem,
   withoutTrailingSlash,
   type CollectorGroup,
   type CreateQuickDeployLinkRequestInput,
   type EnrollmentTokenListed,
+  type FleetConfigRollback,
   type InstallArch,
   type InstallBundleRequestInput,
   type InstallFacts,
@@ -270,6 +272,8 @@ export interface InstallDialogProps {
   /** The active organization the dialog was opened in. */
   organizationId: string;
   fleetId: string;
+  /** The fleet's rollback mode: the Assign dialog's picker disables a version below its collector-version floor. */
+  configRollback: FleetConfigRollback;
   /** The group installed into; null for the fleet's Default group. */
   groupId: string | null;
   /** A reveal's or a download's success: the route's "install started". */
@@ -293,6 +297,7 @@ function InstallSession({
   onOpenChange,
   organizationId,
   fleetId,
+  configRollback,
   groupId,
   onInstallStarted,
   onFleetChanged,
@@ -463,6 +468,8 @@ function InstallSession({
     .filter((name) => env.get(name)?.included === true)
     .map((name) => ({ name, value: (env.get(name)?.value ?? "").trim() }));
   const linux = linuxOf(choice);
+  // A `supervisor_rollback` fleet below the collector-version floor of this method's kind: its words replace the command or download.
+  const floorProblem = facts === null ? null : rollbackFloorProblem(facts.configRollback, facts.collector.version, linux === null ? "image" : "linux");
   const trimmedName = displayName.trim();
 
   // Keyed "displayName", "envCount", "rootPath", "executablePath" and `env:${name}`.
@@ -907,6 +914,7 @@ function InstallSession({
             revealing={revealing}
             revealError={revealError}
             noDefaultToken={noDefaultToken}
+            floorProblem={floorProblem}
             onReveal={revealAndCopy}
             onTokensTab={close}
           />
@@ -941,6 +949,7 @@ function InstallSession({
           }}
           disabled={creating}
           systemdOffered={linksOn}
+          floorProblem={floorProblem}
         />
         <DialogErrorAlert error={downloadError} />
       </div>
@@ -1014,6 +1023,10 @@ function InstallSession({
             <Button type="button" variant="outline" onClick={close}>
               Close
             </Button>
+          ) : floorProblem !== null ? (
+            <Button type="button" variant="outline" onClick={close}>
+              Cancel
+            </Button>
           ) : (
             <>
               <Button type="button" variant="outline" onClick={close}>
@@ -1063,12 +1076,12 @@ function InstallSession({
           )}
         </DialogFooter>
         {/* Download's reason while the systemd service is ticked: it comes with Quick Deploy only. */}
-        {linux !== null && facts !== null && systemd && (
+        {linux !== null && facts !== null && floorProblem === null && systemd && (
           <p id={downloadReasonId} className="text-xs text-muted-foreground">
             {DOWNLOAD_NEEDS_UNTICK_WORDS}
           </p>
         )}
-        {linux !== null && facts !== null && !linksOn && <p className="text-xs text-muted-foreground">{PUBLIC_INSTALL_LINKS_OFF_WORDS}</p>}
+        {linux !== null && facts !== null && floorProblem === null && !linksOn && <p className="text-xs text-muted-foreground">{PUBLIC_INSTALL_LINKS_OFF_WORDS}</p>}
         {/* No valid default token: Quick Deploy has none to put in its command; the bundle downloads (it holds none), but
             its token screen will have nothing to reveal. */}
         {linux !== null && facts !== null && noDefaultToken && (
@@ -1100,6 +1113,7 @@ function InstallSession({
         group={group}
         organizationId={organizationId}
         fleetId={fleetId}
+        configRollback={configRollback}
         onChanged={() => {
           latest.current.onGroupsChanged();
           void loadRef.current();

@@ -4,6 +4,7 @@ import {
   ORGANIZATION_LOGO_MAXIMUM_BYTES,
   mayInviteFrom,
   type OrganizationCreation,
+  type OrganizationSettingsChange,
   type RegistrationMode,
 } from "@telflo/contracts";
 import type { OrganizationLogoContentType, OrganizationRole } from "@telflo/db";
@@ -193,10 +194,11 @@ export interface IOrganizationService {
   /** The organization's settings. Any member. */
   findSettings(actor: Actor, organizationId: string): Promise<OrganizationSettings>;
   /**
-   * Changes the settings (the "Public install links" switch). Admin only;
-   * setting the value it already has changes and audits nothing.
+   * Changes the settings it names (the "Public install links" switch, the
+   * rollback mode new fleets take). Admin only; a value it already has
+   * changes and audits nothing. Answers all the settings.
    */
-  changeSettings(actor: Actor, organizationId: string, settings: OrganizationSettings): Promise<OrganizationSettings>;
+  changeSettings(actor: Actor, organizationId: string, change: OrganizationSettingsChange): Promise<OrganizationSettings>;
   /**
    * Every person with a live account who is a member, active or removed;
    * never a service account (Permissions doesn't show them). Admin only.
@@ -757,10 +759,11 @@ export function createOrganizationService(deps: OrganizationServiceDependencies)
 
     /**
      * Under the organization lock, as a rename: the caller still an admin,
-     * then the switch. Its audit row, organization.settings_changed, holds
-     * the new value only. The value it already has is a no-op.
+     * then each setting named that differs. One audit row,
+     * organization.settings_changed, holds the new values of the changed
+     * settings only. Nothing differing writes and audits nothing.
      */
-    async changeSettings(actor: Actor, organizationId: string, settings: OrganizationSettings): Promise<OrganizationSettings> {
+    async changeSettings(actor: Actor, organizationId: string, change: OrganizationSettingsChange): Promise<OrganizationSettings> {
       assertActiveOrganization(actor, organizationId);
       assertAdminRole(actor);
       return withTransaction(actor.context, async (transaction) => {
@@ -768,19 +771,32 @@ export function createOrganizationService(deps: OrganizationServiceDependencies)
         const current = await transaction.active.organization.findSettings();
         // Live under the lock just taken, so this can't happen; answered as a delete would be.
         if (!current) throw organizationNotFound();
-        if (current.publicInstallLinks === settings.publicInstallLinks) return current;
-        if (!(await transaction.active.organization.setPublicInstallLinks(settings.publicInstallLinks))) {
-          throw organizationNotFound();
+        const changed: OrganizationSettingsChange = {};
+        if (change.publicInstallLinks !== undefined && change.publicInstallLinks !== current.publicInstallLinks) {
+          if (!(await transaction.active.organization.setPublicInstallLinks(change.publicInstallLinks))) {
+            throw organizationNotFound();
+          }
+          changed.publicInstallLinks = change.publicInstallLinks;
         }
+        if (change.configRollback !== undefined && change.configRollback !== current.configRollback) {
+          if (!(await transaction.active.organization.setConfigRollback(change.configRollback))) {
+            throw organizationNotFound();
+          }
+          changed.configRollback = change.configRollback;
+        }
+        if (Object.keys(changed).length === 0) return current;
         await transaction.audit.record(
           auditEvent(actor, organizationId, {
             action: "organization.settings_changed",
             subjectType: "organization",
             subjectId: organizationId,
-            metadata: { publicInstallLinks: settings.publicInstallLinks },
+            metadata: changed,
           }),
         );
-        return { publicInstallLinks: settings.publicInstallLinks };
+        return {
+          publicInstallLinks: changed.publicInstallLinks ?? current.publicInstallLinks,
+          configRollback: changed.configRollback ?? current.configRollback,
+        };
       });
     },
 

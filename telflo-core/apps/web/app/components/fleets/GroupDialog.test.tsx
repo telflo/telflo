@@ -11,6 +11,7 @@ import {
   type ConfigurationsPage,
   type ConfigurationVersionListItem,
   type CreateCollectorGroupRequest,
+  type FleetConfigRollback,
   type UpdateCollectorGroupRequest,
 } from "@telflo/contracts";
 import * as apiClient from "~/lib/api-client.js";
@@ -165,7 +166,7 @@ function serve() {
 let spies: ReturnType<typeof serve>;
 
 /** The dialog open for `group` (null: create) in GROUP_ID, on a page that can reopen it and switch organization; a loader counts revalidations. */
-async function renderDialog(group: CollectorGroup | null = null) {
+async function renderDialog(group: CollectorGroup | null = null, configRollback: FleetConfigRollback = "telflo_rollback") {
   openedGroup = group;
   const onOpenChange = vi.fn();
   const onChanged = vi.fn();
@@ -190,6 +191,7 @@ async function renderDialog(group: CollectorGroup | null = null) {
           group={group}
           organizationId={organizationId}
           fleetId={FLEET_ID}
+          configRollback={configRollback}
           onChanged={onChanged}
         />
       </>
@@ -448,6 +450,39 @@ describe("GroupDialog's Name", () => {
     await user.click(submit());
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
     expect(api.updates).toEqual([{ groupId: DEFAULT_GROUP_ID, request: { assignedVersionId: V5_ID } }]);
+  });
+});
+
+describe("GroupDialog's supervisor-rollback floor", () => {
+  const LINUX_WORDS = "Supervisor rollback needs collector version 0.161.0 or later.";
+  const below = () => {
+    api.versions[CONFIGURATION_ID] = [
+      configurationVersionListItem({ id: V5_ID, versionNumber: 5, collectorVersion: "0.150.0" }),
+      configurationVersionListItem({ collectorVersion: "0.166.0" }),
+    ];
+  };
+
+  it("shows a version below 0.161.0 disabled with the Linux words, and picks the newest version that is allowed", async () => {
+    below();
+    const { user } = await renderDialog(null, "supervisor_rollback");
+    await choose(user, "Configuration", "checkout-otel");
+    await waitFor(() => expect(combobox("Version")).toHaveTextContent("@v4"));
+    await user.click(combobox("Version"));
+    const disabled = await screen.findByRole("option", { name: /@v5/ });
+    expect(disabled).toHaveAttribute("aria-disabled", "true");
+    expect(disabled).toHaveTextContent(LINUX_WORDS);
+    expect(screen.getByRole("option", { name: /@v4/ })).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("leaves a telflo_rollback fleet's versions selectable", async () => {
+    below();
+    const { user } = await renderDialog(null);
+    await choose(user, "Configuration", "checkout-otel");
+    await waitFor(() => expect(combobox("Version")).toHaveTextContent("@v5"));
+    await user.click(combobox("Version"));
+    const option = await screen.findByRole("option", { name: /@v5/ });
+    expect(option).not.toHaveAttribute("aria-disabled", "true");
+    expect(option).not.toHaveTextContent("Supervisor rollback");
   });
 });
 
@@ -1506,7 +1541,7 @@ describe("GroupDialog's Variable group and Variables used", () => {
           <button type="button" onClick={() => setGroup(gatewaysGroup({ variableGroupId: null }))}>
             Reload
           </button>
-          <GroupDialog open onOpenChange={vi.fn()} group={group} organizationId={GROUP_ID} fleetId={FLEET_ID} onChanged={onChanged} />
+          <GroupDialog open onOpenChange={vi.fn()} group={group} organizationId={GROUP_ID} fleetId={FLEET_ID} configRollback="telflo_rollback" onChanged={onChanged} />
         </>
       );
     }

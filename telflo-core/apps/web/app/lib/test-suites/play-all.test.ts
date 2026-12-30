@@ -240,7 +240,7 @@ describe("in parallel", () => {
     await flush();
 
     expect(queue).toHaveBeenCalledTimes(PLAY_ALL_REQUESTS_IN_FLIGHT);
-    expect(queue.mock.calls[0]).toEqual([GROUP_ID, MINE.id, VERSION.id, { definitionId: listed[0]!.id, yaml: textAtClick, collectorVersion: "0.162.0" }]);
+    expect(queue.mock.calls[0]).toEqual([GROUP_ID, MINE.id, VERSION.id, { definitionId: listed[0]!.id, yaml: textAtClick, collectorVersion: "0.166.0" }]);
     expect(queuedIds()).toEqual(listed.slice(0, 4).map((definition) => definition.id));
 
     answers[1]!.resolve({ run: testRunFixture() });

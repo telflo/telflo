@@ -39,7 +39,7 @@ const api = useApiServer(() => ({
 }));
 
 /** The collector version the catalog offers with binaries for every Linux platform (the api's install tests'). */
-const COLLECTOR_VERSION = "0.162.0";
+const COLLECTOR_VERSION = "0.166.0";
 /** A YAML reading two variables, NGINX_ENV and BACKEND_API_KEY. */
 const YAML = [
   "receivers:",
@@ -221,6 +221,7 @@ describe("telflo fleet install (the command is a secret)", () => {
         allowInsecureConnections: settings.install.allowInsecureConnections,
         groupId,
         mounts: [],
+        configRollback: "telflo_rollback",
       },
       bearer: revealed[0]!,
       displayName: "edge 1",

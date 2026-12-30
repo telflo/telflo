@@ -108,7 +108,7 @@ export function versionFixture(overrides: Partial<ConfigurationVersion> = {}): C
     updatedAt: "2026-04-20T12:00:00.000Z",
     publishedAt: null,
     publishedBy: null,
-    collectorVersion: "0.162.0",
+    collectorVersion: "0.166.0",
     collectorVersionDeprecated: false,
     collectorVersionDeprecatedNote: null,
     ...overrides,

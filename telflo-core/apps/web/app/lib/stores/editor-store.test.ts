@@ -216,12 +216,12 @@ describe("useEditorStore", () => {
         ...VERSION_2,
         collectorVersion: "0.155.0",
         collectorVersionDeprecated: true,
-        collectorVersionDeprecatedNote: "Retired: upgrade to 0.162.0.",
+        collectorVersionDeprecatedNote: "Retired: upgrade to 0.166.0.",
       };
       expect(summaryOf(deprecated)).toMatchObject({
         collectorVersion: "0.155.0",
         collectorVersionDeprecated: true,
-        collectorVersionDeprecatedNote: "Retired: upgrade to 0.162.0.",
+        collectorVersionDeprecatedNote: "Retired: upgrade to 0.166.0.",
       });
     });
 

@@ -329,7 +329,7 @@ describe("the opamp-server's registry, kept by the platform's routes", () => {
         sha256: sha256Hex(yaml),
         publishedBy: null,
         publishedAt: clock.toISOString(),
-        collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+        collector: { distribution: "otelcol-contrib", version: "0.166.0" },
       });
       expect(put.kind).toBe("created");
 

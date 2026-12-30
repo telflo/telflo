@@ -18,6 +18,7 @@ import {
   ORGANIZATION_PART_NAMES,
   OrganizationNameSchema,
   OrganizationResponseSchema,
+  OrganizationSettingsChangeSchema,
   OrganizationSettingsSchema,
   type Invitation as InvitationResponseBody,
   type Member as MemberResponseBody,
@@ -410,7 +411,7 @@ export function registerOrganizationRoutes(
     },
     async (request, reply) => {
       const current = await service.findSettings(actorOf(request), request.params.organizationId);
-      return reply.send({ publicInstallLinks: current.publicInstallLinks });
+      return reply.send({ publicInstallLinks: current.publicInstallLinks, configRollback: current.configRollback });
     },
   );
 
@@ -420,13 +421,13 @@ export function registerOrganizationRoutes(
       preHandler: authenticate,
       schema: {
         params: OrganizationParamsSchema,
-        body: OrganizationSettingsSchema,
+        body: OrganizationSettingsChangeSchema,
         response: { 200: OrganizationSettingsSchema, ...errorResponses },
       },
     },
     async (request, reply) => {
       const changed = await service.changeSettings(actorOf(request), request.params.organizationId, request.body);
-      return reply.send({ publicInstallLinks: changed.publicInstallLinks });
+      return reply.send({ publicInstallLinks: changed.publicInstallLinks, configRollback: changed.configRollback });
     },
   );
 

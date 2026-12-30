@@ -510,23 +510,29 @@ describe("organization routes", () => {
 
     const switchOf = async (organizationId: string) => (await organizationRow(organizationId)).public_install_links_enabled;
 
-    it("GET settings answers any member publicInstallLinks true by default", async () => {
+    it("GET settings answers any member publicInstallLinks true and configRollback telflo_rollback by default", async () => {
       for (const role of ["admin", "contributor"] as const) {
         const { group, access } = await memberActiveInGroup(role);
         const response = await readSettings(access, group.id);
         expect(response.statusCode).toBe(200);
-        expect(response.json()).toEqual({ publicInstallLinks: true });
+        expect(response.json()).toEqual({ publicInstallLinks: true, configRollback: "telflo_rollback" });
       }
       // A personal organization's own member too, and an organization switched off reads false.
       const account = await verifiedUser();
       const { access } = await signedIn(account.user.email);
-      expect((await readSettings(access, account.organization.id)).json()).toEqual({ publicInstallLinks: true });
+      expect((await readSettings(access, account.organization.id)).json()).toEqual({
+        publicInstallLinks: true,
+        configRollback: "telflo_rollback",
+      });
       await ownerDb
         .updateTable("organizations")
         .set({ public_install_links_enabled: false })
         .where("id", "=", account.organization.id)
         .execute();
-      expect((await readSettings(access, account.organization.id)).json()).toEqual({ publicInstallLinks: false });
+      expect((await readSettings(access, account.organization.id)).json()).toEqual({
+        publicInstallLinks: false,
+        configRollback: "telflo_rollback",
+      });
     });
 
     it("PATCH settings by an admin turns it off and on, audited organization.settings_changed with its value; the same value writes nothing", async () => {
@@ -535,32 +541,84 @@ describe("organization routes", () => {
 
       const off = await changeSettings(access, group.id, { publicInstallLinks: false });
       expect(off.statusCode).toBe(200);
-      expect(off.json()).toEqual({ publicInstallLinks: false });
+      expect(off.json()).toEqual({ publicInstallLinks: false, configRollback: "telflo_rollback" });
       expect(await switchOf(group.id)).toBe(false);
-      expect((await readSettings(access, group.id)).json()).toEqual({ publicInstallLinks: false });
+      expect((await readSettings(access, group.id)).json()).toEqual({ publicInstallLinks: false, configRollback: "telflo_rollback" });
 
       // The same value again: 200, nothing written, nothing audited.
       const offRow = await organizationRow(group.id);
       const again = await changeSettings(access, group.id, { publicInstallLinks: false });
       expect(again.statusCode).toBe(200);
-      expect(again.json()).toEqual({ publicInstallLinks: false });
+      expect(again.json()).toEqual({ publicInstallLinks: false, configRollback: "telflo_rollback" });
       expect(await organizationRow(group.id)).toEqual(offRow);
 
       const on = await changeSettings(access, group.id, { publicInstallLinks: true });
       expect(on.statusCode).toBe(200);
-      expect(on.json()).toEqual({ publicInstallLinks: true });
+      expect(on.json()).toEqual({ publicInstallLinks: true, configRollback: "telflo_rollback" });
       expect(await switchOf(group.id)).toBe(true);
 
       expect(await auditRows("organization.settings_changed")).toEqual([
         expect.objectContaining({ ...audited, subject_type: "organization", subject_id: group.id, metadata: { publicInstallLinks: false } }),
         expect.objectContaining({ ...audited, subject_type: "organization", subject_id: group.id, metadata: { publicInstallLinks: true } }),
       ]);
-      // The body is the switch alone: anything else is 400, changing nothing.
-      for (const payload of [{}, { publicInstallLinks: "false" }, { publicInstallLinks: false, name: "Renamed" }]) {
+      // The body names the settings: anything else is 400, changing nothing.
+      for (const payload of [{}, { publicInstallLinks: "false" }, { publicInstallLinks: false, name: "Renamed" }, { configRollback: "other" }]) {
         expect((await changeSettings(access, group.id, payload)).statusCode).toBe(400);
       }
       expect(await switchOf(group.id)).toBe(true);
       expect(await auditRows("organization.settings_changed")).toHaveLength(2);
+    });
+
+    it("PATCH settings by an admin sets the rollback mode alone, leaving the switch; the switch alone leaves the mode; the same mode writes nothing", async () => {
+      const { account, group, access } = await memberActiveInGroup("admin");
+      const modeOf = async () => (await organizationRow(group.id)).config_rollback_mode;
+
+      const changed = await changeSettings(access, group.id, { configRollback: "no_rollback" });
+      expect(changed.statusCode).toBe(200);
+      expect(changed.json()).toEqual({ publicInstallLinks: true, configRollback: "no_rollback" });
+      expect(await modeOf()).toBe("no_rollback");
+      expect(await switchOf(group.id)).toBe(true);
+      expect((await readSettings(access, group.id)).json()).toEqual({ publicInstallLinks: true, configRollback: "no_rollback" });
+
+      // The same mode again: 200, nothing written, nothing audited.
+      const row = await organizationRow(group.id);
+      const again = await changeSettings(access, group.id, { configRollback: "no_rollback" });
+      expect(again.statusCode).toBe(200);
+      expect(again.json()).toEqual({ publicInstallLinks: true, configRollback: "no_rollback" });
+      expect(await organizationRow(group.id)).toEqual(row);
+      expect(await auditRows("organization.settings_changed")).toHaveLength(1);
+
+      // The switch alone leaves the mode.
+      const off = await changeSettings(access, group.id, { publicInstallLinks: false });
+      expect(off.json()).toEqual({ publicInstallLinks: false, configRollback: "no_rollback" });
+      expect(await modeOf()).toBe("no_rollback");
+
+      // Both at once: one row holding only what changed (the switch already off is not named).
+      const both = await changeSettings(access, group.id, { publicInstallLinks: false, configRollback: "supervisor_rollback" });
+      expect(both.json()).toEqual({ publicInstallLinks: false, configRollback: "supervisor_rollback" });
+
+      const audited = { actor_user_id: account.user.id, actor_email: account.user.email, organization_id: group.id };
+      expect(await auditRows("organization.settings_changed")).toEqual([
+        expect.objectContaining({ ...audited, subject_type: "organization", subject_id: group.id, metadata: { configRollback: "no_rollback" } }),
+        expect.objectContaining({ ...audited, metadata: { publicInstallLinks: false } }),
+        expect.objectContaining({ ...audited, metadata: { configRollback: "supervisor_rollback" } }),
+      ]);
+    });
+
+    it("PATCH settings by a contributor naming the rollback mode is 403 organization_admin_required, changing nothing", async () => {
+      const { group, access } = await memberActiveInGroup("contributor");
+      const response = await changeSettings(access, group.id, { configRollback: "no_rollback" });
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ error: { code: "organization_admin_required" } });
+      expect((await organizationRow(group.id)).config_rollback_mode).toBe("telflo_rollback");
+      expect(await auditRows("organization.settings_changed")).toEqual([]);
+    });
+
+    it("PATCH settings with nothing named is 400 with the words naming both fields", async () => {
+      const { group, access } = await memberActiveInGroup("admin");
+      const response = await changeSettings(access, group.id, {});
+      expect(response.statusCode).toBe(400);
+      expect(JSON.stringify(response.json())).toContain("Name publicInstallLinks or configRollback.");
     });
 
     it("PATCH settings by a contributor is 403 organization_admin_required, changing nothing", async () => {

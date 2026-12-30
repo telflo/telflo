@@ -81,7 +81,7 @@ test("the control route counts and releases only the held runs whose text holds 
         signal: "logs",
         durationSeconds: 1,
         distribution: "otelcol-contrib",
-        version: "0.162.0",
+        version: "0.166.0",
         input: { base64: Buffer.from("{}").toString("base64") },
       }),
     });

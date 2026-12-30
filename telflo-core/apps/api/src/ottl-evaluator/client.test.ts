@@ -239,7 +239,7 @@ describe("the client's cases", () => {
     const rules = [ottlRule(0), ottlRule(1, { quantifier: "none" }), ottlRule(2, { quantifier: "count", count: { operator: "eq", value: 0 } })];
     const { doFetch } = answering(() =>
       json({
-        ottlVersion: "v0.162.0",
+        ottlVersion: "v0.166.0",
         results: [
           { ...passedResult(ruleId(0)), advisory },
           { ...passedResult(ruleId(1)), advisory: advisory.replace("all", "none") },
@@ -361,7 +361,7 @@ describe("the client's cases", () => {
     ];
     const { seen, doFetch } = answering(() =>
       json({
-        ottlVersion: "v0.162.0",
+        ottlVersion: "v0.166.0",
         results: rules.map((rule, index) => ({ id: rule.id, passed: false, error: words[index], advisory: null, detail: null })),
       }),
     );
@@ -388,7 +388,7 @@ describe("the client's cases", () => {
     const rules = [ottlRule(0), textRule(1, "contains_text", "needle"), ottlRule(2, { quantifier: "any" }), textRule(3, "not_contains_text", "other")];
     const { doFetch } = answering(() =>
       json({
-        ottlVersion: "v0.162.0",
+        ottlVersion: "v0.166.0",
         results: [
           { ...passedResult(ruleId(3)), passed: false },
           passedResult(ruleId(1)),
@@ -407,7 +407,7 @@ describe("the client's cases", () => {
 
 describe("evaluate", () => {
   it("sends the contract's request: JSON, the secret as a Bearer token, no redirect followed", async () => {
-    const { seen, doFetch } = answering(() => json({ ottlVersion: "v0.162.0", results: [passedResult(ruleId(0))] }));
+    const { seen, doFetch } = answering(() => json({ ottlVersion: "v0.166.0", results: [passedResult(ruleId(0))] }));
 
     await handMade(doFetch).evaluate(evaluation([ottlRule(0)]));
 
@@ -470,7 +470,7 @@ describe("evaluate", () => {
       { ...passedResult(ruleId(0)), passed: false, error: "x", detail },
       { ...passedResult(ruleId(0)), passed: "false" },
     ]) {
-      const { doFetch } = answering(() => json({ ottlVersion: "v0.162.0", results: [result] }));
+      const { doFetch } = answering(() => json({ ottlVersion: "v0.166.0", results: [result] }));
       expect(await handMade(doFetch).evaluate(evaluation([ottlRule(0)]))).toEqual({
         kind: "unavailable",
         reason: "malformed_reply",
@@ -487,7 +487,7 @@ describe("evaluate", () => {
 
   it("a field it doesn't know yet is dropped, not refused: the platform may be older than the evaluator", async () => {
     const { doFetch } = answering(() =>
-      json({ ottlVersion: "v0.162.0", elapsedMs: 3, results: [{ ...passedResult(ruleId(0)), durationMs: 1 }] }),
+      json({ ottlVersion: "v0.166.0", elapsedMs: 3, results: [{ ...passedResult(ruleId(0)), durationMs: 1 }] }),
     );
     const results = evaluated(await handMade(doFetch).evaluate(evaluation([ottlRule(0)])));
     expect(results).toEqual([passedResult(ruleId(0))]);
@@ -626,7 +626,7 @@ describe("evaluate", () => {
   });
 
   describe("an answer is read up to 6 MiB", () => {
-    const body = JSON.stringify({ ottlVersion: "v0.162.0", results: [passedResult(ruleId(0))] });
+    const body = JSON.stringify({ ottlVersion: "v0.166.0", results: [passedResult(ruleId(0))] });
 
     it("is 6 MiB by default", () => {
       expect(MAX_OTTL_EVALUATOR_REPLY_BYTES).toBe(6 * 1024 * 1024);
@@ -793,9 +793,9 @@ describe("validate", () => {
 
   it("an answer whose problems don't agree with valid is malformed_reply", async () => {
     for (const answer of [
-      { valid: false, ottlVersion: "v0.162.0" },
-      { valid: true, problems: [{ field: "pattern", message: "x" }], ottlVersion: "v0.162.0" },
-      { valid: false, problems: [], ottlVersion: "v0.162.0" },
+      { valid: false, ottlVersion: "v0.166.0" },
+      { valid: true, problems: [{ field: "pattern", message: "x" }], ottlVersion: "v0.166.0" },
+      { valid: false, problems: [], ottlVersion: "v0.166.0" },
     ]) {
       const { doFetch } = answering(() => json(answer));
       expect(await handMade(doFetch).validate({ signal: "logs", rule: { kind: "contains_text", target: "output", pattern: "x" } })).toEqual({
@@ -833,7 +833,7 @@ describe("lint", () => {
     });
     expect(result).toEqual({
       kind: "linted",
-      ottlVersion: "v0.162.0",
+      ottlVersion: "v0.166.0",
       items: [
         { kind: "condition", index: 0, valid: true, error: null },
         { kind: "condition", index: 1, valid: false, error: expect.stringMatching(/^OTTL syntax error: /) },
@@ -870,7 +870,7 @@ describe("lint", () => {
       [{ kind: "condition", index: 0, valid: true, error: "x" }],
       [{ kind: "condition", index: 0, valid: false }],
     ]) {
-      const { doFetch } = answering(() => json({ ottlVersion: "v0.162.0", items }));
+      const { doFetch } = answering(() => json({ ottlVersion: "v0.166.0", items }));
       expect(await handMade(doFetch).lint({ context: "log", conditions: ["true"] })).toEqual({ kind: "unavailable", reason: "malformed_reply", status: 200 });
     }
   });
@@ -907,7 +907,7 @@ describe("lint", () => {
 
   it("reads an answer up to 6 MiB; one byte over is oversized_reply, logged", async () => {
     expect(MAX_OTTL_EVALUATOR_LINT_REPLY_BYTES).toBe(6 * 1024 * 1024);
-    const answer = JSON.stringify({ ottlVersion: "v0.162.0", items: [{ kind: "condition", index: 0, valid: true }] });
+    const answer = JSON.stringify({ ottlVersion: "v0.166.0", items: [{ kind: "condition", index: 0, valid: true }] });
     // JSON takes trailing whitespace: the same answer padded to the cap, then one byte past it.
     const padded = (size: number) => answer + " ".repeat(size - Buffer.byteLength(answer));
     const atCap = answering(() => new Response(padded(MAX_OTTL_EVALUATOR_LINT_REPLY_BYTES), { status: 200 }));
@@ -941,8 +941,8 @@ describe("lint", () => {
 
 describe("health", () => {
   it("200: up, with the evaluator's OTTL version; asked without the secret, following no redirect", async () => {
-    expect(await client.health()).toEqual({ kind: "up", ottlVersion: "v0.162.0" });
-    const { seen, doFetch } = answering(() => json({ status: "ok", ottlVersion: "v0.162.0" }));
+    expect(await client.health()).toEqual({ kind: "up", ottlVersion: "v0.166.0" });
+    const { seen, doFetch } = answering(() => json({ status: "ok", ottlVersion: "v0.166.0" }));
     await handMade(doFetch).health();
     expect(seen[0]?.url).toBe("http://evaluator.invalid/health");
     expect(seen[0]?.init.headers).not.toHaveProperty("authorization");

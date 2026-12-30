@@ -19,6 +19,7 @@ type Drift = Collector["drift"];
 export const COLLECTOR_CONFIGURATION_LABELS: Record<Drift, string> = {
   inSync: "In sync",
   pending: "Pending pickup",
+  rolledBack: "Rolled back",
   failed: "Apply failed",
   drifted: "Drifted",
   unassigned: "Nothing assigned",
@@ -34,13 +35,24 @@ export function collectorConfigurationMeaning(drift: Drift): string {
   return `${COLLECTOR_CONFIGURATION_LABELS[drift].toLowerCase()}: ${meaning}`;
 }
 
-/** The dot's color: ok in sync, warning pending, fail failed or drifted, muted with nothing assigned. */
+/** The dot's color: ok in sync, warning pending or rolled back, fail failed or drifted, muted with nothing assigned. */
 export const DRIFT_DOT_CLASSES: Record<Drift, string> = {
   inSync: "bg-ok",
   pending: "bg-warn",
+  rolledBack: "bg-warn",
   failed: "bg-fail",
   drifted: "bg-fail",
   unassigned: "bg-muted-foreground/40",
+};
+
+/** The same colors as text, for a mark that follows the configuration's state (the grid's version match sign). */
+export const DRIFT_TEXT_CLASSES: Record<Drift, string> = {
+  inSync: "text-ok",
+  pending: "text-warn",
+  rolledBack: "text-warn",
+  failed: "text-fail",
+  drifted: "text-fail",
+  unassigned: "text-muted-foreground",
 };
 
 export function CollectorConfigurationCell({ drift }: { drift: Drift }) {

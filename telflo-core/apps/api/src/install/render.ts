@@ -1,9 +1,11 @@
 import {
   AGENT_ENDPOINT_PATTERN,
+  FLEET_CONFIG_ROLLBACKS,
   INSTALL_ARCHES,
   INSTALL_ENV_NAME_PATTERN,
   installEnvValueProblem,
   installPathProblem,
+  type FleetConfigRollback,
   type InstallArch,
   type InstallMethod,
 } from "@telflo/contracts";
@@ -29,7 +31,10 @@ import {
  *   - YAML (`*.yaml`, `*.yml`): a value is a mapping's or a sequence item's
  *     whole value on its line, written as one double-quoted scalar, a
  *     boolean as `true` or `false` alone (yamlQuoted: a value holding `"`,
- *     `\`, `$` or a control character is refused, never escaped);
+ *     `\`, `$` or a control character is refused, never escaped); a block of
+ *     YAML lines (`SUPERVISOR_ROLLBACK_AGENT_LINES`,
+ *     `SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES`) stands alone on its line, which
+ *     becomes the block's fixed lines at its indentation, or nothing;
  *   - anything else (the README): the value as it is.
  * Anywhere else a placeholder is refused when the template is loaded, so a
  * value never lands where its quoting would be wrong; in a script, that
@@ -49,7 +54,21 @@ import {
  * never logged.
  */
 
-export type PlaceholderKind = "string" | "boolean" | "shell-lines";
+export type PlaceholderKind = "string" | "boolean" | "shell-lines" | "yaml-lines";
+
+/*
+ * The YAML lines a "yaml-lines" placeholder writes: fixed text, here and
+ * nowhere else. Its value is only whether they are written (a boolean), so
+ * nothing a person types, nor anything but these lines, can reach the YAML
+ * through one. The supervisor's own automatic config rollback, which a
+ * `supervisor_rollback` fleet enrolls only a collector declaring
+ * (opamp-server 0.4.0); every other mode writes none of the three keys (an
+ * older supervisor may refuse a key it doesn't know).
+ */
+const YAML_LINES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  SUPERVISOR_ROLLBACK_AGENT_LINES: Object.freeze(["config_apply_timeout: 30s", "automatic_config_rollback: true"]),
+  SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES: Object.freeze(['telflo.supervisor_rollback: "true"']),
+});
 
 const SHARED: Record<string, PlaceholderKind> = {
   OPAMP_ENDPOINT: "string",
@@ -61,6 +80,8 @@ const SHARED: Record<string, PlaceholderKind> = {
   OPAMPSUPERVISOR_DOWNLOAD_URL: "string",
   OPAMPSUPERVISOR_SHA256: "string",
   COLLECTOR_ENV_EXPORTS: "shell-lines",
+  SUPERVISOR_ROLLBACK_AGENT_LINES: "yaml-lines",
+  SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES: "yaml-lines",
 };
 
 /** Each method's placeholders: the arch through ARCH and the binaries' own. */
@@ -76,6 +97,7 @@ export const METHOD_PLACEHOLDERS: Readonly<Record<InstallMethod, Readonly<Record
     CONFIG_PATH: "string",
     STORAGE_DIRECTORY: "string",
     SUPERVISOR_VERSION_CASES: "shell-lines",
+    SUPERVISOR_ROLLBACK: "boolean",
   },
 };
 
@@ -93,6 +115,7 @@ export function templateKindOf(fileName: string): TemplateKind {
 const WORD = String.raw`(?:\$\{[A-Z_][A-Z0-9_]*\}|[A-Za-z0-9._/:@+-])+`;
 const SHELL_ASSIGNMENT = new RegExp(String.raw`^([ \t]*(?:export[ \t]+)?[A-Za-z_][A-Za-z0-9_]*=)(${WORD})([ \t\r]*)$`);
 const SHELL_BLOCK = /^[ \t]*\$\{([A-Z_][A-Z0-9_]*)\}([ \t\r]*)$/;
+const YAML_BLOCK = /^([ \t]*)\$\{([A-Z_][A-Z0-9_]*)\}[ \t]*(\r?)$/;
 const YAML_VALUE = new RegExp(String.raw`^([ \t]*(?:- |[A-Za-z0-9_.-]+:[ \t]+))(${WORD})([ \t\r]*)$`);
 const ONE_PLACEHOLDER = /^\$\{([A-Z_][A-Z0-9_]*)\}$/;
 
@@ -121,6 +144,11 @@ export function templateProblem(method: InstallMethod, fileName: string, text: s
     const at = index + 1;
     if (names.some((name) => known[name] === undefined)) return { line: at, reason: "a placeholder Telflo doesn't fill" };
     if (opened[index] === true) return { line: at, reason: "a placeholder inside a quote, a heredoc or a continued line" };
+    if (names.some((name) => known[name] === "yaml-lines")) {
+      if (kind !== "yaml") return { line: at, reason: "a block of YAML lines outside a YAML file" };
+      if (!YAML_BLOCK.test(line)) return { line: at, reason: "a block of YAML lines not alone on its line" };
+      continue;
+    }
     const isBlock = names.some((name) => known[name] === "shell-lines");
     if (isBlock) {
       if (kind !== "shell") return { line: at, reason: "a block of shell lines outside a script" };
@@ -205,7 +233,7 @@ export function shellLineStates(lines: readonly string[]): boolean[] {
   return states;
 }
 
-/** A value the server fills: a string, a boolean, or shell lines it built. */
+/** A value the server fills: a string, a boolean, or shell lines it built; a block of YAML lines' value is whether it is written. */
 export type PlaceholderValue = string | boolean;
 
 export function shellQuoted(value: string): string {
@@ -279,10 +307,11 @@ export function renderTemplate(fileName: string, text: string, values: Readonly<
   const kind = templateKindOf(fileName);
   return text
     .split("\n")
-    .map((line) => {
+    .flatMap((line) => {
       PLACEHOLDER_PATTERN.lastIndex = 0;
       if (!PLACEHOLDER_PATTERN.test(line)) return line;
       PLACEHOLDER_PATTERN.lastIndex = 0;
+      if (placeholdersOf(line).some(isYamlLines)) return yamlLines(kind, line, values);
       if (kind === "text") return filled(line, values);
       if (kind === "shell") {
         const block = SHELL_BLOCK.exec(line);
@@ -308,6 +337,28 @@ const SHELL_LINES: ReadonlySet<string> = new Set(["COLLECTOR_ENV_EXPORTS", "SUPE
 
 function isShellLines(name: string): boolean {
   return SHELL_LINES.has(name);
+}
+
+function isYamlLines(name: string): boolean {
+  return Object.hasOwn(YAML_LINES, name);
+}
+
+/**
+ * A block of YAML lines' line: YAML_LINES' lines for its placeholder, each at
+ * the line's indentation, when its value is true; no line at all when false.
+ * Any other value (a string above all) is refused, never written.
+ */
+function yamlLines(kind: TemplateKind, line: string, values: Readonly<Record<string, PlaceholderValue>>): string[] {
+  const block = YAML_BLOCK.exec(line);
+  const name = block?.[2];
+  if (kind !== "yaml" || block === null || name === undefined || !isYamlLines(name)) {
+    throw new InstallRenderError("a block of YAML lines no longer fits its line", "operator");
+  }
+  const include = valueOf(values, name);
+  if (typeof include !== "boolean") throw new InstallRenderError("a block of YAML lines' value isn't whether it is written", "operator");
+  if (!include) return [];
+  const [, indentation, , carriageReturn] = block;
+  return (YAML_LINES[name] as readonly string[]).map((fixed) => `${indentation}${fixed}${carriageReturn}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -341,6 +392,8 @@ export interface BundleInputs {
   env: readonly { name: string; value: string }[];
   /** The group's published version's collector version, and its binaries for the arch. */
   collectorVersion: string;
+  /** The fleet's mode (the opamp-server's): only `supervisor_rollback` writes the supervisor's rollback keys. */
+  configRollback: FleetConfigRollback;
   otelcolContrib: BinaryDownload | undefined;
   opampSupervisor: BinaryDownload | undefined;
   /** Own-binary's table: every offered version's supervisor for the arch (none for All In One). */
@@ -402,6 +455,10 @@ export function bundleValues(inputs: BundleInputs): Record<string, PlaceholderVa
   if (!AGENT_ENDPOINT_PATTERN.test(inputs.endpoint)) throw new InstallRenderError("the agent endpoint fails its rule", "operator");
   if (!UUID.test(inputs.groupId)) throw new InstallRenderError("the group's id isn't a UUID", "operator");
   if (!VERSION.test(inputs.collectorVersion)) throw new InstallRenderError("the collector version fails its allow-list", "operator");
+  if (!(FLEET_CONFIG_ROLLBACKS as readonly string[]).includes(inputs.configRollback)) {
+    throw new InstallRenderError("the fleet's rollback mode isn't one Telflo knows", "operator");
+  }
+  const supervisorRollback = inputs.configRollback === "supervisor_rollback";
   const rootPath = checkedPath(inputs.rootPath, "root path");
   const supervisor = checkedBinary(inputs.opampSupervisor, "supervisor");
   const shared: Record<string, PlaceholderValue> = {
@@ -414,6 +471,8 @@ export function bundleValues(inputs: BundleInputs): Record<string, PlaceholderVa
     OPAMPSUPERVISOR_DOWNLOAD_URL: supervisor.downloadUrl,
     OPAMPSUPERVISOR_SHA256: supervisor.sha256,
     COLLECTOR_ENV_EXPORTS: envExports(inputs.env),
+    SUPERVISOR_ROLLBACK_AGENT_LINES: supervisorRollback,
+    SUPERVISOR_ROLLBACK_ATTRIBUTE_LINES: supervisorRollback,
   };
   if (inputs.method === "all-in-one") {
     if (inputs.executablePath !== undefined) throw new InstallRenderError("All In One takes no executable path", "choices");
@@ -427,5 +486,6 @@ export function bundleValues(inputs: BundleInputs): Record<string, PlaceholderVa
     CONFIG_PATH: `${rootPath}/otelcol-config.yaml`,
     STORAGE_DIRECTORY: `${rootPath}/opamp`,
     SUPERVISOR_VERSION_CASES: supervisorVersionCases(inputs.offeredSupervisors),
+    SUPERVISOR_ROLLBACK: supervisorRollback,
   };
 }

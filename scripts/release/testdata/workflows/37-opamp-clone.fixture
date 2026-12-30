@@ -2,7 +2,7 @@
 file: release.yml
 rule: opamp-clone
 <<<
---branch v0.3.3 
+--branch v0.4.1 
 ===
 --branch v0.2.4 
 >>>

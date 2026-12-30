@@ -1,5 +1,5 @@
 import { Boxes, Server } from "lucide-react";
-import type { FleetType } from "@telflo/contracts";
+import { CONFIG_ROLLBACK_LABELS, type FleetType } from "@telflo/contracts";
 import { Button } from "~/components/ui/button.js";
 import {
   Dialog,
@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog.js";
+import { useOrganizationRollback } from "~/lib/hooks/use-organization-rollback.js";
 
 /*
  * "Create a new fleet":
@@ -18,7 +19,11 @@ import {
  * - no "Private Preview" flags (every member gets both types), so no card is
  *   ever disabled, and none carries a disabled card's `aria-label` or
  *   `title`;
- * - the footer note leaves out the bridge.
+ * - the footer note leaves out the bridge;
+ * - the footer's left side says the rollback mode the new fleet will take,
+ *   "Rollback: {label} (your organization's setting)", read from the
+ *   organization's settings at the opening; nothing while loading or when
+ *   the read fails.
  * Picking a card hands its type to the caller, which closes this dialog and
  * opens that type's create dialog.
  */
@@ -102,14 +107,18 @@ export function FleetTypeChooserDialog({
   onOpenChange,
   onSelect,
   onCloseAutoFocus,
+  organizationId = null,
 }: {
   open: boolean;
+  /** The organization the fleet is created in: its rollback mode shows in the footer. None, no mode line. */
+  organizationId?: string | null;
   onOpenChange: (open: boolean) => void;
   /** Called with the type picked; the caller closes this dialog and opens that type's create dialog. */
   onSelect: (type: FleetType) => void;
   /** Where the focus goes once the dialog has closed (Radix's `onCloseAutoFocus`): the page gives it back to the opener. */
   onCloseAutoFocus?: ((event: Event) => void) | undefined;
 }) {
+  const rollback = useOrganizationRollback(open, organizationId);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl" onCloseAutoFocus={onCloseAutoFocus}>
@@ -130,7 +139,10 @@ export function FleetTypeChooserDialog({
 
         <p className="text-xs text-muted-foreground">{CHOOSER_FOOTER_NOTE}</p>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:items-center sm:justify-between">
+          <p className="text-xs text-muted-foreground">
+            {rollback === null ? null : `Rollback: ${CONFIG_ROLLBACK_LABELS[rollback]} (your organization's setting)`}
+          </p>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

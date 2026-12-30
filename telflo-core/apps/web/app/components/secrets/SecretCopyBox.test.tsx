@@ -51,7 +51,7 @@ describe("SecretCopyBox", () => {
     const { rerender } = render(<SecretCopyBox secret={BEARER} copyLabel="Copy default token" />);
     expect(screen.getByText(BEARER)).not.toHaveClass("whitespace-pre-wrap");
 
-    const command = `docker run -d \\\n  -e OPAMP_TOKEN='${BEARER}' \\\n  'ghcr.io/telflo/telflo/collector:0.162.0'`;
+    const command = `docker run -d \\\n  -e OPAMP_TOKEN='${BEARER}' \\\n  'ghcr.io/telflo/telflo/collector:0.166.0'`;
     const writeText = vi.fn(() => Promise.resolve());
     setClipboard(writeText);
     rerender(<SecretCopyBox secret={command} copyLabel="Copy command" multiline />);

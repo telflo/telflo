@@ -56,8 +56,9 @@ const AGENT: HelmValuesInput = {
   group: "node",
   fullnameOverride: "3f9a1c2e-default",
   collectorGroupId: GROUP_ID,
-  image: { repository: "ghcr.io/telflo/telflo/collector", tag: "0.162.0" },
+  image: { repository: "ghcr.io/telflo/telflo/collector", tag: "0.166.0" },
   allowInsecure: false,
+  configRollback: "telflo_rollback",
   replicas: null,
   endpoint: "https://opamp.telflo.example/opamp/api/v1",
   token: BEARER,
@@ -88,7 +89,7 @@ const GATEWAY: HelmValuesInput = {
   group: "traces-sampling",
   fullnameOverride: null,
   replicas: 3,
-  image: { repository: "registry.internal:5000/mirror/telflo-collector", tag: "0.160.0" },
+  image: { repository: "registry.internal:5000/mirror/telflo-collector", tag: "0.164.0" },
   volumes: [{ hostPath: "/run/spool", hostPathType: "Socket", mountPath: "/var/run/spool.sock", readOnly: true }],
   collectorEnv: [],
 };
@@ -101,7 +102,7 @@ fullnameOverride: "3f9a1c2e-default"
 collectorGroupId: "0192f1a4-7b3c-7d2e-8f10-1a2b3c4d5e6f"
 image:
   repository: "ghcr.io/telflo/telflo/collector"
-  tag: "0.162.0"
+  tag: "0.166.0"
 allowInsecure: false
 endpoint: "https://opamp.telflo.example/opamp/api/v1"
 token: "QmVhcmVyIGNhbmFyeQ+/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789=="
@@ -128,7 +129,7 @@ fullnameOverride: "7b20d4aa-cluster"
 collectorGroupId: "0192f1a4-7b3c-7d2e-8f10-1a2b3c4d5e6f"
 image:
   repository: "ghcr.io/telflo/telflo/collector"
-  tag: "0.162.0"
+  tag: "0.166.0"
 allowInsecure: true
 endpoint: "http://host.minikube.internal:4320/opamp/api/v1"
 token: "QmVhcmVyIGNhbmFyeQ+/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789=="
@@ -141,7 +142,7 @@ group: "traces-sampling"
 collectorGroupId: "0192f1a4-7b3c-7d2e-8f10-1a2b3c4d5e6f"
 image:
   repository: "registry.internal:5000/mirror/telflo-collector"
-  tag: "0.160.0"
+  tag: "0.164.0"
 allowInsecure: false
 replicas: 3
 endpoint: "https://opamp.telflo.example/opamp/api/v1"
@@ -163,6 +164,7 @@ function documentOf(input: HelmValuesInput): Record<string, unknown> {
     collectorGroupId: input.collectorGroupId,
     image: input.image,
     allowInsecure: input.allowInsecure,
+    ...(input.configRollback === "supervisor_rollback" ? { configRollback: "supervisor_rollback" } : {}),
     ...(input.role === "gateway" ? { replicas: input.replicas } : {}),
     endpoint: input.endpoint,
     token: input.token,
@@ -180,7 +182,10 @@ describe("the chart settings' rules", () => {
   // The platform's own chart.
   it("takes the defaults, the platform's own chart, and a mirror's reference with a port", () => {
     expect(DEFAULT_HELM_CHART_REFERENCE).toBe("oci://ghcr.io/telflo/telflo/charts/supervisor-collector");
-    expect(DEFAULT_HELM_CHART_VERSION).toBe("0.2.0");
+    // The chart's own version line (scripts/publish-chart.sh checks the two alike).
+    const chart = readFileSync(new URL("../../../../charts/supervisor-collector/Chart.yaml", import.meta.url), "utf8");
+    expect(chart).toContain(`\nversion: ${DEFAULT_HELM_CHART_VERSION}\n`);
+    expect(DEFAULT_HELM_CHART_VERSION).toBe("0.3.0");
     for (const reference of [DEFAULT_HELM_CHART_REFERENCE, "oci://registry.example:5000/mirror/charts/x", MIRROR]) {
       expect({ reference, ok: HELM_CHART_REFERENCE_PATTERN.test(reference) }).toEqual({ reference, ok: true });
     }
@@ -211,7 +216,7 @@ describe("the chart settings' rules", () => {
     expect(COLLECTOR_IMAGE_REPOSITORY_PATTERN.test("ghcr.io/telflo/collector")).toBe(true);
     expect(COLLECTOR_IMAGE_REPOSITORY_PATTERN.test("ghcr.io/telflo/telflo/collector")).toBe(true);
     expect(COLLECTOR_IMAGE_REPOSITORY_PATTERN.test("registry.internal:5000/mirror/telflo-collector")).toBe(true);
-    for (const repository of ["Ghcr.io/telflo/collector", "ghcr.io/telflo/collector:0.162.0 ", "ghcr.io/$(echo EXPANDED)", "ghcr.io//x"]) {
+    for (const repository of ["Ghcr.io/telflo/collector", "ghcr.io/telflo/collector:0.166.0 ", "ghcr.io/$(echo EXPANDED)", "ghcr.io//x"]) {
       expect({ repository, ok: COLLECTOR_IMAGE_REPOSITORY_PATTERN.test(repository) }).toEqual({ repository, ok: false });
     }
     for (const endpoint of ["https://opamp.telflo.example/opamp/api/v1", "ws://[::1]:4320/v1/opamp", "http://host.minikube.internal:4320"]) {
@@ -423,10 +428,11 @@ describe("a browser download's values file name", () => {
 });
 
 const FACTS: HelmInstallFacts = {
-  imageTag: "ghcr.io/telflo/telflo/collector:0.162.0",
+  configRollback: "telflo_rollback",
+  imageTag: "ghcr.io/telflo/telflo/collector:0.166.0",
   endpoint: "https://opamp.telflo.example/opamp/api/v1",
   allowInsecureConnections: false,
-  collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+  collector: { distribution: "otelcol-contrib", version: "0.166.0" },
   envVarNames: ["LOKI_TENANT", "_A1"],
   groupId: GROUP_ID,
   helm: {
@@ -544,14 +550,16 @@ describe("helmValuesInputOf", () => {
       group: "traces-sampling",
       fullnameOverride: null,
       collectorGroupId: GROUP_ID,
-      image: { repository: "ghcr.io/telflo/telflo/collector", tag: "0.162.0" },
+      image: { repository: "ghcr.io/telflo/telflo/collector", tag: "0.166.0" },
       allowInsecure: false,
+      configRollback: "telflo_rollback",
       replicas: 3,
       endpoint: "https://opamp.telflo.example/opamp/api/v1",
       token: BEARER,
       volumes: FACTS.helm.volumes,
       collectorEnv: [{ name: "_A1", value: "plain" }],
     });
+    expect(helmValuesInputOf({ ...FACTS, configRollback: "supervisor_rollback" }, BEARER, [])).toMatchObject({ configRollback: "supervisor_rollback" });
     const agent = { ...FACTS, helm: { ...FACTS.helm, release: "telflo-node", fullnameOverride: "3f9a1c2e-default", role: "node" as const, replicas: null } };
     expect(helmValuesInputOf(agent, BEARER, [])).toMatchObject({ role: "node", group: "node", fullnameOverride: "3f9a1c2e-default", replicas: null, collectorEnv: [] });
     const cluster = { ...FACTS, helm: { ...FACTS.helm, release: "telflo-cluster", fullnameOverride: "7b20d4aa-cluster", role: "cluster" as const, replicas: null } };
@@ -599,7 +607,7 @@ describe("HelmBuildError's source", () => {
 
   it.each<[string, () => unknown, string]>([
     ["an endpoint with a space", () => helmValuesYaml({ ...input(), endpoint: "https://opamp.example/a b" }), "endpoint"],
-    ["an image repository with a capital", () => helmValuesYaml({ ...input(), image: { repository: "Ghcr.io/x", tag: "0.162.0" } }), "image.repository"],
+    ["an image repository with a capital", () => helmValuesYaml({ ...input(), image: { repository: "Ghcr.io/x", tag: "0.166.0" } }), "image.repository"],
     ["a group id that isn't a UUID", () => helmValuesYaml({ ...input(), collectorGroupId: "not-a-uuid" }), "collectorGroupId"],
     ["a token with Bearer before it", () => helmValuesYaml({ ...input(), token: `Bearer ${BEARER}` }), "token"],
     ["a gateway with no replicas", () => helmValuesYaml({ ...input(), replicas: null }), "replicas"],
@@ -615,6 +623,26 @@ describe("HelmBuildError's source", () => {
 });
 
 describe("helmValuesYaml", () => {
+  it("writes configRollback only in a supervisor_rollback fleet, after allowInsecure", () => {
+    const yaml = helmValuesYaml({ ...CLUSTER, configRollback: "supervisor_rollback" });
+    expect(yaml).toBe(CLUSTER_GOLDEN.replace("allowInsecure: true\n", 'allowInsecure: true\nconfigRollback: "supervisor_rollback"\n'));
+    for (const document of parsedBoth(yaml)) expect(document).toEqual(documentOf({ ...CLUSTER, configRollback: "supervisor_rollback" }));
+    for (const configRollback of ["telflo_rollback", "no_rollback"] as const) {
+      expect({ configRollback, yaml: helmValuesYaml({ ...CLUSTER, configRollback }) }).toEqual({ configRollback, yaml: CLUSTER_GOLDEN });
+    }
+  });
+
+  it.each(["", "supervisor_rollback ", "true", null])("refuses the fleet's mode %j (the operator's)", (configRollback) => {
+    let thrown: unknown;
+    try {
+      helmValuesYaml({ ...CLUSTER, configRollback: configRollback as HelmValuesInput["configRollback"] });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toEqual(new HelmBuildError("configRollback"));
+    expect((thrown as HelmBuildError).source).toBe("operator");
+  });
+
   it("renders the Agent's values: two volumes and collectorEnv (golden)", () => {
     expect(helmValuesYaml(AGENT)).toBe(AGENT_GOLDEN);
     for (const document of parsedBoth(AGENT_GOLDEN)) expect(document).toEqual(documentOf(AGENT));
@@ -702,7 +730,7 @@ describe("helmValuesYaml", () => {
     ["a bearer with Bearer before it", { ...AGENT, token: `Bearer ${BEARER}` }, "token"],
     ["a group id that isn't a UUID", { ...AGENT, collectorGroupId: CANARY }, "collectorGroupId"],
     ["an image repository with a quote", { ...AGENT, image: { ...AGENT.image, repository: `ghcr.io/${CANARY}"x` } }, "image.repository"],
-    ["an image tag that isn't a version", { ...AGENT, image: { ...AGENT.image, tag: `v0.162.0-${CANARY}` } }, "image.tag"],
+    ["an image tag that isn't a version", { ...AGENT, image: { ...AGENT.image, tag: `v0.166.0-${CANARY}` } }, "image.tag"],
     ["an endpoint with a query", { ...AGENT, endpoint: `https://opamp.example/v1?${CANARY}` }, "endpoint"],
     ["allowInsecure as a string", { ...AGENT, allowInsecure: "true" as unknown as boolean }, "allowInsecure"],
     ["an unknown role", { ...AGENT, role: CANARY as HelmValuesInput["role"] }, "role"],
@@ -772,7 +800,7 @@ describe("the Helm commands", () => {
     expect(GATEWAY_52).toHaveLength(52);
     expect(NAMESPACE_63).toHaveLength(63);
     expect(helmInstallCommand(AGENT_INSTALL)).toBe(String.raw`helm upgrade --install 'telflo-node' 'oci://ghcr.io/telflo/telflo/charts/supervisor-collector' \
-  --version '0.2.0' \
+  --version '0.3.0' \
   -n 'observability' --create-namespace \
   -f 'telflo-node-values.yaml' \
   --wait --timeout=120s`);
@@ -782,7 +810,7 @@ describe("the Helm commands", () => {
   -f 'traces-sampling-pool-in-the-eu-west-region-number-01-values.yaml' \
   --wait --timeout=120s`);
     expect(helmInstallCommand({ ...AGENT_INSTALL, release: "telflo-cluster" })).toBe(String.raw`helm upgrade --install 'telflo-cluster' 'oci://ghcr.io/telflo/telflo/charts/supervisor-collector' \
-  --version '0.2.0' \
+  --version '0.3.0' \
   -n 'observability' --create-namespace \
   -f 'telflo-cluster-values.yaml' \
   --wait --timeout=120s`);
@@ -790,7 +818,7 @@ describe("the Helm commands", () => {
 
   it("names the file the browser's download saved, quoted once (golden)", () => {
     expect(helmInstallCommand({ ...AGENT_INSTALL, valuesFile: helmValuesFileName("telflo-node", "0a1b2c3d") })).toBe(String.raw`helm upgrade --install 'telflo-node' 'oci://ghcr.io/telflo/telflo/charts/supervisor-collector' \
-  --version '0.2.0' \
+  --version '0.3.0' \
   -n 'observability' --create-namespace \
   -f 'telflo-node-values-0a1b2c3d.yaml' \
   --wait --timeout=120s`);
@@ -816,7 +844,7 @@ describe("the Helm commands", () => {
     );
     expect(helmQuickDeployCommand(HTTPS_URL, { ...AGENT_INSTALL, release: "traces-sampling" })).toBe(String.raw`( umask 077 && printf 'url = "%s"\n' 'https://telflo.example.com/api/v1/quick-deploy/tqd_Ab9_-Ab9_-Ab9_-Ab9_-Ab9_-Ab9_-Ab9_-Ab9_-xyz' | curl -q -g -fsS --retry 3 --proto '=https' -K - -o 'traces-sampling-values.yaml' ) && \
 helm upgrade --install 'traces-sampling' 'oci://ghcr.io/telflo/telflo/charts/supervisor-collector' \
-  --version '0.2.0' \
+  --version '0.3.0' \
   -n 'observability' --create-namespace \
   -f 'traces-sampling-values.yaml' \
   --wait --timeout=120s`);

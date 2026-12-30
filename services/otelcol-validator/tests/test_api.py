@@ -66,7 +66,7 @@ def test_a_body_without_exactly_a_non_empty_yaml_string_is_400(client: TestClien
 def test_a_body_nested_deeper_than_the_decoder_recurses_is_400(binary_dir: Path, body: bytes) -> None:
     """`json.loads` raises RecursionError, not ValueError, which would
     otherwise answer a plain-text 500 outside the Error envelope."""
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     with TestClient(create_app(make_settings(binary_dir)), raise_server_exceptions=False) as client:
         resp = client.post(VALIDATE_URL, content=body, headers={**auth_headers(), "Content-Type": "application/json"})
 
@@ -80,7 +80,7 @@ def test_a_yaml_holding_a_lone_surrogate_is_400(binary_dir: Path, tmp_path: Path
     """JSON can spell a lone surrogate, which no file can hold; unchecked,
     it would answer 500 (the child couldn't write the text)."""
     marker = tmp_path / "collector-ran"
-    write_collector(binary_dir, "0.162.0", f"touch {marker}\nexit 0\n")
+    write_collector(binary_dir, "0.166.0", f"touch {marker}\nexit 0\n")
     with TestClient(create_app(make_settings(binary_dir)), raise_server_exceptions=False) as client:
         resp = client.post(
             VALIDATE_URL,
@@ -113,7 +113,7 @@ def _body_of_exactly(size: int) -> bytes:
 
 
 async def test_a_declared_length_over_2_mib_is_refused_before_the_body_is_read(binary_dir: Path) -> None:
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     app = create_app(make_settings(binary_dir))
     assert MAX_BODY_BYTES == 2 * 1024 * 1024
 
@@ -135,7 +135,7 @@ async def test_a_declared_length_over_2_mib_is_refused_before_the_body_is_read(b
 async def test_a_streamed_body_over_2_mib_is_refused_at_the_chunk_that_passes_it(binary_dir: Path) -> None:
     """No Content-Length (chunked): the reader stops at the first chunk that
     takes it past 2 MiB, never reading the rest."""
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     app = create_app(make_settings(binary_dir))
     chunk = b"x" * (256 * 1024)
     chunks = [chunk] * 12  # 3 MiB offered
@@ -147,7 +147,7 @@ async def test_a_streamed_body_over_2_mib_is_refused_at_the_chunk_that_passes_it
 
 
 async def test_a_body_of_exactly_2_mib_is_read_and_checked(binary_dir: Path) -> None:
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     app = create_app(make_settings(binary_dir))
     body = _body_of_exactly(MAX_BODY_BYTES)
     assert len(body) == MAX_BODY_BYTES
@@ -159,7 +159,7 @@ async def test_a_body_of_exactly_2_mib_is_read_and_checked(binary_dir: Path) -> 
 
 
 async def test_a_malformed_content_length_is_400(binary_dir: Path) -> None:
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     app = create_app(make_settings(binary_dir))
 
     result = await call_asgi(app, "POST", VALIDATE_URL, {**auth_headers(), "Content-Length": "lots"}, [b"{}"])
@@ -173,7 +173,7 @@ async def test_a_malformed_content_length_is_400(binary_dir: Path) -> None:
 
 
 def test_a_request_that_waits_past_the_bound_for_a_slot_is_503(binary_dir: Path) -> None:
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     with TestClient(create_app(make_settings(binary_dir, slot_wait_seconds=0.2))) as client:
         # Every slot taken: a semaphore with none free.
         client.app.state.slots = asyncio.Semaphore(0)
@@ -188,7 +188,7 @@ def test_a_request_that_waits_past_the_bound_for_a_slot_is_503(binary_dir: Path)
 def test_a_queued_request_runs_once_a_slot_frees_within_the_bound(binary_dir: Path) -> None:
     """Two slots' worth of slow collectors and a third request: it waits,
     then runs (the bound is a cap, not a refusal)."""
-    write_collector(binary_dir, "0.162.0", "sleep 0.3\nexit 0\n")
+    write_collector(binary_dir, "0.166.0", "sleep 0.3\nexit 0\n")
     settings = make_settings(binary_dir, max_concurrency=1, slot_wait_seconds=5.0)
     with TestClient(create_app(settings)) as client:
 
@@ -208,7 +208,7 @@ def test_a_queued_request_runs_once_a_slot_frees_within_the_bound(binary_dir: Pa
 
 
 def test_a_queued_request_past_the_bound_is_503_while_others_run(binary_dir: Path) -> None:
-    write_collector(binary_dir, "0.162.0", "sleep 1\nexit 0\n")
+    write_collector(binary_dir, "0.166.0", "sleep 1\nexit 0\n")
     settings = make_settings(binary_dir, max_concurrency=1, slot_wait_seconds=0.2)
     with TestClient(create_app(settings)) as client:
 
@@ -249,7 +249,7 @@ def test_no_generated_documentation_routes(client: TestClient) -> None:
 
 def test_a_collector_that_cannot_be_run_is_503(binary_dir: Path) -> None:
     """The file is there but isn't executable: the version isn't available."""
-    path = write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    path = write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     path.chmod(0o644)
     with TestClient(create_app(make_settings(binary_dir))) as client:
         resp = client.post(VALIDATE_URL, json={"yaml": YAML}, headers=auth_headers())
@@ -263,7 +263,7 @@ def test_an_unexpected_failure_is_500_without_details(binary_dir: Path, monkeypa
         raise RuntimeError("detail that must not reach the answer")
 
     monkeypatch.setattr(main_module, "run_validation", broken)
-    write_collector(binary_dir, "0.162.0", PASSING_COLLECTOR)
+    write_collector(binary_dir, "0.166.0", PASSING_COLLECTOR)
     with TestClient(create_app(make_settings(binary_dir))) as client:
         resp = client.post(VALIDATE_URL, json={"yaml": YAML}, headers=auth_headers())
 
@@ -275,7 +275,7 @@ def test_the_answer_is_camel_case_without_raw(binary_dir: Path) -> None:
     """The answer's shape: `componentPath`, and no `raw`."""
     write_collector(
         binary_dir,
-        "0.162.0",
+        "0.166.0",
         "echo 'Error: exporters::otlp_http/my-exp.v2: at least one endpoint must be specified' >&2\nexit 1\n",
     )
     with TestClient(create_app(make_settings(binary_dir))) as client:

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { startFakeOpampServer, type FakeOpampServer } from "./fake-opamp-server.js";
 import { AFTER_LATEST_INSTANT, EARLIEST_INSTANT } from "./fake-opamp-server-fleets.js";
 
-// The fake opamp-server's fleet model: each of its 25 operations answered as
+// The fake opamp-server's fleet model: each of its 26 operations answered as
 // the contract documents and the Go server answers, through a plain HTTP
 // client, every request and reply checked against
 // vendor/opamp-server/openapi.yaml (afterEach reads the violations, so an
@@ -45,6 +45,7 @@ interface Fleet {
   label: string;
   type: string;
   status: string;
+  configRollback: string;
   createdBy: { id: string; email: string } | null;
   createdAt: string;
   updatedAt: string;
@@ -82,7 +83,13 @@ interface Collector {
   pin: { kind: string; id: string } | null;
   resolution: { from: string; id: string; sha256: string } | null;
   served: { kind: string | null; id: string | null; sha256: string; at: string | null } | null;
-  effective: { sha256: string; status: string; error: string | null; at: string } | null;
+  effective: {
+    sha256: string;
+    status: string;
+    error: string | null;
+    at: string;
+    publication: { id: string; configuration: { id: string; name: string }; version: { id: string; number: number; label: string | null } } | null;
+  } | null;
   reported: { collectorVersion: string | null; ip: string | null; hostIp: string | null; attributes: Record<string, string> | null };
   enrollmentTokenId: string | null;
   lastSeenAt: string;
@@ -164,7 +171,7 @@ async function aPublication(
     sha256: sha256(yaml),
     publishedBy: null,
     publishedAt: fields.publishedAt ?? "2026-10-03T14:02:11.000Z",
-    collector: { distribution: "otelcol-contrib", version: "0.162.0" },
+    collector: { distribution: "otelcol-contrib", version: "0.166.0" },
   });
   expect(answer.status).toBe(201);
   return { id, sha256: sha256(yaml), configurationId };
@@ -202,7 +209,7 @@ type Request = [method: string, path: string, body?: unknown];
 
 const fleetPath = (i: Ids) => `/organizations/${i.org}/fleets/${i.fleet}`;
 
-/** Each of the 25 operations, as a valid request naming `ids`. */
+/** Each of the 26 operations, as a valid request naming `ids`. */
 const OPERATIONS: [string, (i: Ids) => Request][] = [
   ["getConfigurationUsage", (i) => ["GET", `/organizations/${i.org}/configurations/${i.configuration}/usage`]],
   ["getLimits", (i) => ["GET", `/organizations/${i.org}/limits`]],
@@ -234,6 +241,7 @@ const OPERATIONS: [string, (i: Ids) => Request][] = [
   ["getCollectorInstance", (i) => ["GET", `${fleetPath(i)}/collectors/${i.collector}`]],
   ["updateCollectorInstance", (i) => ["PATCH", `${fleetPath(i)}/collectors/${i.collector}`, { name: "renamed" }]],
   ["deleteCollectorInstance", (i) => ["DELETE", `${fleetPath(i)}/collectors/${i.collector}`]],
+  ["retryCollectorInstance", (i) => ["POST", `${fleetPath(i)}/collectors/${i.collector}/retry`]],
   ["listCollectorInstanceErrors", (i) => ["GET", `${fleetPath(i)}/collectors/${i.collector}/errors`]],
 ];
 
@@ -249,8 +257,8 @@ const randomIds = (): Ids => ({
 const send = <T = ErrorBody>([method, path, body]: Request) => call<T>(method, path, body);
 
 describe("the fleet model's tenancy and check order", () => {
-  it("serves all 25 operations", () => {
-    expect(OPERATIONS).toHaveLength(25);
+  it("serves all 26 operations", () => {
+    expect(OPERATIONS).toHaveLength(26);
   });
 
   it.each(OPERATIONS)("answers %s under an unregistered organization 404 organization_not_found", async (_id, request) => {
@@ -467,6 +475,7 @@ describe("the fleet model's fleets", () => {
       label: "edge-prod",
       type: "server",
       status: "active",
+      configRollback: "telflo_rollback",
       createdBy: ACTOR,
       createdAt: at(0),
       updatedAt: at(0),
@@ -616,6 +625,7 @@ describe("the fleet model's fleets", () => {
       pending: 0,
       failed: 0,
       drifted: 0,
+      rolledBack: 0,
       unassigned: 1,
       lastSeenAt: at(2 * MINUTE),
       rotateToken: { expiresAt: null, graceEndsAt: null, validCount: 1 },
@@ -1452,6 +1462,147 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
     expect(fleet.body.summary).toMatchObject({ collectors: 1, [liveness]: 1 });
   });
 
+  it("stores the configRollback a create names, answers it, and treats a retry naming another as a conflict", async () => {
+    const organizationId = await anOrganization();
+    const id = randomUUID();
+    const body = { id, label: "edge", type: "server", configRollback: "supervisor_rollback", rotateExpiresAt: null, actor: ACTOR };
+
+    const created = await call<Created>("POST", `/organizations/${organizationId}/fleets`, body);
+    expect(created.status).toBe(201);
+    expect(created.body.fleet.configRollback).toBe("supervisor_rollback");
+    expect((await call<Fleet>("GET", `/organizations/${organizationId}/fleets/${id}`)).body.configRollback).toBe("supervisor_rollback");
+
+    expect((await call("POST", `/organizations/${organizationId}/fleets`, body)).status).toBe(200);
+    const other = await call("POST", `/organizations/${organizationId}/fleets`, { ...body, configRollback: "no_rollback" });
+    expect(other.status).toBe(409);
+    expect(code(other)).toBe("fleet_conflict");
+  });
+
+  it("a PATCH naming configRollback is refused 400", async () => {
+    const organizationId = await anOrganization();
+    const created = await aFleet(organizationId);
+
+    const answer = await call("PATCH", `/organizations/${organizationId}/fleets/${created.fleet.id}`, { configRollback: "no_rollback" });
+
+    expect(answer.status).toBe(400);
+    expect(code(answer)).toBe("invalid_request");
+    expect(fake.takeViolations()).toEqual([expect.stringMatching(/^updateFleet request body: /)]);
+    expect((await call<Fleet>("GET", `/organizations/${organizationId}/fleets/${created.fleet.id}`)).body.configRollback).toBe("telflo_rollback");
+  });
+
+  it("derives rolledBack from a rolled_back latest row, and failed when it then fails on another hash", async () => {
+    const organizationId = await anOrganization();
+    const created = await aFleet(organizationId);
+    const fleetId = created.fleet.id;
+    const assigned = await aPublication(organizationId);
+    const other = await aPublication(organizationId);
+    const collector = fake.enrollCollector(organizationId, fleetId, { name: "edge-01" });
+    await call("PATCH", `/organizations/${organizationId}/fleets/${fleetId}/groups/${created.defaultGroup.id}`, {
+      assignedPublicationId: assigned.id,
+    });
+    const read = async () =>
+      (await call<Collector>("GET", `/organizations/${organizationId}/fleets/${fleetId}/collectors/${collector.id}`)).body.sync;
+    const serve = (latestHistory: "offered" | "served_success" | "rolled_back" | "failed" | "superseded" | null, effective: { sha256: string; status: "applied" | "applying" | "failed" }) =>
+      fake.setCollectorState(organizationId, collector.id, { served: { kind: "publication", id: assigned.id }, effective, latestHistory });
+
+    serve("rolled_back", { sha256: assigned.sha256, status: "applied" });
+    expect(await read()).toBe("rolledBack");
+    serve("rolled_back", { sha256: assigned.sha256, status: "failed" });
+    expect(await read()).toBe("rolledBack");
+    serve("rolled_back", { sha256: other.sha256, status: "failed" });
+    expect(await read()).toBe("failed");
+    serve("failed", { sha256: assigned.sha256, status: "applied" });
+    expect(await read()).toBe("failed");
+    serve("served_success", { sha256: assigned.sha256, status: "applied" });
+    expect(await read()).toBe("inSync");
+    serve(null, { sha256: assigned.sha256, status: "applied" });
+    expect(await read()).toBe("inSync");
+    // A rolled_back row doesn't hide a pending collector.
+    serve("rolled_back", { sha256: assigned.sha256, status: "applied" });
+    fake.setCollectorState(organizationId, collector.id, { effective: { sha256: assigned.sha256, status: "applied", at: new Date(BASE - 1) } });
+    expect(await read()).toBe("pending");
+  });
+
+  it("names in effective.publication the served version on the served hash, a version a test names (a rollback's target), else null, and null once deleted", async () => {
+    const organizationId = await anOrganization();
+    const created = await aFleet(organizationId);
+    const fleetId = created.fleet.id;
+    const assigned = await aPublication(organizationId);
+    const earlier = await aPublication(organizationId);
+    const collector = fake.enrollCollector(organizationId, fleetId, { name: "edge-01" });
+    await call("PATCH", `/organizations/${organizationId}/fleets/${fleetId}/groups/${created.defaultGroup.id}`, {
+      assignedPublicationId: assigned.id,
+    });
+    const publicationOf = async () =>
+      (await call<Collector>("GET", `/organizations/${organizationId}/fleets/${fleetId}/collectors/${collector.id}`)).body.effective?.publication;
+    const named = (p: { id: string }) => ({ id: p.id, configuration: expect.any(Object), version: expect.any(Object) });
+
+    fake.setCollectorState(organizationId, collector.id, {
+      served: { kind: "publication", id: assigned.id },
+      effective: { sha256: assigned.sha256, status: "applied" },
+    });
+    expect(await publicationOf()).toEqual(named(assigned));
+    // Another hash than the served one, no version named: none known.
+    fake.setCollectorState(organizationId, collector.id, { effective: { sha256: earlier.sha256, status: "applied" } });
+    expect(await publicationOf()).toBeNull();
+    // A rollback: the version rolled back to, while served names the assigned one.
+    fake.setCollectorState(organizationId, collector.id, {
+      effective: { sha256: earlier.sha256, status: "applied", publication: { id: earlier.id } },
+      latestHistory: "rolled_back",
+    });
+    expect(await publicationOf()).toEqual(named(earlier));
+    // Deleted: none known.
+    await call("DELETE", `/organizations/${organizationId}/publications/${earlier.id}`);
+    expect(await publicationOf()).toBeNull();
+    expect(fake.takeViolations()).toEqual([]);
+  });
+
+  it("summary counts rolledBack", async () => {
+    const organizationId = await anOrganization();
+    const created = await aFleet(organizationId);
+    const fleetId = created.fleet.id;
+    const assigned = await aPublication(organizationId);
+    await call("PATCH", `/organizations/${organizationId}/fleets/${fleetId}/groups/${created.defaultGroup.id}`, {
+      assignedPublicationId: assigned.id,
+    });
+    for (const latestHistory of ["rolled_back", "rolled_back", "served_success"] as const) {
+      const collector = fake.enrollCollector(organizationId, fleetId);
+      fake.setCollectorState(organizationId, collector.id, {
+        served: { kind: "publication", id: assigned.id },
+        effective: { sha256: assigned.sha256, status: "applied" },
+        latestHistory,
+      });
+    }
+
+    const fleet = await call<Fleet>("GET", `/organizations/${organizationId}/fleets/${fleetId}`);
+
+    expect(fleet.body.summary).toMatchObject({ collectors: 3, rolledBack: 2, inSync: 1, failed: 0 });
+  });
+
+  it("retry flips a rolled back or failed collector to offered, as the next version, and refuses any other with 409", async () => {
+    const organizationId = await anOrganization();
+    const { fleet } = await aFleet(organizationId);
+    const retry = (collectorId: string) =>
+      call<{ version?: number; error?: { code: string } }>(
+        "POST",
+        `/organizations/${organizationId}/fleets/${fleet.id}/collectors/${collectorId}/retry`,
+      );
+    const rolledBack = fake.enrollCollector(organizationId, fleet.id);
+    const failed = fake.enrollCollector(organizationId, fleet.id);
+    const inSync = fake.enrollCollector(organizationId, fleet.id);
+    const none = fake.enrollCollector(organizationId, fleet.id);
+    fake.setCollectorState(organizationId, rolledBack.id, { latestHistory: "rolled_back", historyVersion: 2 });
+    fake.setCollectorState(organizationId, failed.id, { latestHistory: "failed" });
+    fake.setCollectorState(organizationId, inSync.id, { latestHistory: "served_success" });
+
+    expect(await retry(rolledBack.id)).toMatchObject({ status: 201, body: { version: 3 } });
+    expect(await retry(failed.id)).toMatchObject({ status: 201, body: { version: 2 } });
+    expect(await retry(rolledBack.id)).toMatchObject({ status: 409, body: { error: { code: "collector_not_retryable" } } });
+    expect(await retry(inSync.id)).toMatchObject({ status: 409, body: { error: { code: "collector_not_retryable" } } });
+    expect(await retry(none.id)).toMatchObject({ status: 409, body: { error: { code: "collector_not_retryable" } } });
+    expect(await retry(randomUUID())).toMatchObject({ status: 404, body: { error: { code: "collector_not_found" } } });
+  });
+
   it("derives drift from hashes: unassigned, pending, inSync, drifted, failed; a pin wins over the group", async () => {
     const organizationId = await anOrganization();
     const created = await aFleet(organizationId);
@@ -1485,7 +1636,13 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
       fake.setCollectorState(organizationId, collector.id, { effective });
       expect((await read()).sync).toBe(drift);
     }
-    expect((await read()).effective).toEqual({ sha256: assigned.sha256, status: "applied", error: null, at: at(-1) });
+    expect((await read()).effective).toEqual({
+      sha256: assigned.sha256,
+      status: "applied",
+      error: null,
+      at: at(-1),
+      publication: expect.objectContaining({ id: assigned.id }),
+    });
 
     const pin = await call<Collector>("PATCH", path, { pin: { kind: "publication", id: pinned.id } });
     expect(pin.body).toMatchObject({
@@ -1505,7 +1662,7 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
     const collector = fake.enrollCollector(organizationId, created.fleet.id, {
       name: "edge-01",
       tokenId: created.tokens.rotate.id,
-      reported: { collectorVersion: "0.162.0", ip: "10.0.0.5", hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
+      reported: { collectorVersion: "0.166.0", ip: "10.0.0.5", hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
     });
     fake.setCollectorState(organizationId, collector.id, {
       served: { kind: "publication", id: publication.id, at: new Date(BASE + 1) },
@@ -1527,8 +1684,8 @@ describe("the fleet model's collectors: liveness and drift at the injected clock
       pinnedVariableGroupId: null,
       resolution: null,
       served: { kind: "publication", id: publication.id, sha256: publication.sha256, at: at(1) },
-      effective: { sha256: publication.sha256, status: "applied", error: null, at: at(2) },
-      reported: { collectorVersion: "0.162.0", ip: null, hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
+      effective: { sha256: publication.sha256, status: "applied", error: null, at: at(2), publication: expect.objectContaining({ id: publication.id }) },
+      reported: { collectorVersion: "0.166.0", ip: null, hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
       enrollmentTokenId: created.tokens.rotate.id,
       lastSeenAt: at(3),
       liveness: "online",
@@ -1873,7 +2030,7 @@ describe("the fleet model's usage and the in-use refusal", () => {
     });
   });
 
-  it("refuses deleting a published version a group is assigned or a collector pinned to, or its configuration's, deleting nothing", async () => {
+  it("refuses deleting a published version a group is assigned or a collector pinned to, deleting nothing", async () => {
     const organizationId = await anOrganization();
     const created = await aFleet(organizationId);
     const fleetId = created.fleet.id;
@@ -1881,30 +2038,25 @@ describe("the fleet model's usage and the in-use refusal", () => {
     const sibling = await aPublication(organizationId, { configurationId: publication.configurationId, number: 2 });
     const collector = fake.enrollCollector(organizationId, fleetId);
     const remove = `/organizations/${organizationId}/publications/${publication.id}`;
-    const removeAll = `/organizations/${organizationId}/configurations/${publication.configurationId}/publications`;
     const group = `/organizations/${organizationId}/fleets/${fleetId}/groups/${created.defaultGroup.id}`;
     const pinPath = `/organizations/${organizationId}/fleets/${fleetId}/collectors/${collector.id}`;
 
     await call("PATCH", group, { assignedPublicationId: publication.id });
     const before = fake.snapshotOf(organizationId);
-    for (const path of [remove, removeAll]) {
-      const refused = await call("DELETE", path);
-      expect([refused.status, code(refused)]).toEqual([409, "publication_in_use"]);
-    }
+    const refused = await call("DELETE", remove);
+    expect([refused.status, code(refused)]).toEqual([409, "publication_in_use"]);
     expect(fake.snapshotOf(organizationId)).toEqual(before);
 
     await call("PATCH", group, { assignedPublicationId: null });
     await call("PATCH", pinPath, { pin: { kind: "publication", id: publication.id } });
     expect((await call("DELETE", remove)).status).toBe(409);
-    expect((await call("DELETE", removeAll)).status).toBe(409);
 
     await call("PATCH", pinPath, { pin: null });
     fake.setCollectorState(organizationId, collector.id, { served: { kind: "publication", id: publication.id } });
     expect((await call("DELETE", remove)).status).toBe(204);
     const read = await call<Collector>("GET", pinPath);
     expect(read.body.served).toEqual({ kind: null, id: null, sha256: publication.sha256, at: at(0) });
-    expect((await call("DELETE", removeAll)).status).toBe(204);
-    expect((await call("GET", `/organizations/${organizationId}/publications/${sibling.id}`)).status).toBe(404);
+    expect((await call("GET", `/organizations/${organizationId}/publications/${sibling.id}`)).status).toBe(200);
   });
 
   it("keeps a published version in use while an archived fleet's group is assigned it (archived fleets count)", async () => {
@@ -1925,13 +2077,8 @@ describe("the fleet model's usage and the in-use refusal", () => {
       publications: [{ id: publication.id, groups: [{ fleetId: created.fleet.id, groupId: group.body.id }], pinnedCollectors: 0 }],
     });
     const before = fake.snapshotOf(organizationId);
-    for (const path of [
-      `/organizations/${organizationId}/publications/${publication.id}`,
-      `/organizations/${organizationId}/configurations/${publication.configurationId}/publications`,
-    ]) {
-      const refused = await call("DELETE", path);
-      expect([refused.status, code(refused)]).toEqual([409, "publication_in_use"]);
-    }
+    const refused = await call("DELETE", `/organizations/${organizationId}/publications/${publication.id}`);
+    expect([refused.status, code(refused)]).toEqual([409, "publication_in_use"]);
     expect(fake.snapshotOf(organizationId)).toEqual(before);
   });
 
@@ -2139,12 +2286,12 @@ describe("the fleet model's helpers", () => {
     expect((await read()).effective?.error).toBe("\uFFFD");
 
     fake.setCollectorState(world.organizationId, world.collectorId, {
-      reported: { collectorVersion: "0.162.0", ip: " 10.0.0.1\u00a0", hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
+      reported: { collectorVersion: "0.166.0", ip: " 10.0.0.1\u00a0", hostIp: "192.168.1.5", attributes: { "host.name": "edge-01" } },
     });
     fake.setCollectorState(world.organizationId, world.collectorId, {
       reported: { collectorVersion: "v".repeat(201), ip: "1".repeat(101), hostIp: "\u3000", attributes: { a: "\u0000" } },
     });
-    expect((await read()).reported).toEqual({ collectorVersion: "0.162.0", ip: "10.0.0.1", hostIp: "192.168.1.5", attributes: {} });
+    expect((await read()).reported).toEqual({ collectorVersion: "0.166.0", ip: "10.0.0.1", hostIp: "192.168.1.5", attributes: {} });
     // A collector version trimmed of Go's spaces, as stringAttribute trims it; spaces only leave it as stored.
     fake.setCollectorState(world.organizationId, world.collectorId, { reported: { collectorVersion: "\u3000 0.163.0\t\n" } });
     expect((await read()).reported.collectorVersion).toBe("0.163.0");

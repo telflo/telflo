@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/comp
  * summary's drift counts as the server reckons them:
  * - "all in sync" only when every collector is in sync (never when nothing
  *   is assigned); otherwise the non-zero counts in a fixed order, failed,
- *   drifted, pending, unassigned, in sync ("1 failed", a middle dot, "3 in
+ *   rolled back, drifted, pending, unassigned, in sync ("1 failed", a middle dot, "3 in
  *   sync"), in the warning color;
  * - the legend counts each drift state and says what it means, as Online's:
  *   Radix tooltip content on a focusable trigger and screen-reader text,
@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/comp
  * - "No collectors" for a fleet with none.
  */
 
-export type DriftCounts = Pick<FleetSummary, "collectors" | "inSync" | "pending" | "failed" | "drifted" | "unassigned">;
+export type DriftCounts = Pick<FleetSummary, "collectors" | "inSync" | "pending" | "rolledBack" | "failed" | "drifted" | "unassigned">;
 
 /**
  * What each drift state means, as the legend says it; a collector's
@@ -23,6 +23,7 @@ export type DriftCounts = Pick<FleetSummary, "collectors" | "inSync" | "pending"
  * for unassigned.
  */
 export const DRIFT_MEANINGS: Record<Collector["drift"], string> = {
+  rolledBack: "its latest configuration, with its variables filled in, failed; it went back to the last one that worked",
   failed: "failed to apply its configuration",
   drifted: "running another configuration",
   pending: "not running its configuration yet",
@@ -33,6 +34,7 @@ export const DRIFT_MEANINGS: Record<Collector["drift"], string> = {
 /** The drift states in the order the cell names them, with their words. */
 const STATES: { key: keyof Omit<DriftCounts, "collectors">; words: string; meaning: string }[] = [
   { key: "failed", words: "failed", meaning: DRIFT_MEANINGS.failed },
+  { key: "rolledBack", words: "rolled back", meaning: DRIFT_MEANINGS.rolledBack },
   { key: "drifted", words: "drifted", meaning: DRIFT_MEANINGS.drifted },
   { key: "pending", words: "pending", meaning: DRIFT_MEANINGS.pending },
   { key: "unassigned", words: "unassigned", meaning: DRIFT_MEANINGS.unassigned },

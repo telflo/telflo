@@ -40,7 +40,7 @@ import { createVariableThroughApi, uniqueVariableName } from "./support/variable
 
 const PASSWORD = "correct horse battery staple";
 
-/** The seeded flow on the one pin that isn't the catalog's default (0.159.0), so a copy on the default would show. */
+/** A seeded flow (pinned to the catalog's default, 0.166.0, since the seeded flows moved there): its copy must carry the flow's own pin. */
 const OFF_DEFAULT_SLUG = "clickhouse-failover-gateway-s3-overflow";
 /** A seeded flow, which every gallery lists (so a gallery has rendered). */
 const TABLE_ONLY_SLUG = "log-volume-cost-control";
@@ -150,7 +150,7 @@ test("Use this flow, from the gallery's flow page, opens the editor on a copy wi
   page,
 }) => {
   const flow = await seededFlow(OFF_DEFAULT_SLUG);
-  expect(flow.collector_version).toBe("0.159.0");
+  expect(flow.collector_version).toBe("0.166.0");
   const user = await seedUser({ password: PASSWORD });
   await signInThroughApi(page, user);
 

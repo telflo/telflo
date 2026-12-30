@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FleetConfigRollbackSchema } from "./config-rollback.js";
 import { DockerMountSchema } from "./fleets.js";
 
 /*
@@ -32,7 +33,8 @@ export function installBundleFileName(method: InstallMethod, arch: InstallArch):
 }
 
 /**
- * The environment variables an install sets itself (five):
+ * The environment variables an install sets itself (six; CONFIG_ROLLBACK_MODE
+ * only in a `supervisor_rollback` fleet's container and Helm installs):
  * never offered as a configuration's variable, even when its YAML reads one.
  */
 export const RESERVED_INSTALL_ENV_NAMES = [
@@ -41,6 +43,7 @@ export const RESERVED_INSTALL_ENV_NAMES = [
   "OPAMP_SERVER_NAME",
   "OPAMP_ALLOW_INSECURE_CONNECTIONS",
   "COLLECTOR_GROUP_ID",
+  "CONFIG_ROLLBACK_MODE",
 ] as const;
 
 /** A configuration's environment variable's name, as `${env:NAME}` spells it. */
@@ -243,6 +246,7 @@ export const InstallFactsSchema = z
     mounts: z.array(DockerMountSchema),
     mountsReadable: z.boolean(),
     groupId: z.uuid(),
+    configRollback: FleetConfigRollbackSchema,
   })
   .strict();
 

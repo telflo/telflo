@@ -756,13 +756,17 @@ test("a member sees the switch disabled with its words", async ({ page }) => {
   await expect(links).toHaveAttribute("aria-checked", "true");
   await expect(links).toBeDisabled();
   await expect(links).toHaveAccessibleDescription(`${SWITCH_DESCRIPTION} ${ONLY_AN_ADMIN}`);
-  await expect(page.getByText(ONLY_AN_ADMIN, { exact: true })).toBeVisible();
+  // Its own words (the page's other admin-only cards carry the same ones): the last of what describes the switch.
+  const describedBy = ((await links.getAttribute("aria-describedby")) ?? "").split(" ");
+  const adminWords = page.locator(`[id="${describedBy.at(-1)}"]`);
+  await expect(adminWords).toHaveText(ONLY_AN_ADMIN);
+  await expect(adminWords).toBeVisible();
   expect(writes).toEqual([]);
   // The API refuses the member's change too, and the switch stays on.
   const refused = await page.request.patch(`/api/v1/organizations/${admin.organizationId}/settings`, { data: { publicInstallLinks: false }, headers: CSRF });
   expect(refused.status()).toBe(403);
   const settings = await page.request.get(`/api/v1/organizations/${admin.organizationId}/settings`);
-  expect(await settings.json()).toEqual({ publicInstallLinks: true });
+  expect(await settings.json()).toEqual({ publicInstallLinks: true, configRollback: "telflo_rollback" });
 });
 
 test("the Kubernetes checklist, a row's Install, and the uninstall lines quoted", async ({ page }) => {

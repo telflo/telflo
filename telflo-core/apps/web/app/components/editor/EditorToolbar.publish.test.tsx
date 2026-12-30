@@ -537,9 +537,9 @@ describe("a collector version pick and Publish", () => {
       }));
     const publish = vi
       .spyOn(apiClient, "publishConfigurationVersion")
-      .mockResolvedValue({ version: { ...PUBLISHED_SUMMARY, collectorVersion: "0.161.0" } });
+      .mockResolvedValue({ version: { ...PUBLISHED_SUMMARY, collectorVersion: "0.165.0" } });
     const user = await renderToolbar();
-    act(() => store().setCollectorVersion("0.161.0"));
+    act(() => store().setCollectorVersion("0.165.0"));
     expect(selectIsDirty(store())).toBe(true);
 
     const shown = await openDialog(user);
@@ -548,14 +548,14 @@ describe("a collector version pick and Publish", () => {
 
     await waitFor(() => expect(publish).toHaveBeenCalledOnce());
     expect(save).toHaveBeenCalledOnce();
-    expect(save.mock.calls[0]![3]).toMatchObject({ yamlContent: STARTER, collectorVersion: "0.161.0" });
+    expect(save.mock.calls[0]![3]).toMatchObject({ yamlContent: STARTER, collectorVersion: "0.165.0" });
     expect(publish).toHaveBeenCalledWith(GROUP_ID, MINE.id, VERSION.id, { expectedUpdatedAt: "2026-10-05T11:00:00.000Z" });
     await waitFor(() => expect(selectIsVersionPublished(store())).toBe(true));
-    expect(store()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 
-  it("a pick alone whose save first is refused because a teammate published other text and 0.160.0: publishes nothing, and the re-read shows the teammate's text with the pick, dirty by the pin alone", async () => {
+  it("a pick alone whose save first is refused because a teammate published other text and 0.164.0: publishes nothing, and the re-read shows the teammate's text with the pick, dirty by the pin alone", async () => {
     const teammateText = `${STARTER}# a teammate's publish\n`;
     const save = vi
       .spyOn(apiClient, "saveConfigurationVersion")
@@ -566,26 +566,26 @@ describe("a collector version pick and Publish", () => {
         ...VERSION,
         ...PUBLISHED_FIELDS,
         yamlContent: teammateText,
-        collectorVersion: "0.160.0",
+        collectorVersion: "0.164.0",
         updatedAt: "2026-10-04T11:30:00.000Z",
       }),
     );
     const user = await renderToolbar();
-    act(() => store().setCollectorVersion("0.161.0"));
+    act(() => store().setCollectorVersion("0.165.0"));
 
     await user.click(within(await openDialog(user)).getByRole("button", { name: "Publish" }));
 
     await waitFor(() => expect(selectIsVersionPublished(store())).toBe(true));
-    expect(save.mock.calls[0]![3]).toMatchObject({ yamlContent: STARTER, collectorVersion: "0.161.0" });
+    expect(save.mock.calls[0]![3]).toMatchObject({ yamlContent: STARTER, collectorVersion: "0.165.0" });
     expect(publish).not.toHaveBeenCalled();
     expect(store()).toMatchObject({
       text: teammateText,
       savedText: teammateText,
-      collectorVersion: "0.161.0",
-      savedCollectorVersion: "0.160.0",
+      collectorVersion: "0.165.0",
+      savedCollectorVersion: "0.164.0",
     });
     expect(selectIsDirty(store())).toBe(true);
-    expect(selectIsDirty({ ...store(), collectorVersion: "0.160.0" })).toBe(false);
+    expect(selectIsDirty({ ...store(), collectorVersion: "0.164.0" })).toBe(false);
   });
 
   it("a pick made while a clean tab's publish is under way, refused as already published: the re-read shows the teammate's text with the pick", async () => {
@@ -596,7 +596,7 @@ describe("a collector version pick and Publish", () => {
         ...VERSION,
         ...PUBLISHED_FIELDS,
         yamlContent: teammateText,
-        collectorVersion: "0.160.0",
+        collectorVersion: "0.164.0",
         updatedAt: "2026-10-04T11:30:00.000Z",
       }),
     );
@@ -604,11 +604,11 @@ describe("a collector version pick and Publish", () => {
 
     await user.click(within(await openDialog(user)).getByRole("button", { name: "Publish" }));
     await waitFor(() => expect(publish).toHaveBeenCalledOnce());
-    act(() => store().setCollectorVersion("0.161.0"));
+    act(() => store().setCollectorVersion("0.165.0"));
     await act(async () => reject(new ApiError("configuration_version_published", "Version 4 is already published.")));
 
     await waitFor(() => expect(selectIsVersionPublished(store())).toBe(true));
-    expect(store()).toMatchObject({ text: teammateText, collectorVersion: "0.161.0", savedCollectorVersion: "0.160.0" });
+    expect(store()).toMatchObject({ text: teammateText, collectorVersion: "0.165.0", savedCollectorVersion: "0.164.0" });
     expect(selectIsDirty(store())).toBe(true);
   });
 
@@ -616,12 +616,12 @@ describe("a collector version pick and Publish", () => {
     const save = vi
       .spyOn(apiClient, "saveConfigurationVersion")
       .mockImplementation(async (_organizationId, _configurationId, _versionId, { yamlContent }) => ({
-        // A teammate picked 0.161.0 and saved since this tab loaded the version.
-        version: { ...VERSION, yamlContent, collectorVersion: "0.161.0", updatedAt: "2026-10-05T11:00:00.000Z" },
+        // A teammate picked 0.165.0 and saved since this tab loaded the version.
+        version: { ...VERSION, yamlContent, collectorVersion: "0.165.0", updatedAt: "2026-10-05T11:00:00.000Z" },
       }));
     const publish = vi
       .spyOn(apiClient, "publishConfigurationVersion")
-      .mockResolvedValue({ version: { ...PUBLISHED_SUMMARY, collectorVersion: "0.161.0" } });
+      .mockResolvedValue({ version: { ...PUBLISHED_SUMMARY, collectorVersion: "0.165.0" } });
     const user = await renderToolbar();
     const typed = `${STARTER}# typed\n`;
     act(() => store().setText(typed));
@@ -632,7 +632,7 @@ describe("a collector version pick and Publish", () => {
     expect(save.mock.calls[0]![3]).toMatchObject({ yamlContent: typed });
     expect(save.mock.calls[0]![3]).not.toHaveProperty("collectorVersion");
     await waitFor(() => expect(selectIsVersionPublished(store())).toBe(true));
-    expect(store()).toMatchObject({ collectorVersion: "0.161.0", savedCollectorVersion: "0.161.0" });
+    expect(store()).toMatchObject({ collectorVersion: "0.165.0", savedCollectorVersion: "0.165.0" });
     expect(selectIsDirty(store())).toBe(false);
   });
 });

@@ -160,11 +160,11 @@ export async function runStackSmoke(client: OpampServerClient, log: (line: strin
   log("get the deleted publication: not_found");
 
   expectKind(
-    "delete the configuration's publications",
-    await client.deleteConfigurationPublications(organizationId, configurationId),
+    "delete the first publication",
+    await client.deletePublication(organizationId, publicationId),
     "deleted",
   );
-  log("delete the configuration's publications: deleted");
+  log("delete the first publication: deleted");
 
   expectKind("get after the delete", await client.getPublication(organizationId, publicationId), "not_found");
   log("get after the delete: not_found");
@@ -313,8 +313,8 @@ export interface ExpectedPublications {
 /**
  * Resolves once the server holds exactly `expected.count` snapshots of
  * `configurationId` under `organizationId`, each of `expected.versionNumber`
- * when given. It waits while the count differs (the platform's clean-up
- * runs after its response); a snapshot of another version fails at once,
+ * when given. It waits while the count differs (a removal can land
+ * after its response); a snapshot of another version fails at once,
  * and so does an answer other than a page (the organization stays
  * registered when a configuration is deleted).
  */

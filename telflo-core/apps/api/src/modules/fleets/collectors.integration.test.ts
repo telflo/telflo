@@ -105,7 +105,7 @@ interface CollectorBody {
     | null;
   resolution: { from: "pinnedVersion" | "groupVersion"; publishedVersionId: string; sha256: string; version: PublishedVersionBody | null } | null;
   served: { kind: "version"; publishedVersionId: string | null; sha256: string; at: string | null; version: PublishedVersionBody | null } | null;
-  effective: { status: string; error: string | null } | null;
+  effective: { status: string; error: string | null; publishedVersionId: string | null; version: PublishedVersionBody | null } | null;
   reported: { attributes: Record<string, string> | null };
   drift: string;
   liveness: string;
@@ -795,6 +795,50 @@ describe("the collector group, collector and fleet usage routes", () => {
       expect(opamp.fake.snapshotOf(world.organizationId)).toEqual(before);
     });
 
+    it("answers drift rolledBack for a collector whose latest history is rolled_back, and counts it in the fleet's summary", async () => {
+      const world = await aWorld();
+      const fleet = fleetPath(world.organizationId, world.fleetId);
+      await send(world.admin, "PATCH", `${fleet}/groups/${world.group.id}`, { assignedVersionId: world.published.versionId });
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, {
+        served: { kind: "publication", id: world.published.publicationId },
+        effective: { sha256: "a".repeat(64), status: "applied" },
+        latestHistory: "rolled_back",
+      });
+      const read = await send(world.admin, "GET", `${fleet}/collectors/${world.collector.id}`);
+      expect(read.json<{ collector: CollectorBody }>().collector.drift).toBe("rolledBack");
+      const summary = await send(world.admin, "GET", fleet);
+      expect(summary.json<{ fleet: { summary: Record<string, unknown> } }>().fleet.summary).toMatchObject({ rolledBack: 1, failed: 0 });
+    });
+
+    it("names in effective the version a rolled-back collector runs, beside the assigned one served; null when none is known", async () => {
+      const world = await aWorld();
+      const rolledBackTo = await publishedVersion(world.organizationId, world.contributor.userId, { label: null, versionNumber: 1 });
+      const { publicationId: _rolledBackToPublication, ...rolledBackToVersion } = rolledBackTo;
+      const { publicationId: _assignedPublication, ...assignedVersion } = world.published;
+      const fleet = fleetPath(world.organizationId, world.fleetId);
+      await send(world.admin, "PATCH", `${fleet}/groups/${world.group.id}`, { assignedVersionId: world.published.versionId });
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, {
+        served: { kind: "publication", id: world.published.publicationId },
+        effective: { sha256: "b".repeat(64), status: "applied", publication: { id: rolledBackTo.publicationId } },
+        latestHistory: "rolled_back",
+      });
+
+      const rolledBack = (await send(world.admin, "GET", `${fleet}/collectors/${world.collector.id}`)).json<{ collector: CollectorBody }>().collector;
+      expect(rolledBack.drift).toBe("rolledBack");
+      expect(rolledBack.served).toMatchObject({ publishedVersionId: world.published.publicationId, version: assignedVersion });
+      expect(rolledBack.effective).toMatchObject({ publishedVersionId: rolledBackTo.publicationId, version: rolledBackToVersion });
+      const listed = (await send(world.admin, "GET", `${fleet}/collectors`)).json<{ collectors: CollectorBody[] }>().collectors;
+      expect(listed.find((c) => c.id === world.collector.id)?.effective).toMatchObject({ publishedVersionId: rolledBackTo.publicationId, version: rolledBackToVersion });
+
+      // Bytes it was never sent: no published version is known.
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, {
+        effective: { sha256: "c".repeat(64), status: "applied", publication: null },
+        latestHistory: null,
+      });
+      const unknown = (await send(world.admin, "GET", `${fleet}/collectors/${world.collector.id}`)).json<{ collector: CollectorBody }>().collector;
+      expect(unknown.effective).toMatchObject({ publishedVersionId: null, version: null });
+    });
+
     it("puts the configuration and version beside each publication id a reply names, null where the platform holds none (an orphan, a deleted configuration)", async () => {
       const world = await aWorld();
       const second = await publishedVersion(world.organizationId, world.contributor.userId, { label: null, versionNumber: 1 });
@@ -999,7 +1043,7 @@ describe("the collector group, collector and fleet usage routes", () => {
 
     // Settings are required only on a write carrying annotations; an assignment alone needs none,
     // even on the Agent, which holds none until its first save.
-    it("takes a never-saved Agent's assignment alone, its annotations still null, calling updateCollectorGroup only", async () => {
+    it("takes a never-saved Agent's assignment alone, its annotations still null, calling getFleet (the mode) then updateCollectorGroup", async () => {
       const { organizationId, admin } = await team();
       const { fleetId, defaultGroupId } = await created(admin, organizationId, "kubernetes-supervisor");
       const published = await publishedVersion(organizationId, admin.userId);
@@ -1015,8 +1059,9 @@ describe("the collector group, collector and fleet usage routes", () => {
         assignedPublishedVersionId: published.publicationId,
         assignedVersion: expectedVersion(published),
       });
-      expect(operations()).toEqual(["updateCollectorGroup"]);
-      expect(calls[0]?.args[3]).toEqual({ assignedPublicationId: published.publicationId });
+      // The fleet is read first, for its rollback mode (an assignment's floor), never for its type's rules.
+      expect(operations()).toEqual(["getFleet", "updateCollectorGroup"]);
+      expect(calls[1]?.args[3]).toEqual({ assignedPublicationId: published.publicationId });
       expect((await send(admin, "GET", `${groups}/${defaultGroupId}`)).json<{ group: GroupBody }>().group.annotations).toBeNull();
     });
 
@@ -2331,6 +2376,71 @@ describe("the collector group, collector and fleet usage routes", () => {
       const requests = logged().filter((line) => line.req !== undefined);
       expect(requests.map((line) => (line.req as { url: string }).url)).toEqual([collectors, collectors]);
       expectNotLogged("CANARY-", cursor, encodeURIComponent(cursor));
+    });
+  });
+
+  describe("a collector's retry", () => {
+    const NOT_RETRYABLE = "Nothing to retry: a retry may already be on its way, or publish a new version to try again.";
+    const retryUrl = (world: Pick<World, "organizationId" | "fleetId">, collectorId: string) =>
+      `${fleetPath(world.organizationId, world.fleetId)}/collectors/${collectorId}/retry`;
+
+    it.each(["admin", "contributor"] as const)("offers a %s's rolled back collector its configuration again: 201 {version}, audited with the ids and the version only", async (role) => {
+      const world = await aWorld();
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, { latestHistory: "rolled_back", historyVersion: 4 });
+      const response = await send(world[role], "POST", retryUrl(world, world.collector.id));
+      expect(response.statusCode).toBe(201);
+      expect(response.json()).toEqual({ version: 5 });
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect(operations()).toEqual(["retryCollectorInstance"]);
+      const rows = await ownerDb.selectFrom("audit_events").selectAll().where("action", "=", "collector.retried").execute();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        organization_id: world.organizationId,
+        actor_user_id: world[role].userId,
+        subject_type: "collector",
+        subject_id: world.collector.id,
+        metadata: { fleetId: world.fleetId, version: 5 },
+      });
+    });
+
+    it("retries a failed collector too", async () => {
+      const world = await aWorld();
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, { latestHistory: "failed", historyVersion: 1 });
+      expect((await send(world.admin, "POST", retryUrl(world, world.collector.id))).json()).toEqual({ version: 2 });
+    });
+
+    it("refuses a collector in sync with 409 collector_not_retryable, auditing nothing; a second retry finds nothing to retry", async () => {
+      const world = await aWorld();
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, { latestHistory: "served_success" });
+      expectRefusal(await send(world.admin, "POST", retryUrl(world, world.collector.id)), 409, "collector_not_retryable", NOT_RETRYABLE);
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, { latestHistory: "rolled_back" });
+      expect((await send(world.admin, "POST", retryUrl(world, world.collector.id))).statusCode).toBe(201);
+      expectRefusal(await send(world.admin, "POST", retryUrl(world, world.collector.id)), 409, "collector_not_retryable", NOT_RETRYABLE);
+      expect(await auditActions(world.organizationId)).toEqual(["fleet.created", "collector.retried"]);
+    });
+
+    it("answers 404 for an unknown collector and for another fleet's, and 404 for a malformed id with no call", async () => {
+      const world = await aWorld();
+      expectRefusal(await send(world.admin, "POST", retryUrl(world, randomUUID())), 404, "collector_not_found");
+      expectRefusal(await send(world.admin, "POST", retryUrl(world, "not-a-uuid")), 404, "collector_not_found");
+      expectRefusal(await send(world.admin, "POST", retryUrl({ organizationId: world.organizationId, fleetId: randomUUID() }, world.collector.id)), 404, "fleet_not_found");
+      expect(operations()).toEqual(["retryCollectorInstance", "retryCollectorInstance"]);
+    });
+
+    it("refuses a request with no CSRF header or no session, like every write", async () => {
+      const world = await aWorld();
+      opamp.fake.setCollectorState(world.organizationId, world.collector.id, { latestHistory: "rolled_back" });
+      const url = retryUrl(world, world.collector.id);
+      const noCsrf = await server.inject({ method: "POST", url, cookies: { telflo_access: world.admin.access } });
+      expect(noCsrf.statusCode).toBe(403);
+      expect((await send(undefined, "POST", url)).statusCode).toBe(401);
+      expect(operations()).toEqual([]);
+    });
+
+    it("answers 503 fleets_unavailable when the opamp-server fails", async () => {
+      const world = await aWorld();
+      opamp.fake.nextFault("error_500", "retryCollectorInstance");
+      expectRefusal(await send(world.admin, "POST", retryUrl(world, world.collector.id)), 503, "fleets_unavailable", FLEETS_UNAVAILABLE_MESSAGE);
     });
   });
 });

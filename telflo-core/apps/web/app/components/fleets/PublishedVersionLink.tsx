@@ -5,8 +5,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/comp
 /*
  * A published version as "{configurationName} @v{n}", linked to the
  * editor's version: one component for the Groups tab's Published
- * version, the Collectors grid's Version and the details' Target Version
- * and Effective Version (and the group's details).
+ * version, the Collectors grid's Target Version and Effective Version, the
+ * details' Target Version and Effective Version (and the group's details).
  *
  * - The name is a span of its own, then a real " " and `@v{n}`, so the
  *   link's text and accessible name are "{configurationName} @v{n}" in every

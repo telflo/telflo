@@ -1,5 +1,5 @@
-# The stack smoke's collector: the OpAMP supervisor 0.162.0 running
-# otelcol-contrib 0.162.0, enrolled in a fleet by
+# The stack smoke's collector: the OpAMP supervisor 0.166.0 running
+# otelcol-contrib 0.166.0, enrolled in a fleet by
 # scripts/smoke-test-stack.sh, which builds this image under a throwaway tag
 # and removes it when it ends:
 #
@@ -7,9 +7,9 @@
 #     -t <tag> docker/smoke-collector
 #
 # Nothing is fetched for it beyond the supervisor's image (pinned by its
-# index digest, resolved on 2026-10-12): the collector binary is copied out
+# index digest, resolved on 2026-12-29): the collector binary is copied out
 # of the stack's own collector validator image (VALIDATOR_IMAGE, built from
-# services/otelcol-validator), which must hold v0.162.0, the supervisor's
+# services/otelcol-validator), which must hold v0.166.0, the supervisor's
 # own version: the catalog's default today, which it always holds (CI's
 # stack job and the throwaway gate stacks build it with
 # OTELCOL_VERSIONS=default). Move both together, with the catalog's
@@ -37,9 +37,9 @@ ARG VALIDATOR_IMAGE=telflo-otelcol-validator:dev
 
 FROM ${VALIDATOR_IMAGE} AS validator
 
-FROM otel/opentelemetry-collector-opampsupervisor:0.162.0@sha256:13af4526381fe8279fb78f211628fea5cae693bf413737f234ee3587d9a44fb6
+FROM otel/opentelemetry-collector-opampsupervisor:0.166.0@sha256:6bf00a945b45fe8646dd805a5a07a7d03e3c5ad9edeaf1496f2e1416dc71f61f
 
-COPY --from=validator --chmod=0755 /opt/otelcol/v0.162.0/otelcol-contrib /usr/local/bin/otelcol-contrib
+COPY --from=validator --chmod=0755 /opt/otelcol/v0.166.0/otelcol-contrib /usr/local/bin/otelcol-contrib
 # Symbolic, not 0644: newer BuildKit (Docker 29.10, buildx 0.39) gives the
 # folder this COPY makes the same mode as its files, and a 0644 folder can't
 # be entered, so the supervisor (not root) couldn't read its config. X adds

@@ -50,6 +50,7 @@ import {
   CollectorGroupResponseSchema,
   CollectorGroupsResponseSchema,
   CollectorResponseSchema,
+  CollectorRetryResponseSchema,
   CollectorsPageSchema,
   ConfigurationResponseSchema,
   ConfigurationVersionResponseSchema,
@@ -124,6 +125,7 @@ import {
   type CollectorErrorsPage,
   type CollectorGroup,
   type CollectorGroupsResponse,
+  type CollectorRetryResponse,
   type CollectorsPage,
   type ConfigurationResponse,
   type ConfigurationVersionResponse,
@@ -186,6 +188,7 @@ import {
   type MembersResponse,
   type OrganizationResponse,
   type OrganizationSettings,
+  type OrganizationSettingsChange,
   type PasswordReset,
   type PasswordResetRequest,
   type PinCollectorsRequest,
@@ -887,13 +890,13 @@ export function getOrganizationSettings(organizationId: string, options: { signa
 }
 
 /**
- * Turns the organization's public install links on or off (a write, CSRF; an
- * admin's: `organization_admin_required` otherwise). Answers the settings as
- * saved.
+ * Changes the organization's settings it names: the public install links on
+ * or off, the rollback mode new fleets take (a write, CSRF; an admin's:
+ * `organization_admin_required` otherwise). Answers all the settings as saved.
  */
 export function updateOrganizationSettings(
   organizationId: string,
-  request: OrganizationSettings,
+  request: OrganizationSettingsChange,
   options: { signal?: AbortSignal } = {},
 ): Promise<OrganizationSettings> {
   return send("PATCH", `/api/v1/organizations/${encodeURIComponent(organizationId)}/settings`, request, OrganizationSettingsSchema, {
@@ -1819,6 +1822,18 @@ export function deleteCollector(
   options: { signal?: AbortSignal } = {},
 ): Promise<undefined> {
   return send("DELETE", collectorPath(organizationId, fleetId, collectorId), undefined, undefined, {
+    signal: options.signal,
+  });
+}
+
+/** Offers a rolled back or failed collector's latest configuration again (201): the new history version. */
+export function retryCollector(
+  organizationId: string,
+  fleetId: string,
+  collectorId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<CollectorRetryResponse> {
+  return send("POST", `${collectorPath(organizationId, fleetId, collectorId)}/retry`, undefined, CollectorRetryResponseSchema, {
     signal: options.signal,
   });
 }

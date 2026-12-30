@@ -6,7 +6,7 @@ so the collector takes its configuration from your telflo fleet instead of a
 static file you manage by hand.
 
 ```bash
-docker pull ghcr.io/telflo/telflo/collector:0.162.0
+docker pull ghcr.io/telflo/telflo/collector:0.166.0
 ```
 
 The image is **generic**: it ships no endpoints, tokens or open ports. You
@@ -31,7 +31,7 @@ docker run -d --restart unless-stopped --name telflo-collector \
   -e OPAMP_ENDPOINT='<the fleet OpAMP endpoint>' \
   -e OPAMP_ALLOW_INSECURE_CONNECTIONS='false' \
   -e OPAMP_TOKEN \
-  'ghcr.io/telflo/telflo/collector:0.162.0'
+  'ghcr.io/telflo/telflo/collector:0.166.0'
 ```
 
 The token is set before `docker run`, for that one command, and `-e
@@ -66,20 +66,22 @@ container start: change a value and restart, with no rebuild.
 | `OPAMP_SERVER_NAME` | no | The collector's display name in the fleet. Without it, telflo names it. |
 | `OPAMP_ALLOW_INSECURE_CONNECTIONS` | no | `true` turns TLS off for a development OpAMP server. Defaults to `false`; keep it `false` in production. |
 | `COLLECTOR_GROUP_ID` | yes | The id of the collector group the collector joins when it first enrolls (reported as `telflo.collector_group_id`), from the fleet's install command or Helm values; moving it to another group later sticks. Required: the container refuses to start without it, or when it is blank after trimming white space (the OpAMP server trims it the same way), as the OpAMP server refuses a collector naming no group. |
+| `CONFIG_ROLLBACK_MODE` | no | `supervisor_rollback` in a fleet whose supervisor rolls back a failed configuration itself: the supervisor's configuration then asks for its automatic config rollback and declares it (`telflo.supervisor_rollback`), which such a fleet requires. Any other value, or none, adds nothing. Images of collector 0.163.0 and later. |
 
 `POD_NAMESPACE`, `POD_NAME`, `NODE_NAME` and `HOST_IP` (optional) are reported
 as the collector's Kubernetes attributes when set.
 
 **On Kubernetes** a Kubernetes-supervisor fleet's **Install with Helm**
 installs this image with the platform's chart (`supervisor-collector`
-0.2.0, `charts/supervisor-collector/`, published as
+0.3.0, `charts/supervisor-collector/`, published as
 `oci://ghcr.io/telflo/telflo/charts/supervisor-collector`), whose values
 file the platform builds, and the chart sets every
 variable above: `OPAMP_TOKEN` from the release's Secret (the values'
 `token`, the fleet's default token as the reveal gives it: this image adds
 `Bearer `), `OPAMP_ENDPOINT`, `OPAMP_ALLOW_INSECURE_CONNECTIONS`,
 `COLLECTOR_GROUP_ID` (the values' `collectorGroupId`, which the platform
-always sets), `OPAMP_SERVER_NAME` the pod's name, and `POD_NAMESPACE`,
+always sets), `CONFIG_ROLLBACK_MODE` (the values' `configRollback`, set only
+in a `supervisor_rollback` fleet), `OPAMP_SERVER_NAME` the pod's name, and `POD_NAMESPACE`,
 `POD_NAME`, `NODE_NAME` and `HOST_IP` (the pod's IP) from the pod. The
 values' `collectorEnv` reaches the collector as pipeline environment
 variables (below). A pod reads the token only as it starts, so the chart
@@ -117,7 +119,7 @@ docker run -d --restart unless-stopped --name telflo-collector \
   -e OPAMP_ENDPOINT='<the fleet OpAMP endpoint>' \
   -e OPAMP_TOKEN \
   -e BACKEND_ENDPOINT \
-  'ghcr.io/telflo/telflo/collector:0.162.0'
+  'ghcr.io/telflo/telflo/collector:0.166.0'
 ```
 
 The install dialog offers an input for every variable the published
@@ -160,10 +162,13 @@ collector and the supervisor don't use it).
   version the catalog offers, each with that version's OpAMP supervisor.
   The binaries are pinned by sha256 in the catalog, so a tag always holds
   the same binaries.
-- **0.159.0, 0.160.0, 0.161.0 and 0.162.0**, each for `linux/amd64` and
-  `linux/arm64`, are built again under this name by the collector
-  workflow before the platform's first release; the package is public,
-  so pulling them needs no login.
+- **0.162.0, 0.163.2, 0.164.0, 0.165.0 and 0.166.0**, the versions the
+  catalog offers, each for `linux/amd64` and `linux/arm64`, are built by
+  the collector workflow; the package is public, so pulling them needs no
+  login. 0.162.0's image was built before the entrypoint read
+  `CONFIG_ROLLBACK_MODE`, so it ignores it. **0.159.0, 0.160.0 and
+  0.161.0** stay published but are no longer offered (installs made with
+  them keep running).
 - Each image carries the OCI labels `org.opencontainers.image.source`
   (`https://github.com/telflo/telflo`), `.version` (the collector
   version), `.revision` (the commit it was built from), `.title` and
@@ -223,8 +228,8 @@ This directory is the source of `ghcr.io/telflo/telflo/collector`.
   loaded into the local Docker engine:
 
   ```bash
-  scripts/build-collector-image.sh 0.162.0                      # the engine's platform
-  scripts/build-collector-image.sh 0.162.0 --platform linux/amd64
+  scripts/build-collector-image.sh 0.166.0                      # the engine's platform
+  scripts/build-collector-image.sh 0.166.0 --platform linux/amd64
   ```
 
   It reads the version's URLs and sha256 from
@@ -240,8 +245,8 @@ This directory is the source of `ghcr.io/telflo/telflo/collector`.
   directory's build script twice:
 
   ```bash
-  scripts/build-collector-image.sh 0.162.0 --build-oci <dir> --builder <name>
-  scripts/build-collector-image.sh 0.162.0 --push-oci <dir>
+  scripts/build-collector-image.sh 0.166.0 --build-oci <dir> --builder <name>
+  scripts/build-collector-image.sh 0.166.0 --push-oci <dir>
   ```
 
   `--build-oci` builds `linux/amd64` and `linux/arm64` once, with

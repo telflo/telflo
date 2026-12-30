@@ -179,7 +179,7 @@ run -- collector-versions "$default"
 check "collector-versions $default: that one (exit 0)" "[ $rc -eq 0 ] && [ \"\$(printf '%s\n' \"\$out\" | tail -n 1)\" = '[\"$default\"]' ]"
 run -- collector-versions 0.1.0
 check "collector-versions 0.1.0 (not offered): exit 1" "[ $rc -eq 1 ] && has \"doesn't offer the collector version 0.1.0\""
-for bad in 0.162 v0.162.0 "0.162.0 0.161.0" ALL "\$(echo EXPANDED)"; do
+for bad in 0.166 v0.166.0 "0.166.0 0.165.0" ALL "\$(echo EXPANDED)"; do
   run -- collector-versions "$bad"
   check "collector-versions '$bad': refused (exit 2)" "[ $rc -eq 2 ] && ! has EXPANDED"
 done

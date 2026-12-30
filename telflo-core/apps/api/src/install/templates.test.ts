@@ -345,6 +345,13 @@ describe("the install template loader", () => {
     expect((await refusal(root)).reason).toBe("line 2: a value not on the right of an assignment line");
   });
 
+  it("refuses the supervisor's rollback lines outside the YAML, or not alone on their line", async () => {
+    const script = await aSet({ ...GOOD, "start_supervisor.sh": "#!/bin/bash\n${SUPERVISOR_ROLLBACK_AGENT_LINES}\n" });
+    expect((await refusal(script)).reason).toBe("line 2: a block of YAML lines outside a YAML file");
+    const inline = await aSet({ ...GOOD, "supervisor-config.yaml": "agent:\n  x: ${SUPERVISOR_ROLLBACK_AGENT_LINES}\n" }, "all-in-one", join(base, "inline"));
+    expect((await refusal(inline)).reason).toBe("line 2: a block of YAML lines not alone on its line");
+  });
+
   it.each([
     ["a missing method", async () => aSet(GOOD, "own-binary"), "linux/all-in-one", "missing"],
     ["an empty method", async () => aSet({}), "linux/all-in-one", "no files"],
