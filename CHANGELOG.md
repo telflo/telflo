@@ -51,8 +51,8 @@ release's images, Helm chart and Compose install are on its
 
 ### Changed
 
-- The opamp-server is 0.4.0 (was 0.3.3), in the Helm chart, the Compose
-  install and the development stack, and telflo now needs it. The chart
+- The opamp-server is 0.4.1 (was 0.3.3), in the Helm chart, the Compose
+  install and the development stack, and telflo now needs 0.4.0 or later. The chart
   and the Compose install upgrade both together; if you run the
   opamp-server yourself, upgrade it before the API or with it, because
   this API can't read an older opamp-server's fleets. Its `opamp.outcome`
