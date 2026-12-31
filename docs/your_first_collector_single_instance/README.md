@@ -28,6 +28,9 @@ open Telflo at `http://localhost:8080`, and the collector connects to it at
 
 ## Step 1: Prepare the machine
 
+Create an Ubuntu 26.04 VM to run both Telflo and the collector, set up as
+below.
+
 - **Ubuntu install:** Full install, with a GUI (you'll use its browser)
 - **Dependencies:** Docker Engine and Docker Compose v2 (for Telflo), k3s (a
   small Kubernetes distribution) and Helm (for the collector)
